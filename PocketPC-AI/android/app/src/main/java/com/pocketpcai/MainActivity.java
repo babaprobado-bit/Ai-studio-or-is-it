@@ -1,0 +1,455 @@
+package com.pocketpcai;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public final class MainActivity extends Activity {
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private EditText addressInput;
+    private EditText fingerprintInput;
+    private EditText codeInput;
+    private EditText nameInput;
+    private EditText textInput;
+    private TextView statusView;
+    private TextView sessionTitle;
+    private LinearLayout pairingPanel;
+    private LinearLayout controlPanel;
+    private ImageView screenImage;
+    private JSONObject savedSession;
+    private PinnedClient api;
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(Color.rgb(17, 21, 27));
+        getWindow().setNavigationBarColor(Color.rgb(17, 21, 27));
+        buildInterface();
+        savedSession = SessionStore.load(this);
+        if (savedSession != null) {
+            addressInput.setText(savedSession.optString("address"));
+            fingerprintInput.setText(savedSession.optString("fingerprint"));
+            nameInput.setText(savedSession.optString("deviceName", "Android phone"));
+            connectSavedSession();
+        } else {
+            showPairing();
+        }
+    }
+
+    private void buildInterface() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(24), dp(18), dp(28));
+        root.setBackgroundColor(Color.rgb(17, 21, 27));
+        scroll.addView(root);
+        setContentView(scroll);
+
+        TextView brand = text("POCKETPC AI", 11, Color.rgb(145, 190, 172), true);
+        brand.setLetterSpacing(0.14f);
+        root.addView(brand);
+
+        TextView title = text("Remote session", 29, Color.rgb(238, 241, 243), true);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
+        titleParams.topMargin = dp(9);
+        root.addView(title, titleParams);
+
+        TextView intro = text("Secure connection to your Windows PC", 13, Color.rgb(143, 155, 166), false);
+        LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, -2);
+        introParams.topMargin = dp(5);
+        root.addView(intro, introParams);
+
+        statusView = text("Not paired", 12, Color.rgb(205, 190, 143), true);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+        statusParams.topMargin = dp(18);
+        root.addView(statusView, statusParams);
+
+        pairingPanel = new LinearLayout(this);
+        pairingPanel.setOrientation(LinearLayout.VERTICAL);
+        stylePanel(pairingPanel);
+        LinearLayout.LayoutParams pairingParams = new LinearLayout.LayoutParams(-1, -2);
+        pairingParams.topMargin = dp(20);
+        root.addView(pairingPanel, pairingParams);
+
+        pairingPanel.addView(heading("Pair this phone"));
+        pairingPanel.addView(hint("Run the LAN setup on Windows. Enter the address, the SHA-256 fingerprint shown in the Windows terminal, and the one-time code."));
+
+        addressInput = input("https://192.168.1.20:8787", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        fingerprintInput = input("SHA-256 certificate fingerprint", InputType.TYPE_CLASS_TEXT);
+        codeInput = input("6-digit pairing code", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        nameInput = input("Device name", InputType.TYPE_CLASS_TEXT);
+        nameInput.setText("Android phone");
+        pairingPanel.addView(addressInput);
+        pairingPanel.addView(fingerprintInput);
+        pairingPanel.addView(codeInput);
+        pairingPanel.addView(nameInput);
+        Button pairButton = button("Pair securely");
+        pairingPanel.addView(pairButton);
+        pairButton.setOnClickListener(view -> pairDevice());
+
+        controlPanel = new LinearLayout(this);
+        controlPanel.setOrientation(LinearLayout.VERTICAL);
+        stylePanel(controlPanel);
+        LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(-1, -2);
+        controlParams.topMargin = dp(20);
+        root.addView(controlPanel, controlParams);
+
+        sessionTitle = heading("Windows workstation");
+        controlPanel.addView(sessionTitle);
+
+        Button screenshotButton = button("Refresh screen");
+        controlPanel.addView(screenshotButton);
+        screenshotButton.setOnClickListener(view -> refreshScreen());
+
+        screenImage = new ImageView(this);
+        screenImage.setBackgroundColor(Color.rgb(9, 13, 18));
+        screenImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(-1, dp(250));
+        imageParams.topMargin = dp(12);
+        controlPanel.addView(screenImage, imageParams);
+        screenImage.setOnTouchListener((view, event) -> {
+            if (event.getAction() != MotionEvent.ACTION_UP || screenImage.getDrawable() == null) return true;
+            float[] point = { event.getX(), event.getY() };
+            Matrix inverse = new Matrix();
+            if (!screenImage.getImageMatrix().invert(inverse)) return true;
+            inverse.mapPoints(point);
+            float x = point[0];
+            float y = point[1];
+            if (x < 0 || y < 0 ||
+                x >= screenImage.getDrawable().getIntrinsicWidth() ||
+                y >= screenImage.getDrawable().getIntrinsicHeight()) return true;
+            requestAction("mouse_click", new JSONObject()
+                .putSafe("x", Math.round(x))
+                .putSafe("y", Math.round(y))
+                .putSafe("button", "left")
+                .putSafe("click_count", 1));
+            return true;
+        });
+
+        controlPanel.addView(hint("Tap the desktop preview to request a click. Every change needs approval."));
+        textInput = input("Text to type on the computer", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        controlPanel.addView(textInput);
+        Button sendText = button("Request keyboard input");
+        controlPanel.addView(sendText);
+        sendText.setOnClickListener(view -> {
+            String value = textInput.getText().toString();
+            if (!value.trim().isEmpty()) {
+                JSONObject args = new JSONObject();
+                try { args.put("text", value); } catch (Exception ignored) {}
+                requestAction("type_text", args);
+            }
+        });
+
+        Button revokeButton = button("Disconnect & revoke phone access");
+        revokeButton.setBackgroundColor(Color.rgb(61, 40, 42));
+        controlPanel.addView(revokeButton);
+        revokeButton.setOnClickListener(view -> revokeDevice());
+
+        showPairing();
+    }
+
+    private void stylePanel(LinearLayout panel) {
+        panel.setPadding(dp(14), dp(14), dp(14), dp(14));
+        panel.setBackgroundColor(Color.rgb(26, 33, 41));
+    }
+
+    private TextView text(String value, float size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return view;
+    }
+
+    private TextView heading(String value) {
+        TextView view = text(value, 17, Color.rgb(230, 235, 237), true);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(10);
+        view.setLayoutParams(params);
+        return view;
+    }
+
+    private TextView hint(String value) {
+        TextView view = text(value, 11, Color.rgb(145, 157, 168), false);
+        view.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(10);
+        view.setLayoutParams(params);
+        return view;
+    }
+
+    private EditText input(String placeholder, int inputType) {
+        EditText field = new EditText(this);
+        field.setSingleLine(inputType != (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES));
+        field.setHint(placeholder);
+        field.setTextSize(12);
+        field.setTextColor(Color.rgb(233, 238, 240));
+        field.setHintTextColor(Color.rgb(111, 124, 137));
+        field.setInputType(inputType);
+        field.setPadding(dp(11), dp(8), dp(11), dp(8));
+        field.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(75, 91, 101)));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        field.setLayoutParams(params);
+        return field;
+    }
+
+    private Button button(String label) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextAllCaps(false);
+        button.setTextSize(12);
+        button.setTextColor(Color.rgb(16, 29, 23));
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(157, 197, 179)));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(7);
+        button.setLayoutParams(params);
+        return button;
+    }
+
+    private void showPairing() {
+        pairingPanel.setVisibility(View.VISIBLE);
+        controlPanel.setVisibility(View.GONE);
+    }
+
+    private void showControls() {
+        pairingPanel.setVisibility(View.GONE);
+        controlPanel.setVisibility(View.VISIBLE);
+        statusView.setText("Paired · HTTPS certificate pinned");
+        sessionTitle.setText("Connected to " + savedSession.optString("address"));
+    }
+
+    private void runIo(Runnable task) {
+        io.execute(task);
+    }
+
+    private void pairDevice() {
+        String address = addressInput.getText().toString().trim();
+        String fingerprint = fingerprintInput.getText().toString().trim();
+        String code = codeInput.getText().toString().trim();
+        String deviceName = nameInput.getText().toString().trim();
+        if (code.length() != 6 || deviceName.isEmpty()) {
+            setStatus("Enter the 6-digit code and a device name.", true);
+            return;
+        }
+        setStatus("Verifying the Windows certificate and pairing code…", false);
+        runIo(() -> {
+            try {
+                PinnedClient client = new PinnedClient(address, fingerprint);
+                JSONObject body = new JSONObject();
+                body.put("code", code);
+                body.put("deviceName", deviceName);
+                JSONObject result = client.post("/api/pair", body, null);
+                JSONObject device = result.getJSONObject("device");
+                JSONObject session = new JSONObject();
+                session.put("address", address.endsWith("/") ? address.substring(0, address.length() - 1) : address);
+                session.put("fingerprint", fingerprint);
+                session.put("token", result.getString("token"));
+                session.put("deviceId", device.getString("id"));
+                session.put("deviceName", device.getString("name"));
+                SessionStore.save(this, session);
+                savedSession = session;
+                api = client;
+                runOnUiThread(() -> {
+                    codeInput.setText("");
+                    showControls();
+                    setStatus("Phone paired securely.", false);
+                    refreshScreen();
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> setStatus(error.getMessage(), true));
+            }
+        });
+    }
+
+    private void connectSavedSession() {
+        setStatus("Checking saved secure session…", false);
+        runIo(() -> {
+            try {
+                PinnedClient client = new PinnedClient(
+                    savedSession.getString("address"),
+                    savedSession.getString("fingerprint")
+                );
+                client.get("/api/session", savedSession.getString("token"));
+                api = client;
+                runOnUiThread(() -> {
+                    showControls();
+                    setStatus("Secure session restored.", false);
+                    refreshScreen();
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    SessionStore.clear(this);
+                    savedSession = null;
+                    api = null;
+                    showPairing();
+                    setStatus("Saved session is unavailable. Pair again: " + error.getMessage(), true);
+                });
+            }
+        });
+    }
+
+    private void refreshScreen() {
+        if (api == null || savedSession == null) return;
+        setStatus("Requesting a desktop snapshot…", false);
+        runIo(() -> {
+            try {
+                JSONObject result = api.post("/api/read/screenshot", new JSONObject(),
+                    savedSession.getString("token"));
+                JSONObject image = result.optJSONObject("image");
+                if (image == null) throw new IllegalStateException(result.optString("text", "No screen image returned."));
+                byte[] decoded = android.util.Base64.decode(image.getString("data"), android.util.Base64.DEFAULT);
+                Bitmap bitmap = BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
+                if (bitmap == null) throw new IllegalStateException("The screenshot could not be decoded.");
+                runOnUiThread(() -> {
+                    screenImage.setImageBitmap(bitmap);
+                    setStatus("Desktop snapshot updated.", false);
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> setStatus(error.getMessage(), true));
+            }
+        });
+    }
+
+    private void requestAction(String tool, JSONObject args) {
+        if (api == null || savedSession == null) return;
+        runIo(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("tool", tool);
+                body.put("args", args);
+                JSONObject response = api.post("/api/actions/propose", body,
+                    savedSession.getString("token"));
+                JSONObject proposal = response.getJSONObject("proposal");
+                runOnUiThread(() -> showApprovalDialog(proposal));
+            } catch (Exception error) {
+                runOnUiThread(() -> setStatus(error.getMessage(), true));
+            }
+        });
+    }
+
+    private void showApprovalDialog(JSONObject proposal) {
+        String id = proposal.optString("id");
+        String tool = proposal.optString("tool").replace('_', ' ');
+        String details = proposal.optJSONObject("args") == null
+            ? "" : proposal.optJSONObject("args").toString();
+        new AlertDialog.Builder(this)
+            .setTitle("Approve " + tool + "?")
+            .setMessage("This changes the connected PC.\n\n" + details + "\n\nNothing is sent until you approve.")
+            .setNegativeButton("Deny", (dialog, which) -> denyAction(id))
+            .setPositiveButton("Review & approve", (dialog, which) -> approveAction(id, tool))
+            .show();
+    }
+
+    private void denyAction(String id) {
+        runIo(() -> {
+            try {
+                api.post("/api/actions/" + id + "/deny", new JSONObject(), savedSession.getString("token"));
+                runOnUiThread(() -> setStatus("Action denied.", false));
+            } catch (Exception error) {
+                runOnUiThread(() -> setStatus(error.getMessage(), true));
+            }
+        });
+    }
+
+    private void approveAction(String id, String tool) {
+        runIo(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("confirm", true);
+                api.post("/api/actions/" + id + "/approve", body, savedSession.getString("token"));
+                runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle("Execute approved action?")
+                    .setMessage("The action is approved but has not run yet.\n\n" + tool)
+                    .setNegativeButton("Cancel approval", (dialog, which) -> cancelAction(id))
+                    .setPositiveButton("Execute now", (dialog, which) -> executeAction(id))
+                    .show());
+            } catch (Exception error) {
+                runOnUiThread(() -> setStatus(error.getMessage(), true));
+            }
+        });
+    }
+
+    private void cancelAction(String id) {
+        runIo(() -> {
+            try {
+                api.post("/api/actions/" + id + "/cancel", new JSONObject(), savedSession.getString("token"));
+                runOnUiThread(() -> setStatus("Approval cancelled. Nothing was sent.", false));
+            } catch (Exception error) {
+                runOnUiThread(() -> setStatus(error.getMessage(), true));
+            }
+        });
+    }
+
+    private void executeAction(String id) {
+        runIo(() -> {
+            try {
+                api.post("/api/actions/" + id + "/execute", new JSONObject(), savedSession.getString("token"));
+                runOnUiThread(() -> setStatus("Approved action executed.", false));
+            } catch (Exception error) {
+                runOnUiThread(() -> setStatus(error.getMessage(), true));
+            }
+        });
+    }
+
+    private void revokeDevice() {
+        if (api == null || savedSession == null) return;
+        new AlertDialog.Builder(this)
+            .setTitle("Revoke this phone?")
+            .setMessage("The Windows agent will remove this phone's access token.")
+            .setNegativeButton("Keep paired", null)
+            .setPositiveButton("Revoke access", (dialog, which) -> runIo(() -> {
+                try {
+                    api.post("/api/unpair", new JSONObject(), savedSession.getString("token"));
+                } catch (Exception ignored) {
+                    // Local session is cleared even if the network is already unavailable.
+                }
+                SessionStore.clear(this);
+                savedSession = null;
+                api = null;
+                runOnUiThread(() -> {
+                    screenImage.setImageDrawable(null);
+                    showPairing();
+                    setStatus("Phone access revoked locally.", false);
+                });
+            }))
+            .show();
+    }
+
+    private void setStatus(String value, boolean error) {
+        statusView.setText(value == null ? "Request failed." : value);
+        statusView.setTextColor(error ? Color.rgb(232, 150, 150) : Color.rgb(157, 197, 179));
+    }
+
+    @Override
+    protected void onDestroy() {
+        io.shutdownNow();
+        super.onDestroy();
+    }
+}
