@@ -41,3 +41,44 @@ test('type_text has a strict size and content limit', () => {
   assert.throws(() => validateToolArguments('type_text', { text: 'x'.repeat(1201) }), /1200 safe characters/);
   assert.throws(() => validateToolArguments('type_text', { text: 'bad\u0000text' }), /1200 safe characters/);
 });
+
+test('only one action may wait for a decision at a time', () => {
+  const broker = new PermissionBroker();
+  const first = broker.propose({
+    tool: 'mouse_click',
+    args: { x: 10, y: 20 }
+  });
+  assert.throws(() => broker.propose({
+    tool: 'key_press',
+    args: { key: 'Enter' }
+  }), /Resolve the current action/);
+  broker.deny(first.id);
+  assert.equal(broker.listPending().length, 0);
+  assert.doesNotThrow(() => broker.propose({
+    tool: 'key_press',
+    args: { key: 'Enter' }
+  }));
+});
+
+test('approved actions survive status reads and can be cancelled before execution', () => {
+  const broker = new PermissionBroker();
+  const proposal = broker.propose({
+    tool: 'mouse_click',
+    args: { x: 100, y: 120 }
+  });
+  broker.approve(proposal.id, true);
+  assert.equal(broker.listApproved()[0].id, proposal.id);
+  assert.equal(broker.cancel(proposal.id).status, 'cancelled');
+  assert.equal(broker.listApproved().length, 0);
+  assert.throws(() => broker.consume(proposal.id), /not found or expired/);
+});
+
+test('approval expires and cannot be used after timeout', async () => {
+  const broker = new PermissionBroker({ ttlMs: 1000 });
+  const proposal = broker.propose({
+    tool: 'key_press',
+    args: { key: 'Enter' }
+  });
+  await new Promise((resolve) => setTimeout(resolve, 1050));
+  assert.throws(() => broker.approve(proposal.id, true), /not found or expired/);
+});
