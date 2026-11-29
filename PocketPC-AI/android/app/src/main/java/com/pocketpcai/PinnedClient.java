@@ -71,7 +71,6 @@ final class PinnedClient {
 
         this.client = new OkHttpClient.Builder()
             .sslSocketFactory(sslContext.getSocketFactory(), pinningTrustManager)
-            // Hostname verification is replaced by an exact SHA-256 certificate pin.
             .hostnameVerifier((host, session) -> verifySession(session))
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
@@ -82,9 +81,7 @@ final class PinnedClient {
     }
 
     JSONObject get(String path, String token) throws Exception {
-        Request.Builder builder = new Request.Builder()
-            .url(baseUrl + path)
-            .get();
+        Request.Builder builder = new Request.Builder().url(baseUrl + path).get();
         addAuthorization(builder, token);
         return execute(builder.build());
     }
@@ -92,15 +89,13 @@ final class PinnedClient {
     JSONObject post(String path, JSONObject body, String token) throws Exception {
         Request.Builder builder = new Request.Builder()
             .url(baseUrl + path)
-            .post(RequestBody.create(body.toString(), JSON));
+            .post(RequestBody.create(JSON, body.toString()));
         addAuthorization(builder, token);
         return execute(builder.build());
     }
 
     private void addAuthorization(Request.Builder builder, String token) {
-        if (token != null && !token.isEmpty()) {
-            builder.header("Authorization", "Bearer " + token);
-        }
+        if (token != null && !token.isEmpty()) builder.header("Authorization", "Bearer " + token);
         builder.header("Accept", "application/json");
     }
 

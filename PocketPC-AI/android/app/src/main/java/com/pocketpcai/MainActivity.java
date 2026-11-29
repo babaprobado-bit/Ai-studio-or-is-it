@@ -143,11 +143,7 @@ public final class MainActivity extends Activity {
             if (x < 0 || y < 0 ||
                 x >= screenImage.getDrawable().getIntrinsicWidth() ||
                 y >= screenImage.getDrawable().getIntrinsicHeight()) return true;
-            requestAction("mouse_click", new JSONObject()
-                .putSafe("x", Math.round(x))
-                .putSafe("y", Math.round(y))
-                .putSafe("button", "left")
-                .putSafe("click_count", 1));
+            requestAction("mouse_click", mouseClickArgs(Math.round(x), Math.round(y)));
             return true;
         });
 
@@ -166,11 +162,23 @@ public final class MainActivity extends Activity {
         });
 
         Button revokeButton = button("Disconnect & revoke phone access");
-        revokeButton.setBackgroundColor(Color.rgb(61, 40, 42));
+        revokeButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(92, 51, 53)));
+        revokeButton.setTextColor(Color.rgb(245, 224, 224));
         controlPanel.addView(revokeButton);
         revokeButton.setOnClickListener(view -> revokeDevice());
 
         showPairing();
+    }
+
+    private JSONObject mouseClickArgs(int x, int y) {
+        JSONObject args = new JSONObject();
+        try {
+            args.put("x", x);
+            args.put("y", y);
+            args.put("button", "left");
+            args.put("click_count", 1);
+        } catch (Exception ignored) {}
+        return args;
     }
 
     private void stylePanel(LinearLayout panel) {
@@ -206,7 +214,8 @@ public final class MainActivity extends Activity {
 
     private EditText input(String placeholder, int inputType) {
         EditText field = new EditText(this);
-        field.setSingleLine(inputType != (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES));
+        boolean multiline = (inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
+        field.setSingleLine(!multiline);
         field.setHint(placeholder);
         field.setTextSize(12);
         field.setTextColor(Color.rgb(233, 238, 240));
@@ -223,7 +232,7 @@ public final class MainActivity extends Activity {
     private Button button(String label) {
         Button button = new Button(this);
         button.setText(label);
-        button.setTextAllCaps(false);
+        button.setAllCaps(false);
         button.setTextSize(12);
         button.setTextColor(Color.rgb(16, 29, 23));
         button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(157, 197, 179)));
@@ -304,10 +313,10 @@ public final class MainActivity extends Activity {
                     refreshScreen();
                 });
             } catch (Exception error) {
+                SessionStore.clear(this);
+                savedSession = null;
+                api = null;
                 runOnUiThread(() -> {
-                    SessionStore.clear(this);
-                    savedSession = null;
-                    api = null;
                     showPairing();
                     setStatus("Saved session is unavailable. Pair again: " + error.getMessage(), true);
                 });
@@ -428,7 +437,7 @@ public final class MainActivity extends Activity {
                 try {
                     api.post("/api/unpair", new JSONObject(), savedSession.getString("token"));
                 } catch (Exception ignored) {
-                    // Local session is cleared even if the network is already unavailable.
+                    // Clear the local session even if the Windows PC is currently unavailable.
                 }
                 SessionStore.clear(this);
                 savedSession = null;
