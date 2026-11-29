@@ -52,11 +52,13 @@ export class HopToDeskMcpClient {
   #nextId = 1;
   #tools = new Set();
   #connectedAt = null;
+  #endpoint = null;
 
   getStatus() {
     return {
       connected: Boolean(this.#socket && this.#socket.readyState === WebSocket.OPEN && this.#connectedAt),
       connectedAt: this.#connectedAt,
+      endpoint: this.#endpoint,
       tools: [...this.#tools]
     };
   }
@@ -69,10 +71,12 @@ export class HopToDeskMcpClient {
       const config = await readDiscoveryConfig();
       const socket = new WebSocket(config.url, { handshakeTimeout: 8000 });
       this.#socket = socket;
+      this.#endpoint = new URL(config.url).host;
 
       socket.on('message', (buffer) => this.#handleMessage(buffer));
       socket.on('close', () => {
         this.#connectedAt = null;
+        this.#endpoint = null;
         this.#tools.clear();
         this.#rejectPending(new Error('HopToDesk MCP connection closed'));
       });
@@ -125,6 +129,7 @@ export class HopToDeskMcpClient {
     const socket = this.#socket;
     this.#socket = null;
     this.#connectedAt = null;
+    this.#endpoint = null;
     this.#tools.clear();
     this.#rejectPending(new Error('HopToDesk MCP disconnected'));
     if (socket && socket.readyState < WebSocket.CLOSING) {

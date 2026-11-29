@@ -28,7 +28,7 @@ function showToast(message, kind = 'info') {
   state.toastTimer = setTimeout(() => toast.classList.remove('visible'), 3800);
 }
 
-function setConnected(connected, tools = []) {
+function setConnected(connected, tools = [], endpoint = null) {
   state.connected = Boolean(connected);
   const statusText = state.connected ? 'Connected' : 'Not connected';
   byId('status-dot').classList.toggle('connected', state.connected);
@@ -39,6 +39,7 @@ function setConnected(connected, tools = []) {
   byId('sidebar-session-name').textContent = state.connected ? 'Windows workstation' : 'No active session';
   byId('sidebar-session-detail').textContent = state.connected ? 'Connected · Local MCP' : 'This device · Local';
   byId('connection-detail').textContent = state.connected ? 'Established' : 'Not established';
+  byId('endpoint-detail').textContent = state.connected ? (endpoint || 'Local MCP') : 'Not detected';
   byId('tools-count').textContent = String(tools.length);
   byId('connect-button').disabled = state.connected;
   byId('disconnect-button').disabled = !state.connected;
@@ -71,7 +72,6 @@ function showApproved(proposal) {
   const area = byId('approval-area');
   area.replaceChildren();
   byId('review-count').textContent = '1';
-
   const label = document.createElement('div');
   label.className = 'approved-label';
   label.textContent = 'APPROVED · NOT YET EXECUTED';
@@ -102,7 +102,6 @@ function showApproval(proposal) {
   const area = byId('approval-area');
   area.replaceChildren();
   byId('review-count').textContent = '1';
-
   const header = document.createElement('div');
   header.className = 'review-title-row';
   const title = document.createElement('strong');
@@ -111,15 +110,12 @@ function showApproval(proposal) {
   badge.className = 'review-pending';
   badge.textContent = 'PENDING';
   header.append(title, badge);
-
   const args = document.createElement('pre');
   args.className = 'approval-details';
   args.textContent = JSON.stringify(proposal.args, null, 2);
-
   const hint = document.createElement('p');
   hint.className = 'review-hint';
   hint.textContent = 'This will change something on the connected PC. Check the details before approving.';
-
   const actions = document.createElement('div');
   actions.className = 'review-actions';
   const approve = document.createElement('button');
@@ -190,7 +186,7 @@ async function connect() {
   showToast('Connecting to the local HopToDesk service…');
   try {
     const result = await api('/api/connect/hoptodesk', { method: 'POST' });
-    setConnected(true, result.connection.tools);
+    setConnected(true, result.connection.tools, result.connection.endpoint);
     showToast('HopToDesk connected.', 'success');
   } catch (error) {
     setConnected(false);
@@ -203,7 +199,7 @@ async function connect() {
 async function refreshStatus() {
   try {
     const result = await api('/api/session');
-    setConnected(result.connection.connected, result.connection.tools || []);
+    setConnected(result.connection.connected, result.connection.tools || [], result.connection.endpoint);
     const pending = result.pendingApprovals?.[0];
     const approved = result.approvedActions?.[0];
     if (pending) showApproval(pending);
@@ -256,7 +252,6 @@ async function loadProviders() {
   const result = await api('/api/providers');
   const list = byId('provider-list');
   list.replaceChildren();
-
   for (const provider of result.providers) {
     const item = document.createElement('article');
     item.className = 'engine-item';
@@ -272,7 +267,6 @@ async function loadProviders() {
     const description = document.createElement('p');
     description.textContent = provider.description;
     info.append(title, description);
-
     const right = document.createElement('div');
     right.className = 'engine-right';
     const license = document.createElement('span');
@@ -316,17 +310,14 @@ byId('disconnect-button').addEventListener('click', async () => {
 });
 byId('refresh-button').addEventListener('click', refreshStatus);
 byId('screenshot-button').addEventListener('click', readScreenshot);
-
 byId('type-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const text = byId('type-text').value;
   if (text.trim()) propose('type_text', { text });
 });
-
 document.querySelectorAll('.key-button').forEach((button) => {
   button.addEventListener('click', () => propose('key_press', { key: button.dataset.key }));
 });
-
 byId('screen-image').addEventListener('click', (event) => requestScreenClick(event, 'left'));
 byId('screen-image').addEventListener('contextmenu', (event) => {
   event.preventDefault();

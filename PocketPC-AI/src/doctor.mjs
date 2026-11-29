@@ -16,6 +16,7 @@ const client = new HopToDeskMcpClient();
 try {
   const result = await client.connect();
   process.stdout.write('HopToDesk MCP: connected\n');
+  process.stdout.write('Endpoint: ' + result.endpoint + '\n');
   process.stdout.write('Available tools: ' + (result.tools.join(', ') || 'none') + '\n');
   for (const required of ['screenshot', 'mouse_click', 'type_text', 'key_press']) {
     if (!result.tools.includes(required)) {

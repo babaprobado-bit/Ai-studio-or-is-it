@@ -84,13 +84,14 @@ test('HopToDesk MCP uses token-first auth and exposes only the safe tool allowli
 
   const status = await client.connect();
   assert.equal(authenticated, true);
+  assert.equal(status.endpoint, '127.0.0.1:' + server.address().port);
   assert.deepEqual(status.tools, ['screenshot', 'mouse_click', 'type_text']);
   assert.deepEqual(calls, ['initialize', 'tools/list']);
 
   const result = await client.callTool('screenshot', {});
   assert.equal(result.content[0].text, 'mock screenshot response');
-  assert.throws(
-    () => client.callTool('run_command', { command: 'not allowed' }),
+  await assert.rejects(
+    client.callTool('run_command', { command: 'not allowed' }),
     /not enabled/
   );
   assert.deepEqual(calls, ['initialize', 'tools/list', 'tools/call']);

@@ -14,239 +14,60 @@
   <div class="app-shell">
     <aside class="sidebar" aria-label="Ana menü">
       <a class="brand" href="/" aria-label="PocketPC AI ana sayfa">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" fill="none">
-            <rect x="4" y="5" width="24" height="17" rx="3.5" stroke="currentColor" stroke-width="1.8"/>
-            <path d="M11 27h10M16 22v5M10 12h12M10 16h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-          </svg>
-        </span>
-        <span class="brand-copy">
-          <strong>PocketPC</strong>
-          <small>REMOTE WORKSPACE</small>
-        </span>
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><rect x="4" y="5" width="24" height="17" rx="3.5" stroke="currentColor" stroke-width="1.8"/><path d="M11 27h10M16 22v5M10 12h12M10 16h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+        <span class="brand-copy"><strong>PocketPC</strong><small>REMOTE WORKSPACE</small></span>
       </a>
-
       <div class="sidebar-label">WORKSPACE</div>
       <nav class="primary-nav">
-        <a class="nav-item active" href="#remote-session" aria-current="page">
-          <span class="nav-icon" aria-hidden="true">▣</span>
-          <span>Remote session</span>
-        </a>
-        <a class="nav-item" href="#connection-engines">
-          <span class="nav-icon" aria-hidden="true">⌘</span>
-          <span>Connection engines</span>
-        </a>
+        <a class="nav-item active" href="#remote-session" aria-current="page"><span class="nav-icon" aria-hidden="true">▣</span><span>Remote session</span></a>
+        <a class="nav-item" href="#connection-engines"><span class="nav-icon" aria-hidden="true">⌘</span><span>Connection engines</span></a>
       </nav>
-
       <div class="sidebar-divider"></div>
       <div class="sidebar-label">SESSION</div>
-      <div class="sidebar-session">
-        <span class="session-indicator" id="sidebar-status-dot"></span>
-        <span>
-          <strong id="sidebar-session-name">No active session</strong>
-          <small id="sidebar-session-detail">This device · Local</small>
-        </span>
-      </div>
-
+      <div class="sidebar-session"><span class="session-indicator" id="sidebar-status-dot"></span><span><strong id="sidebar-session-name">No active session</strong><small id="sidebar-session-detail">This device · Local</small></span></div>
       <div class="sidebar-bottom">
-        <div class="local-note">
-          <span class="local-note-icon">⌂</span>
-          <div>
-            <strong>Local mode</strong>
-            <small>Only this computer can connect</small>
-          </div>
-        </div>
-        <div class="sidebar-version">
-          <span>PocketPC AI</span>
-          <span>0.1.0</span>
-        </div>
+        <div class="local-note"><span class="local-note-icon">⌂</span><div><strong>Local mode</strong><small>Only this computer can connect</small></div></div>
+        <div class="sidebar-version"><span>PocketPC AI</span><span>0.1.0</span></div>
       </div>
     </aside>
-
     <main class="main-content">
       <header class="topbar">
         <div class="breadcrumbs"><span>Workspace</span><span class="crumb-separator">/</span><strong>Remote session</strong></div>
-        <div class="topbar-actions">
-          <span class="environment"><span class="environment-dot"></span> LOCAL ENVIRONMENT</span>
-          <button id="refresh-button" class="icon-button" type="button" aria-label="Durumu yenile" title="Durumu yenile">
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16.2 8A6.5 6.5 0 0 0 4.4 6.2L3 8m0 0V4.8M3 8h3.2M3.8 12A6.5 6.5 0 0 0 15.6 13.8L17 12m0 0v3.2m0-3.2h-3.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-        </div>
+        <div class="topbar-actions"><span class="environment"><span class="environment-dot"></span> LOCAL ENVIRONMENT</span><button id="refresh-button" class="icon-button" type="button" aria-label="Durumu yenile" title="Durumu yenile"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16.2 8A6.5 6.5 0 0 0 4.4 6.2L3 8m0 0V4.8M3 8h3.2M3.8 12A6.5 6.5 0 0 0 15.6 13.8L17 12m0 0v3.2m0-3.2h-3.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
       </header>
-
       <div class="page-wrap">
-        <section class="page-heading" id="remote-session">
-          <div>
-            <div class="eyebrow">REMOTE CONTROL</div>
-            <h1>Remote session</h1>
-            <p>Connect to your Windows workstation and control it from one place.</p>
-          </div>
-          <div class="page-heading-state">
-            <span class="state-dot" id="status-dot"></span>
-            <span id="connection-status">Not connected</span>
-          </div>
-        </section>
-
+        <section class="page-heading" id="remote-session"><div><div class="eyebrow">REMOTE CONTROL</div><h1>Remote session</h1><p>Connect to your Windows workstation and control it from one place.</p></div><div class="page-heading-state"><span class="state-dot" id="status-dot"></span><span id="connection-status">Not connected</span></div></section>
         <section class="device-toolbar" aria-label="Bağlantı cihazı">
-          <div class="device-identity">
-            <div class="device-avatar" aria-hidden="true">
-              <svg viewBox="0 0 28 28" fill="none"><rect x="3.5" y="4.5" width="21" height="15" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M9 24h10M14 20v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-            </div>
-            <div>
-              <strong>Windows workstation</strong>
-              <span>HopToDesk · Local MCP connection</span>
-            </div>
-          </div>
-          <div class="device-toolbar-actions">
-            <span id="device-status-pill" class="status-pill">Disconnected</span>
-            <button id="connect-button" class="button button-primary" type="button">
-              <span class="button-indicator"></span>
-              Connect
-            </button>
-            <button id="disconnect-button" class="button button-outline" type="button" disabled>Disconnect</button>
-          </div>
+          <div class="device-identity"><div class="device-avatar" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><rect x="3.5" y="4.5" width="21" height="15" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M9 24h10M14 20v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div><div><strong>Windows workstation</strong><span>HopToDesk · Local MCP connection</span></div></div>
+          <div class="device-toolbar-actions"><span id="device-status-pill" class="status-pill">Disconnected</span><button id="connect-button" class="button button-primary" type="button"><span class="button-indicator"></span>Connect</button><button id="disconnect-button" class="button button-outline" type="button" disabled>Disconnect</button></div>
         </section>
-
         <div class="workspace-grid">
           <section class="screen-column">
-            <div class="section-head">
-              <div>
-                <h2>Desktop view</h2>
-                <p>Snapshot preview · Refresh to get the latest screen</p>
-              </div>
-              <button id="screenshot-button" class="button button-outline button-small" type="button" disabled>
-                <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 5.5h2l1-1.5h6l1 1.5h2v8H3v-8Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="9" cy="9.5" r="2.3" stroke="currentColor" stroke-width="1.3"/></svg>
-                Refresh screen
-              </button>
-            </div>
-
+            <div class="section-head"><div><h2>Desktop view</h2><p>Snapshot preview · Refresh to get the latest screen</p></div><button id="screenshot-button" class="button button-outline button-small" type="button" disabled><svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 5.5h2l1-1.5h6l1 1.5h2v8H3v-8Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="9" cy="9.5" r="2.3" stroke="currentColor" stroke-width="1.3"/></svg>Refresh screen</button></div>
             <div class="screen-shell">
-              <div class="screen-chrome">
-                <div class="window-controls"><i></i><i></i><i></i></div>
-                <span>DESKTOP PREVIEW</span>
-                <span class="screen-live-state"><i></i> SNAPSHOT</span>
-              </div>
+              <div class="screen-chrome"><div class="window-controls"><i></i><i></i><i></i></div><span>DESKTOP PREVIEW</span><span class="screen-live-state"><i></i> SNAPSHOT</span></div>
               <div class="screen-viewport" id="screen-viewport">
-                <div id="screen-placeholder" class="screen-placeholder">
-                  <div class="placeholder-art">
-                    <svg viewBox="0 0 72 62" fill="none" aria-hidden="true">
-                      <rect x="8" y="5" width="56" height="39" rx="5" stroke="currentColor" stroke-width="1.5"/>
-                      <path d="M25 56h22M36 44v12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-                      <path d="M20 19h32M20 26h20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".55"/>
-                    </svg>
-                  </div>
-                  <strong>Your desktop will appear here</strong>
-                  <span>Connect to the Windows agent, then refresh the screen.</span>
-                </div>
+                <div id="screen-placeholder" class="screen-placeholder"><div class="placeholder-art"><svg viewBox="0 0 72 62" fill="none" aria-hidden="true"><rect x="8" y="5" width="56" height="39" rx="5" stroke="currentColor" stroke-width="1.5"/><path d="M25 56h22M36 44v12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M20 19h32M20 26h20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".55"/></svg></div><strong>Your desktop will appear here</strong><span>Connect to the Windows agent, then refresh the screen.</span></div>
                 <img id="screen-image" alt="Connected Windows desktop. Click the image to request a mouse click." role="button" tabindex="0" title="Click to create an approved mouse action" hidden>
                 <div id="screen-overlay-hint" class="screen-overlay-hint" hidden>Click anywhere to place a click request</div>
               </div>
-              <div class="screen-footer">
-                <span id="screen-resolution">Waiting for screen</span>
-                <span>Click on the preview to request a pointer action</span>
-              </div>
+              <div class="screen-footer"><span id="screen-resolution">Waiting for screen</span><span>Click on the preview to request a pointer action</span></div>
             </div>
-
             <section class="control-section">
-              <div class="section-head">
-                <div>
-                  <h2>Keyboard input</h2>
-                  <p>Send text or a single key after approval</p>
-                </div>
-                <span class="permission-label"><span></span> APPROVAL REQUIRED</span>
-              </div>
-              <form id="type-form" class="type-form">
-                <label class="visually-hidden" for="type-text">Text to type on the remote computer</label>
-                <textarea id="type-text" rows="2" maxlength="1200" placeholder="Type something on your computer…"></textarea>
-                <button class="button button-primary" type="submit" disabled>Request input</button>
-              </form>
-              <div class="key-row" aria-label="Quick keys">
-                <span class="key-row-label">QUICK KEYS</span>
-                <button type="button" class="key-button" data-key="Enter" disabled>Enter</button>
-                <button type="button" class="key-button" data-key="Tab" disabled>Tab</button>
-                <button type="button" class="key-button" data-key="Escape" disabled>Esc</button>
-                <button type="button" class="key-button" data-key="Backspace" disabled>Backspace</button>
-              </div>
+              <div class="section-head"><div><h2>Keyboard input</h2><p>Send text or a single key after approval</p></div><span class="permission-label"><span></span> APPROVAL REQUIRED</span></div>
+              <form id="type-form" class="type-form"><label class="visually-hidden" for="type-text">Text to type on the remote computer</label><textarea id="type-text" rows="2" maxlength="1200" placeholder="Type something on your computer…"></textarea><button class="button button-primary" type="submit" disabled>Request input</button></form>
+              <div class="key-row" aria-label="Quick keys"><span class="key-row-label">QUICK KEYS</span><button type="button" class="key-button" data-key="Enter" disabled>Enter</button><button type="button" class="key-button" data-key="Tab" disabled>Tab</button><button type="button" class="key-button" data-key="Escape" disabled>Esc</button><button type="button" class="key-button" data-key="Backspace" disabled>Backspace</button></div>
             </section>
           </section>
-
           <aside class="inspector-column">
-            <section class="inspector-panel">
-              <div class="inspector-heading">
-                <div class="eyebrow">CONNECTION</div>
-                <span class="lock-icon" aria-label="Local connection only">
-                  <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="3.5" y="7.5" width="11" height="8" rx="2" stroke="currentColor" stroke-width="1.2"/><path d="M6 7.5V5a3 3 0 0 1 6 0v2.5" stroke="currentColor" stroke-width="1.2"/></svg>
-                </span>
-              </div>
-              <h3>HopToDesk MCP</h3>
-              <p class="inspector-copy">The local control bridge running on this Windows computer.</p>
-              <div class="detail-list">
-                <div><span>Provider</span><strong>HopToDesk</strong></div>
-                <div><span>Transport</span><strong>WebSocket</strong></div>
-                <div><span>Endpoint</span><strong>127.0.0.1:9333</strong></div>
-                <div><span>Connection</span><strong id="connection-detail">Not established</strong></div>
-                <div><span>Tools available</span><strong id="tools-count">0</strong></div>
-              </div>
-            </section>
-
-            <section class="inspector-panel">
-              <div class="inspector-heading">
-                <div class="eyebrow">PERMISSIONS</div>
-                <span class="permission-state">USER CONTROLLED</span>
-              </div>
-              <div class="permission-row">
-                <span class="permission-symbol read">◉</span>
-                <span><strong>Screen & windows</strong><small>Read-only access</small></span>
-                <span class="scope-state">READ</span>
-              </div>
-              <div class="permission-row">
-                <span class="permission-symbol write">⌁</span>
-                <span><strong>Mouse & keyboard</strong><small>Approval before every action</small></span>
-                <span class="scope-state approval">APPROVAL</span>
-              </div>
-              <div class="permission-row disabled-scope">
-                <span class="permission-symbol">⇧</span>
-                <span><strong>Files & clipboard</strong><small>Not enabled in this build</small></span>
-                <span class="scope-state">OFF</span>
-              </div>
-            </section>
-
-            <section class="approval-panel" aria-live="polite">
-              <div class="inspector-heading">
-                <div class="eyebrow">ACTION REVIEW</div>
-                <span class="review-count" id="review-count">0</span>
-              </div>
-              <h3>Review before execution</h3>
-              <p class="inspector-copy">Every change is shown here first. Nothing runs in the background.</p>
-              <div id="approval-area" class="approval-area">
-                <div class="empty-review">
-                  <span>✓</span>
-                  <p>No actions waiting for approval.</p>
-                </div>
-              </div>
-            </section>
+            <section class="inspector-panel"><div class="inspector-heading"><div class="eyebrow">CONNECTION</div><span class="lock-icon" aria-label="Local connection only"><svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="3.5" y="7.5" width="11" height="8" rx="2" stroke="currentColor" stroke-width="1.2"/><path d="M6 7.5V5a3 3 0 0 1 6 0v2.5" stroke="currentColor" stroke-width="1.2"/></svg></span></div><h3>HopToDesk MCP</h3><p class="inspector-copy">The local control bridge running on this Windows computer.</p><div class="detail-list"><div><span>Provider</span><strong>HopToDesk</strong></div><div><span>Transport</span><strong>WebSocket</strong></div><div><span>Endpoint</span><strong id="endpoint-detail">Not detected</strong></div><div><span>Connection</span><strong id="connection-detail">Not established</strong></div><div><span>Tools available</span><strong id="tools-count">0</strong></div></div></section>
+            <section class="inspector-panel"><div class="inspector-heading"><div class="eyebrow">PERMISSIONS</div><span class="permission-state">USER CONTROLLED</span></div><div class="permission-row"><span class="permission-symbol read">◉</span><span><strong>Screen & windows</strong><small>Read-only access</small></span><span class="scope-state">READ</span></div><div class="permission-row"><span class="permission-symbol write">⌁</span><span><strong>Mouse & keyboard</strong><small>Approval before every action</small></span><span class="scope-state approval">APPROVAL</span></div><div class="permission-row disabled-scope"><span class="permission-symbol">⇧</span><span><strong>Files & clipboard</strong><small>Not enabled in this build</small></span><span class="scope-state">OFF</span></div></section>
+            <section class="approval-panel" aria-live="polite"><div class="inspector-heading"><div class="eyebrow">ACTION REVIEW</div><span class="review-count" id="review-count">0</span></div><h3>Review before execution</h3><p class="inspector-copy">Every change is shown here first. Nothing runs in the background.</p><div id="approval-area" class="approval-area"><div class="empty-review"><span>✓</span><p>No actions waiting for approval.</p></div></div></section>
           </aside>
         </div>
-
-        <section class="engines-section" id="connection-engines">
-          <div class="section-head">
-            <div>
-              <div class="eyebrow">INTEGRATION OPTIONS</div>
-              <h2>Connection engines</h2>
-              <p>Keep the remote desktop layer replaceable. No upstream source has been copied into this project.</p>
-            </div>
-          </div>
-          <div id="provider-list" class="engine-list">
-            <div class="engine-loading">Loading providers…</div>
-          </div>
-        </section>
-
+        <section class="engines-section" id="connection-engines"><div class="section-head"><div><div class="eyebrow">INTEGRATION OPTIONS</div><h2>Connection engines</h2><p>Keep the remote desktop layer replaceable. No upstream source has been copied into this project.</p></div></div><div id="provider-list" class="engine-list"><div class="engine-loading">Loading providers…</div></div></section>
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
-
-        <footer class="page-footer">
-          <span>POCKETPC AI · FOUNDATION 0.1.0</span>
-          <span>Local control only · Remote pairing is not enabled</span>
-        </footer>
+        <footer class="page-footer"><span>POCKETPC AI · FOUNDATION 0.1.0</span><span>Local control only · Remote pairing is not enabled</span></footer>
       </div>
     </main>
   </div>
