@@ -17,7 +17,8 @@ export function isRequestAllowed(request, secure, {
   lanMode,
   port,
   localPanelPort,
-  localIPv4Addresses = []
+  localIPv4Addresses = [],
+  allowedOrigins = []
 }) {
   const address = request?.socket?.remoteAddress || '';
   const loopback = isLoopbackAddress(address);
@@ -43,7 +44,8 @@ export function isRequestAllowed(request, secure, {
   if (!validHosts.has(host)) return false;
 
   const origin = request.headers?.origin;
-  if (origin) {
+  const trustedOrigin = Boolean(origin && allowedOrigins.includes(origin));
+  if (origin && !trustedOrigin) {
     try {
       const parsedOrigin = new URL(origin);
       const expectedProtocol = secure ? 'https:' : 'http:';
@@ -51,12 +53,9 @@ export function isRequestAllowed(request, secure, {
       if (parsedOrigin.protocol !== expectedProtocol ||
           parsedOrigin.hostname !== host ||
           originPort !== expectedPort) return false;
-    } catch {
-      return false;
-    }
+    } catch { return false; }
   }
-
   const fetchSite = request.headers?.['sec-fetch-site'];
-  if (fetchSite && !['same-origin', 'none'].includes(fetchSite)) return false;
+  if (fetchSite && !['same-origin', 'none'].includes(fetchSite) && !trustedOrigin) return false;
   return true;
 }
