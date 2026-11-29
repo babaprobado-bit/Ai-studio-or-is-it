@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { accessForTool, validateToolArguments } from './protocol.mjs';
 
 const DEFAULT_TTL_MS = 120_000;
+const LOCAL_ACTOR = 'local';
 
 export class PermissionBroker {
   #proposals = new Map();
@@ -14,9 +15,12 @@ export class PermissionBroker {
     this.#ttlMs = ttlMs;
   }
 
-  propose({ tool, args = {}, requestedBy = 'user' }) {
+  propose({ tool, args = {}, requestedBy = 'user', requestedById = LOCAL_ACTOR }) {
     if (accessForTool(tool) !== 'write') {
       throw new TypeError('Only write actions need an approval proposal');
+    }
+    if (typeof requestedById !== 'string' || !requestedById || requestedById.length > 128) {
+      throw new TypeError('A valid requester identity is required');
     }
     const safeArgs = validateToolArguments(tool, args);
     this.#prune();
@@ -30,6 +34,7 @@ export class PermissionBroker {
       tool,
       args: safeArgs,
       requestedBy: String(requestedBy).slice(0, 64),
+      requestedById,
       status: 'pending',
       createdAt: now,
       expiresAt: now + this.#ttlMs
@@ -38,8 +43,8 @@ export class PermissionBroker {
     return this.#publicView(proposal);
   }
 
-  approve(id, explicitConfirmation) {
-    const proposal = this.#getPending(id);
+  approve(id, explicitConfirmation, actorId = LOCAL_ACTOR) {
+    const proposal = this.#getPending(id, actorId);
     if (explicitConfirmation !== true) {
       throw new Error('An explicit user confirmation is required');
     }
@@ -48,8 +53,8 @@ export class PermissionBroker {
     return this.#publicView(proposal);
   }
 
-  deny(id) {
-    const proposal = this.#getActive(id);
+  deny(id, actorId = LOCAL_ACTOR) {
+    const proposal = this.#getActive(id, actorId);
     proposal.status = 'denied';
     proposal.deniedAt = Date.now();
     const result = this.#publicView(proposal);
@@ -57,8 +62,8 @@ export class PermissionBroker {
     return result;
   }
 
-  cancel(id) {
-    const proposal = this.#getActive(id);
+  cancel(id, actorId = LOCAL_ACTOR) {
+    const proposal = this.#getActive(id, actorId);
     proposal.status = 'cancelled';
     proposal.cancelledAt = Date.now();
     const result = this.#publicView(proposal);
@@ -66,12 +71,13 @@ export class PermissionBroker {
     return result;
   }
 
-  consume(id) {
+  consume(id, actorId = LOCAL_ACTOR) {
     const proposal = this.#proposals.get(id);
     if (!proposal || proposal.expiresAt <= Date.now()) {
       this.#proposals.delete(id);
       throw new Error('Approval not found or expired');
     }
+    this.#assertActor(proposal, actorId);
     if (proposal.status !== 'approved') {
       throw new Error('Action has not been approved');
     }
@@ -85,34 +91,47 @@ export class PermissionBroker {
     return approvedAction;
   }
 
-  listPending() {
+  listPending(actorId = LOCAL_ACTOR) {
     this.#prune();
     return [...this.#proposals.values()]
-      .filter((proposal) => proposal.status === 'pending')
+      .filter((proposal) =>
+        proposal.status === 'pending' &&
+        (actorId === LOCAL_ACTOR || proposal.requestedById === actorId)
+      )
       .map((proposal) => this.#publicView(proposal));
   }
 
-  listApproved() {
+  listApproved(actorId = LOCAL_ACTOR) {
     this.#prune();
     return [...this.#proposals.values()]
-      .filter((proposal) => proposal.status === 'approved')
+      .filter((proposal) =>
+        proposal.status === 'approved' &&
+        (actorId === LOCAL_ACTOR || proposal.requestedById === actorId)
+      )
       .map((proposal) => this.#publicView(proposal));
   }
 
-  #getPending(id) {
-    const proposal = this.#getActive(id);
+  #assertActor(proposal, actorId) {
+    if (actorId !== LOCAL_ACTOR && proposal.requestedById !== actorId) {
+      throw new Error('Only the requesting device or the Windows local user can manage this action');
+    }
+  }
+
+  #getPending(id, actorId) {
+    const proposal = this.#getActive(id, actorId);
     if (proposal.status !== 'pending') {
       throw new Error('Approval is no longer pending');
     }
     return proposal;
   }
 
-  #getActive(id) {
+  #getActive(id, actorId) {
     const proposal = this.#proposals.get(id);
     if (!proposal || proposal.expiresAt <= Date.now()) {
       this.#proposals.delete(id);
       throw new Error('Approval not found or expired');
     }
+    this.#assertActor(proposal, actorId);
     if (!['pending', 'approved'].includes(proposal.status)) {
       throw new Error('Approval is no longer active');
     }

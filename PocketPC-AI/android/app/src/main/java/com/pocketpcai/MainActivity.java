@@ -45,6 +45,9 @@ public final class MainActivity extends Activity {
     private PinnedClient api;
     private boolean livePreviewRunning = false;
     private boolean screenshotInFlight = false;
+    private float pointerDownX;
+    private float pointerDownY;
+    private boolean pointerMoved;
 
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
@@ -154,7 +157,21 @@ public final class MainActivity extends Activity {
         imageParams.topMargin = dp(12);
         controlPanel.addView(screenImage, imageParams);
         screenImage.setOnTouchListener((view, event) -> {
-            if (event.getAction() != MotionEvent.ACTION_UP || screenImage.getDrawable() == null) return true;
+            if (screenImage.getDrawable() == null) return true;
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                pointerDownX = event.getX();
+                pointerDownY = event.getY();
+                pointerMoved = false;
+                return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_MOVE) {
+                float dx = event.getX() - pointerDownX;
+                float dy = event.getY() - pointerDownY;
+                if (Math.sqrt(dx * dx + dy * dy) > dp(12)) pointerMoved = true;
+                return true;
+            }
+            if (event.getAction() != MotionEvent.ACTION_UP) return true;
+
             float[] point = { event.getX(), event.getY() };
             Matrix inverse = new Matrix();
             if (!screenImage.getImageMatrix().invert(inverse)) return true;
@@ -164,14 +181,21 @@ public final class MainActivity extends Activity {
             if (x < 0 || y < 0 ||
                 x >= screenImage.getDrawable().getIntrinsicWidth() ||
                 y >= screenImage.getDrawable().getIntrinsicHeight()) return true;
+
+            int targetX = Math.round(x);
+            int targetY = Math.round(y);
             boolean longPress = event.getEventTime() - event.getDownTime() >= 500;
-            requestAction("mouse_click", mouseClickArgs(
-                Math.round(x), Math.round(y), longPress ? "right" : "left"
-            ));
+            if (pointerMoved) {
+                requestAction("mouse_move", mouseMoveArgs(targetX, targetY));
+            } else {
+                requestAction("mouse_click", mouseClickArgs(
+                    targetX, targetY, longPress ? "right" : "left"
+                ));
+            }
             return true;
         });
 
-        controlPanel.addView(hint("Tap the preview for left-click · Hold for right-click. Live preview stops when the app goes into the background."));
+        controlPanel.addView(hint("Drag to move the pointer · Tap for left-click · Hold for right-click. Each action needs approval."));
 
         LinearLayout keyRow = new LinearLayout(this);
         keyRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -304,6 +328,15 @@ public final class MainActivity extends Activity {
             args.put("y", y);
             args.put("button", button);
             args.put("click_count", 1);
+        } catch (Exception ignored) {}
+        return args;
+    }
+
+    private JSONObject mouseMoveArgs(int x, int y) {
+        JSONObject args = new JSONObject();
+        try {
+            args.put("x", x);
+            args.put("y", y);
         } catch (Exception ignored) {}
         return args;
     }

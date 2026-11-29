@@ -223,6 +223,7 @@ async function handleApi(request, response, url) {
   if (!localRequest && !authenticatedDevice) {
     return sendJson(response, 401, { error: 'Pair this device with the Windows agent first' });
   }
+  const actorId = localRequest ? 'local' : authenticatedDevice.id;
 
   if (method === 'GET' && pathname === '/api/providers') {
     return sendJson(response, 200, { providers: getProviderCatalog() });
@@ -230,8 +231,8 @@ async function handleApi(request, response, url) {
   if (method === 'GET' && pathname === '/api/session') {
     return sendJson(response, 200, {
       connection: mcp.getStatus(),
-      pendingApprovals: permissions.listPending(),
-      approvedActions: permissions.listApproved(),
+      pendingApprovals: permissions.listPending(actorId),
+      approvedActions: permissions.listApproved(actorId),
       device: authenticatedDevice
     });
   }
@@ -257,7 +258,8 @@ async function handleApi(request, response, url) {
     const proposal = permissions.propose({
       tool: body.tool,
       args,
-      requestedBy: authenticatedDevice?.name || 'PocketPC AI UI'
+      requestedBy: authenticatedDevice?.name || 'PocketPC AI UI',
+      requestedById: actorId
     });
     return sendJson(response, 201, { proposal });
   }
@@ -267,18 +269,18 @@ async function handleApi(request, response, url) {
     const [, id, operation] = approvalMatch;
     if (operation === 'approve') {
       const body = await readJsonBody(request);
-      const proposal = permissions.approve(id, body.confirm === true);
+      const proposal = permissions.approve(id, body.confirm === true, actorId);
       return sendJson(response, 200, { proposal });
     }
     if (operation === 'deny') {
-      const proposal = permissions.deny(id);
+      const proposal = permissions.deny(id, actorId);
       return sendJson(response, 200, { proposal });
     }
     if (operation === 'cancel') {
-      const proposal = permissions.cancel(id);
+      const proposal = permissions.cancel(id, actorId);
       return sendJson(response, 200, { proposal });
     }
-    const approvedAction = permissions.consume(id);
+    const approvedAction = permissions.consume(id, actorId);
     const result = await mcp.callTool(approvedAction.tool, approvedAction.args);
     return sendJson(response, 200, {
       action: { id: approvedAction.id, tool: approvedAction.tool, status: 'executed' },

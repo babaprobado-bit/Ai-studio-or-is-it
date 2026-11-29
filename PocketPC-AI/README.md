@@ -9,10 +9,11 @@ PocketPC AI is a separate Android + Web + Windows product for controlling a Wind
 - HopToDesk MCP adapter for the local Windows control bridge.
 - Narrow screen/window and mouse/keyboard tool allowlist.
 - Explicit review, approval, cancellation, expiry, and single-use execution for every write action.
+- Write-action approvals are bound to the device that requested them; the Windows local user retains administrative approval access.
 - Opt-in HTTPS LAN mode with a generated local TLS certificate.
 - One-time pairing code, per-device random bearer tokens, hashed token storage, rate limiting, and self-revocation.
 - Native Android client with certificate fingerprint pinning and encrypted local session storage.
-- Android screen snapshots, optional visible live preview at approximately one frame per second, tap-to-click, keyboard text and quick keys.
+- Android screen snapshots, optional visible live preview at approximately one frame per second, drag-to-move pointer, tap-to-left-click, hold-to-right-click, open-window list, keyboard text and quick keys.
 - GitHub Actions checks for Node.js security tests and Android debug APK build.
 
 ## Windows setup
@@ -45,6 +46,7 @@ Run npm start and open http://127.0.0.1:8787 on the Windows computer. This is th
 - Android receives a random device token. The server stores only a SHA-256 hash of that token.
 - The Android client pins the certificate fingerprint supplied out-of-band. A changed certificate requires a new verified fingerprint.
 - Remote API routes require a paired device token. The pairing endpoint is the only unauthenticated write endpoint.
+- Each paired device can approve only its own pending actions. The Windows local user can administer all device actions.
 - Mouse and keyboard actions still require explicit approval and a separate execute step.
 - Live preview is user-started, bounded to approximately one frame per second, and stops when the app leaves the foreground.
 - No remote shell, silent file browsing, clipboard access, public relay, or background capture is included.

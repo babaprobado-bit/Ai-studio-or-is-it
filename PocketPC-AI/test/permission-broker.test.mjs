@@ -82,3 +82,37 @@ test('approval expires and cannot be used after timeout', async () => {
   await new Promise((resolve) => setTimeout(resolve, 1050));
   assert.throws(() => broker.approve(proposal.id, true), /not found or expired/);
 });
+
+test('a paired device can only see and approve its own action', () => {
+  const broker = new PermissionBroker();
+  const proposal = broker.propose({
+    tool: 'mouse_click',
+    args: { x: 80, y: 90 },
+    requestedBy: 'Phone A',
+    requestedById: 'device-a'
+  });
+
+  assert.equal(broker.listPending('device-a')[0].id, proposal.id);
+  assert.equal(broker.listPending('device-b').length, 0);
+  assert.throws(() => broker.approve(proposal.id, true, 'device-b'), /requesting device/);
+  assert.throws(() => broker.deny(proposal.id, 'device-b'), /requesting device/);
+  assert.throws(() => broker.consume(proposal.id, 'device-b'), /not been approved|requesting device/);
+
+  broker.approve(proposal.id, true, 'device-a');
+  assert.equal(broker.listApproved('device-a')[0].id, proposal.id);
+  assert.equal(broker.listApproved('device-b').length, 0);
+  assert.equal(broker.consume(proposal.id, 'device-a').tool, 'mouse_click');
+});
+
+test('the Windows local user can manage actions created by paired devices', () => {
+  const broker = new PermissionBroker();
+  const proposal = broker.propose({
+    tool: 'key_press',
+    args: { key: 'Enter' },
+    requestedBy: 'Phone A',
+    requestedById: 'device-a'
+  });
+  assert.equal(broker.listPending('local')[0].id, proposal.id);
+  broker.approve(proposal.id, true, 'local');
+  assert.equal(broker.consume(proposal.id, 'local').tool, 'key_press');
+});
