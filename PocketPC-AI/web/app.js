@@ -260,12 +260,17 @@ async function loadLanInfo() {
       code.textContent = 'LAN mode is off';
       expiry.textContent = 'Start the Windows agent with npm run start:lan to pair a phone.';
       addresses.textContent = '';
+      byId('pairing-qr').hidden = true;
+      byId('pairing-qr').removeAttribute('src');
     } else {
       code.textContent = result.pairing?.code || 'Code expired';
       expiry.textContent = result.pairing?.expiresAt
         ? 'Expires at ' + new Date(result.pairing.expiresAt).toLocaleTimeString()
         : 'Restart the Windows agent to generate a fresh pairing code.';
       addresses.textContent = (result.addresses || []).join('  ·  ');
+      const qr = byId('pairing-qr');
+      qr.hidden = !result.qrDataUrl;
+      if (result.qrDataUrl) qr.src = result.qrDataUrl;
     }
 
     const devices = result.devices || [];

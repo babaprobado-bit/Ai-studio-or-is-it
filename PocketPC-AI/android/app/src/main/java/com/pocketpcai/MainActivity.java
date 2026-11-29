@@ -3,6 +3,8 @@ package com.pocketpcai;
 import android.app.Activity;
 import android.content.Intent;
 import android.app.AlertDialog;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
@@ -23,6 +25,11 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -34,6 +41,7 @@ public final class MainActivity extends Activity {
     private EditText addressInput;
     private EditText fingerprintInput;
     private EditText codeInput;
+    private LobbyDiscovery lobbyDiscovery;
     private EditText nameInput;
     private EditText textInput;
     private TextView statusView;
@@ -112,7 +120,13 @@ public final class MainActivity extends Activity {
         root.addView(pairingPanel, pairingParams);
 
         pairingPanel.addView(heading("Pair this phone"));
-        pairingPanel.addView(hint("Run the LAN setup on Windows. Enter the address, the SHA-256 fingerprint shown in the Windows terminal, and the one-time code."));
+        pairingPanel.addView(hint("Scan the QR shown in the Windows lobby, or find the PC on the same Wi-Fi and enter its one-time lobby code."));
+        Button scanQrButton = button("Scan lobby QR");
+        pairingPanel.addView(scanQrButton);
+        scanQrButton.setOnClickListener(view -> scanLobbyQr());
+        Button findPcButton = button("Find PC on this Wi-Fi");
+        pairingPanel.addView(findPcButton);
+        findPcButton.setOnClickListener(view -> discoverLobby());
 
         addressInput = input("https://192.168.1.20:8787", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         fingerprintInput = input("SHA-256 certificate fingerprint", InputType.TYPE_CLASS_TEXT);
@@ -422,6 +436,54 @@ public final class MainActivity extends Activity {
         JSONObject args = new JSONObject();
         try { args.put("key", key); } catch (Exception ignored) {}
         requestAction("key_press", args);
+    }
+
+    private void scanLobbyQr() {
+        GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+            .build();
+        GmsBarcodeScanner scanner = GmsBarcodeScanning.getClient(this, options);
+        setStatus("Opening QR scanner…", false);
+        scanner.startScan()
+            .addOnSuccessListener(this, barcode -> {
+                try {
+                    JSONObject lobby = LobbyQrParser.parse(barcode.getRawValue());
+                    addressInput.setText(lobby.getString("address"));
+                    fingerprintInput.setText(lobby.getString("fingerprint"));
+                    codeInput.setText(lobby.getString("code"));
+                    setStatus("QR loaded. Check the Windows address, then pair securely.", false);
+                } catch (Exception error) {
+                    setStatus("This is not a valid PocketPC AI lobby QR code.", true);
+                }
+            })
+            .addOnCanceledListener(this, () -> setStatus("QR scan cancelled.", false))
+            .addOnFailureListener(this, error -> setStatus("QR scanner unavailable: " + error.getMessage(), true));
+    }
+
+    private void discoverLobby() {
+        if (lobbyDiscovery != null) lobbyDiscovery.stop();
+        lobbyDiscovery = new LobbyDiscovery(this);
+        setStatus("Searching for PocketPC AI on this Wi-Fi…", false);
+        lobbyDiscovery.start(new LobbyDiscovery.Listener() {
+            @Override public void onFound(String name, String address, String fingerprint) {
+                runOnUiThread(() -> {
+                    addressInput.setText(address);
+                    fingerprintInput.setText(fingerprint);
+                    setStatus("Found " + name + ". Enter the six-digit lobby code.", false);
+                });
+                lobbyDiscovery.stop();
+            }
+            @Override public void onError(String message) {
+                runOnUiThread(() -> setStatus(message, true));
+            }
+        });
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (lobbyDiscovery != null) lobbyDiscovery.stop();
+        io.shutdownNow();
+        super.onDestroy();
     }
 
     private void pairDevice() {

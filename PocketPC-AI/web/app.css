@@ -244,3 +244,6 @@ textarea:focus { border-color: #789b8d; box-shadow: 0 0 0 2px #7ea9961c; }
 @media (max-width: 820px) {
   .device-management-grid { grid-template-columns: 1fr; }
 }
+
+.pairing-qr{display:block;width:min(100%,230px);height:auto;margin:14px auto 8px;padding:10px;border-radius:12px;background:#fff}
+.pairing-qr-note{display:block;margin-top:8px;color:var(--muted);font-size:10px;line-height:1.5}

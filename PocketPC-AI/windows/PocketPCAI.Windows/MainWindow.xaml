@@ -38,10 +38,10 @@
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="StatusText" Text="Starting local service…" Foreground="#9BAAB2"
                                FontSize="11" VerticalAlignment="Center" Margin="0,0,14,0" />
-                    <Button x:Name="EnablePhoneButton" Content="Enable phone access" Click="EnablePhone_Click"
+                    <Button x:Name="EnablePhoneButton" Content="Create Wi-Fi lobby" Click="EnablePhone_Click"
                             Padding="13,8" Margin="0,0,8,0" Background="#294A3C"
                             Foreground="#DDF4E8" BorderBrush="#416B56" />
-                    <Button x:Name="DisablePhoneButton" Content="Disable phone access" Click="DisablePhone_Click"
+                    <Button x:Name="DisablePhoneButton" Content="Close Wi-Fi lobby" Click="DisablePhone_Click"
                             Padding="13,8" Background="#29323A" Foreground="#D4E0E4"
                             BorderBrush="#46545D" IsEnabled="False" />
                 </StackPanel>
