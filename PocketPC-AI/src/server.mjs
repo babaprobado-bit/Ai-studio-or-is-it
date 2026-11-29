@@ -1,22 +1,30 @@
-import { createServer } from 'node:http';
+import { createServer as createHttpServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, relative, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { networkInterfaces } from 'node:os';
+import { isIP } from 'node:net';
+import { PairingManager } from './pairing.mjs';
 import { HopToDeskMcpClient } from './hoptodesk-mcp.mjs';
 import { PermissionBroker } from './permission-broker.mjs';
 import { validateToolArguments } from './protocol.mjs';
 import { getProviderCatalog } from './providers.mjs';
 
-const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'web');
-const HOST = '127.0.0.1';
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const WEB_ROOT = resolve(ROOT, 'web');
+const LOCAL_STATE_DIR = resolve(ROOT, '.local');
 const PORT = Number(process.env.PORT || 8787);
+const LAN_MODE = process.argv.includes('--lan');
 if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) {
   throw new Error('PORT must be an integer between 1024 and 65535');
 }
 const MAX_BODY_BYTES = 32 * 1024;
 const mcp = new HopToDeskMcpClient();
 const permissions = new PermissionBroker();
-
+const pairing = new PairingManager({
+  storageFile: resolve(LOCAL_STATE_DIR, 'paired-devices.json')
+});
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -25,36 +33,86 @@ const MIME_TYPES = {
   '.png': 'image/png'
 };
 
+function localIPv4Addresses() {
+  const found = [];
+  for (const entries of Object.values(networkInterfaces())) {
+    for (const item of entries || []) {
+      if (item.family === 'IPv4' && !item.internal &&
+          /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(item.address)) {
+        found.push(item.address);
+      }
+    }
+  }
+  return [...new Set(found)];
+}
+
+function isLoopbackAddress(address) {
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
+}
+
+function isPrivateIPv4(address) {
+  if (typeof address !== 'string' || isIP(address) !== 4) return false;
+  const [a, b] = address.split('.').map(Number);
+  return a === 10 || a === 192 && b === 168 ||
+    a === 172 && b >= 16 && b <= 31;
+}
+
+function requestHost(request, secure) {
+  try {
+    const parsed = new URL((secure ? 'https://' : 'http://') + (request.headers.host || ''));
+    if (Number(parsed.port || (secure ? 443 : 80)) !== PORT) return null;
+    return parsed.hostname.replace(/^\[|\]$/g, '');
+  } catch {
+    return null;
+  }
+}
+
+function requestAllowed(request, secure) {
+  const address = request.socket.remoteAddress;
+  const loopback = isLoopbackAddress(address);
+  if (!LAN_MODE) {
+    if (!loopback) return false;
+  } else if (!loopback && !isPrivateIPv4(address?.replace(/^::ffff:/, ''))) {
+    return false;
+  }
+
+  const host = requestHost(request, secure);
+  const validHosts = new Set(['127.0.0.1', 'localhost', '::1', ...localIPv4Addresses()]);
+  if (!host || !validHosts.has(host)) return false;
+
+  const origin = request.headers.origin;
+  if (origin) {
+    try {
+      const parsedOrigin = new URL(origin);
+      const expectedProtocol = secure ? 'https:' : 'http:';
+      const originPort = Number(parsedOrigin.port || (secure ? 443 : 80));
+      if (parsedOrigin.protocol !== expectedProtocol ||
+          parsedOrigin.hostname.replace(/^\[|\]$/g, '') !== host ||
+          originPort !== PORT) return false;
+    } catch {
+      return false;
+    }
+  }
+  const fetchSite = request.headers['sec-fetch-site'];
+  if (fetchSite && !['same-origin', 'none'].includes(fetchSite)) return false;
+  return true;
+}
+
+function bearerToken(request) {
+  const value = request.headers.authorization;
+  if (typeof value !== 'string' || !value.startsWith('Bearer ')) return null;
+  return value.slice(7);
+}
+
 function sendJson(response, status, data) {
   response.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer'
+    'Referrer-Policy': 'no-referrer',
+    'Cross-Origin-Resource-Policy': 'same-origin'
   });
   response.end(JSON.stringify(data));
-}
-
-function loopbackRequest(request) {
-  const address = request.socket.remoteAddress;
-  const allowedAddress = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
-  if (!allowedAddress.includes(address)) return false;
-
-  try {
-    const host = new URL('http://' + (request.headers.host || '')).hostname;
-    if (!['127.0.0.1', 'localhost', '[::1]', '::1'].includes(host)) return false;
-    const origin = request.headers.origin;
-    if (origin) {
-      const parsedOrigin = new URL(origin);
-      if (!['127.0.0.1', 'localhost', '::1'].includes(parsedOrigin.hostname) ||
-          Number(parsedOrigin.port || PORT) !== PORT) return false;
-    }
-    const fetchSite = request.headers['sec-fetch-site'];
-    if (fetchSite && !['same-origin', 'none'].includes(fetchSite)) return false;
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 async function readJsonBody(request) {
@@ -98,13 +156,67 @@ function summarizeToolResult(result) {
   };
 }
 
+function requireLocal(request) {
+  if (!isLoopbackAddress(request.socket.remoteAddress)) {
+    throw Object.assign(new Error('This endpoint is available only on the Windows computer'), {
+      statusCode: 403
+    });
+  }
+}
+
 async function handleApi(request, response, url) {
   const method = request.method || 'GET';
   const pathname = url.pathname;
+  const remoteAddress = request.socket.remoteAddress || 'unknown';
+  const localRequest = isLoopbackAddress(remoteAddress);
 
   if (method === 'GET' && pathname === '/api/health') {
-    return sendJson(response, 200, { ok: true, product: 'PocketPC AI', version: '0.1.0' });
+    return sendJson(response, 200, {
+      ok: true,
+      product: 'PocketPC AI',
+      version: '0.1.0',
+      mode: LAN_MODE ? 'lan-tls' : 'local'
+    });
   }
+
+  if (method === 'POST' && pathname === '/api/pair') {
+    if (!LAN_MODE) {
+      return sendJson(response, 403, { error: 'Enable the explicit LAN TLS mode on Windows first' });
+    }
+    const body = await readJsonBody(request);
+    const paired = await pairing.pair({
+      code: body.code,
+      deviceName: body.deviceName,
+      remoteAddress
+    });
+    return sendJson(response, 201, paired);
+  }
+
+  if (method === 'GET' && pathname === '/api/lan-info') {
+    requireLocal(request);
+    return sendJson(response, 200, {
+      enabled: LAN_MODE,
+      addresses: LAN_MODE ? localIPv4Addresses().map((ip) => 'https://' + ip + ':' + PORT) : [],
+      fingerprint: LAN_CONFIG?.fingerprint || null,
+      pairing: LAN_MODE ? pairing.getPairingInfo() : null,
+      devices: LAN_MODE ? pairing.listDevices() : []
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/unpair') {
+    const token = bearerToken(request);
+    if (!token || !await pairing.revokeByToken(token)) {
+      return sendJson(response, 401, { error: 'Device authorization is not valid' });
+    }
+    return sendJson(response, 200, { revoked: true });
+  }
+
+  const token = bearerToken(request);
+  const authenticatedDevice = token ? pairing.authenticate(token) : null;
+  if (!localRequest && !authenticatedDevice) {
+    return sendJson(response, 401, { error: 'Pair this device with the Windows agent first' });
+  }
+
   if (method === 'GET' && pathname === '/api/providers') {
     return sendJson(response, 200, { providers: getProviderCatalog() });
   }
@@ -112,7 +224,8 @@ async function handleApi(request, response, url) {
     return sendJson(response, 200, {
       connection: mcp.getStatus(),
       pendingApprovals: permissions.listPending(),
-      approvedActions: permissions.listApproved()
+      approvedActions: permissions.listApproved(),
+      device: authenticatedDevice
     });
   }
   if (method === 'POST' && pathname === '/api/connect/hoptodesk') {
@@ -137,7 +250,7 @@ async function handleApi(request, response, url) {
     const proposal = permissions.propose({
       tool: body.tool,
       args,
-      requestedBy: 'PocketPC AI UI'
+      requestedBy: authenticatedDevice?.name || 'PocketPC AI UI'
     });
     return sendJson(response, 201, { proposal });
   }
@@ -165,15 +278,13 @@ async function handleApi(request, response, url) {
       result: summarizeToolResult(result)
     });
   }
-
   return sendJson(response, 404, { error: 'API endpoint not found' });
 }
 
 async function serveStatic(request, response, url) {
   let pathname;
-  try {
-    pathname = decodeURIComponent(url.pathname);
-  } catch {
+  try { pathname = decodeURIComponent(url.pathname); }
+  catch {
     response.writeHead(400);
     response.end('Bad request');
     return;
@@ -198,7 +309,8 @@ async function serveStatic(request, response, url) {
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      'Cross-Origin-Resource-Policy': 'same-origin'
     });
     response.end(content);
   } catch (error) {
@@ -208,33 +320,78 @@ async function serveStatic(request, response, url) {
   }
 }
 
-const server = createServer(async (request, response) => {
-  if (!loopbackRequest(request)) {
-    sendJson(response, 403, { error: 'PocketPC AI local-only endpoint' });
-    return;
-  }
-  try {
-    const url = new URL(request.url || '/', 'http://127.0.0.1');
-    if (url.pathname.startsWith('/api/')) {
-      await handleApi(request, response, url);
-      return;
-    }
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      sendJson(response, 405, { error: 'Method not allowed' });
-      return;
-    }
-    await serveStatic(request, response, url);
-  } catch (error) {
-    const status = error.statusCode || (error instanceof TypeError ? 400 : 500);
-    sendJson(response, status, {
-      error: status === 400 || status === 413 ? error.message : 'Request failed safely'
-    });
-  }
-});
+let LAN_CONFIG = null;
+let server;
 
-server.listen(PORT, HOST, () => {
-  process.stdout.write('PocketPC AI local panel: http://' + HOST + ':' + PORT + '\n');
-  process.stdout.write('Remote/LAN access is intentionally disabled until TLS pairing is implemented.\n');
+await pairing.initialize();
+
+if (LAN_MODE) {
+  const configPath = resolve(LOCAL_STATE_DIR, 'lan-config.json');
+  try {
+    LAN_CONFIG = JSON.parse(await readFile(configPath, 'utf8'));
+  } catch {
+    throw new Error('LAN configuration is missing. Run tools/setup-lan.ps1 first.');
+  }
+  if (typeof LAN_CONFIG.pfxPath !== 'string' ||
+      typeof LAN_CONFIG.passphrase !== 'string' ||
+      typeof LAN_CONFIG.fingerprint !== 'string' ||
+      !/^[a-f0-9:]{64,95}$/i.test(LAN_CONFIG.fingerprint)) {
+    throw new Error('LAN certificate configuration is invalid');
+  }
+  const pfx = await readFile(LAN_CONFIG.pfxPath);
+  const options = {
+    pfx,
+    passphrase: LAN_CONFIG.passphrase,
+    minVersion: 'TLSv1.2'
+  };
+  server = createHttpsServer(options, routeRequest);
+} else {
+  server = createHttpServer(routeRequest);
+}
+
+function routeRequest(request, response) {
+  const secure = Boolean(request.socket.encrypted);
+  if (!requestAllowed(request, secure)) {
+    return sendJson(response, 403, { error: 'Request rejected by local network policy' });
+  }
+  void (async () => {
+    try {
+      const url = new URL(request.url || '/', (secure ? 'https' : 'http') + '://localhost');
+      if (url.pathname.startsWith('/api/')) {
+        await handleApi(request, response, url);
+        return;
+      }
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return sendJson(response, 405, { error: 'Method not allowed' });
+      }
+      if (!isLoopbackAddress(request.socket.remoteAddress) && !LAN_MODE) {
+        return sendJson(response, 403, { error: 'Local-only mode' });
+      }
+      await serveStatic(request, response, url);
+    } catch (error) {
+      const status = error.statusCode || (error instanceof TypeError ? 400 : 500);
+      sendJson(response, status, {
+        error: status === 400 || status === 413 ? error.message : 'Request failed safely'
+      });
+    }
+  })();
+}
+
+const host = LAN_MODE ? '0.0.0.0' : '127.0.0.1';
+server.listen(PORT, host, () => {
+  process.stdout.write('PocketPC AI panel: ' + (LAN_MODE ? 'HTTPS' : 'HTTP') + ' on port ' + PORT + '\n');
+  if (LAN_MODE) {
+    process.stdout.write('\nLAN pairing is enabled only for this run.\n');
+    for (const address of localIPv4Addresses()) {
+      process.stdout.write('Phone address: https://' + address + ':' + PORT + '\n');
+    }
+    process.stdout.write('TLS certificate SHA-256: ' + LAN_CONFIG.fingerprint + '\n');
+    const info = pairing.getPairingInfo();
+    process.stdout.write('One-time pairing code: ' + info.code + ' (expires in 5 minutes)\n');
+    process.stdout.write('Allow this app through Windows Firewall on Private networks only if prompted.\n');
+  } else {
+    process.stdout.write('Remote/LAN access is disabled. Use npm run start:lan for TLS pairing.\n');
+  }
 });
 
 async function shutdown() {
