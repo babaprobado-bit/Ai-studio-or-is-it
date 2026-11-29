@@ -3,7 +3,10 @@ import { createServer as createHttpsServer } from 'node:https';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, relative, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { networkInterfaces } from 'node:os';
+import { networkInterfaces, hostname } from 'node:os';
+import { Bonjour } from 'bonjour-service';
+import QRCode from 'qrcode';
+import { createLobbyPayload } from './lobby-payload.mjs';
 import { PairingManager } from './pairing.mjs';
 import { HopToDeskMcpClient } from './hoptodesk-mcp.mjs';
 import { PermissionBroker } from './permission-broker.mjs';
@@ -38,6 +41,8 @@ const pairing = new PairingManager({
 });
 const streamSignaling = new StreamSignaling();
 const streamWss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false });
+const bonjour = LAN_MODE ? new Bonjour({}, (error) => process.stderr.write('PocketPC discovery unavailable: ' + error.message + '\n')) : null;
+let lobbyService = null;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -167,11 +172,16 @@ async function handleApi(request, response, url) {
 
   if (method === 'GET' && pathname === '/api/lan-info') {
     requireLocal(request);
+    const addresses = LAN_MODE ? localIPv4Addresses().map((ip) => 'https://' + ip + ':' + PORT) : [];
+    const pairingInfo = LAN_MODE ? pairing.getPairingInfo() : null;
+    let qrDataUrl = null;
+    if (LAN_MODE && addresses.length && pairingInfo?.code && LAN_CONFIG?.fingerprint) {
+      const payload = createLobbyPayload({ address: addresses[0], fingerprint: LAN_CONFIG.fingerprint, code: pairingInfo.code });
+      qrDataUrl = await QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', margin: 2, width: 300 });
+    }
     return sendJson(response, 200, {
-      enabled: LAN_MODE,
-      addresses: LAN_MODE ? localIPv4Addresses().map((ip) => 'https://' + ip + ':' + PORT) : [],
-      fingerprint: LAN_CONFIG?.fingerprint || null,
-      pairing: LAN_MODE ? pairing.getPairingInfo() : null,
+      enabled: LAN_MODE, lobbyName: hostname(), addresses,
+      fingerprint: LAN_CONFIG?.fingerprint || null, pairing: pairingInfo, qrDataUrl,
       devices: LAN_MODE ? pairing.listDevices() : []
     });
   }
@@ -431,6 +441,11 @@ localPanelServer?.on('upgrade', handleStreamUpgrade);
 const host = LAN_MODE ? '0.0.0.0' : '127.0.0.1';
 server.listen(PORT, host, () => {
   process.stdout.write('PocketPC AI panel: ' + (LAN_MODE ? 'HTTPS' : 'HTTP') + ' on port ' + PORT + '\n');
+  if (LAN_MODE && bonjour) {
+    lobbyService = bonjour.publish({ name: 'PocketPC AI - ' + hostname(), type: 'pocketpcai', port: PORT,
+      txt: { version: '1', fingerprint: String(LAN_CONFIG.fingerprint).replace(/:/g, '') } });
+    lobbyService.on('error', (error) => process.stderr.write('PocketPC discovery publish failed: ' + error.message + '\n'));
+  }
   if (LAN_MODE) {
     process.stdout.write('\nLAN pairing is enabled only for this run.\n');
     for (const address of localIPv4Addresses()) {
@@ -453,6 +468,8 @@ if (localPanelServer) {
 
 async function shutdown() {
   streamSignaling.close();
+  try { lobbyService?.stop(); } catch {}
+  try { bonjour?.destroy(); } catch {}
   streamWss.close();
   await mcp.disconnect();
   localPanelServer?.close();
