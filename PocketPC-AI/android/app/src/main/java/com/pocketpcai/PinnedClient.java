@@ -20,6 +20,8 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import okhttp3.WebSocket;
+import okhttp3.WebSocketListener;
 
 final class PinnedClient {
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
@@ -94,6 +96,18 @@ final class PinnedClient {
             .post(RequestBody.create(JSON, body.toString()));
         addAuthorization(builder, token);
         return execute(builder.build());
+    }
+
+    WebSocket openSignalSocket(String ticket, WebSocketListener listener) {
+        if (ticket == null || !ticket.matches("[a-fA-F0-9]{64}")) {
+            throw new IllegalArgumentException("The one-time stream ticket is invalid.");
+        }
+        String socketBase = baseUrl.replaceFirst("^https://", "wss://");
+        Request request = new Request.Builder()
+            .url(socketBase + "/api/stream/signal?ticket=" + ticket)
+            .get()
+            .build();
+        return client.newWebSocket(request, listener);
     }
 
     private void addAuthorization(Request.Builder builder, String token) {

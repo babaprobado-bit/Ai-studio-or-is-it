@@ -1,0 +1,19 @@
+.stream-control-panel {
+  margin-top: 15px;
+  padding: 16px;
+  border: 1px solid #34453f;
+  border-radius: 9px;
+  background: #19231f;
+}
+.stream-control-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.stream-control-heading h3 { margin: 0; color: #e0e8e3; font-size: 12px; font-weight: 700; }
+.stream-control-heading p { margin: 5px 0 0; color: #91a39a; font-size: 10px; line-height: 1.45; }
+.stream-status { color: #acd0c0; font-size: 9px; font-weight: 700; text-align: right; }
+.stream-status[data-error="true"] { color: #e2a0a0; }
+.stream-control-actions { display: grid; grid-template-columns: minmax(170px, 1fr) auto auto; align-items: end; gap: 8px; margin-top: 13px; }
+.stream-device-field { display: grid; gap: 6px; color: #9aa89f; font-size: 9px; }
+.stream-device-field select { width: 100%; min-height: 36px; padding: 0 9px; border: 1px solid #3b4c44; border-radius: 7px; color: #dce7e0; background: #111a17; font-size: 10px; }
+#host-stream-preview { display: block; width: min(100%, 420px); max-height: 190px; margin-top: 13px; border: 1px solid #374a40; border-radius: 7px; background: #080c0a; object-fit: contain; }
+.stream-security-note { margin: 10px 0 0; color: #879a90; font-size: 9px; line-height: 1.5; }
+@media (max-width: 780px) { .stream-control-actions { grid-template-columns: 1fr 1fr; } .stream-device-field { grid-column: 1 / -1; } }
+@media (max-width: 460px) { .stream-control-actions { grid-template-columns: 1fr; } .stream-device-field { grid-column: auto; } }

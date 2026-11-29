@@ -1,6 +1,7 @@
 package com.pocketpcai;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -153,6 +154,17 @@ public final class MainActivity extends Activity {
         livePreviewButton.setTextColor(Color.rgb(213, 230, 221));
         controlPanel.addView(livePreviewButton);
         livePreviewButton.setOnClickListener(view -> toggleLivePreview());
+
+        Button webRtcButton = button("Open low-latency live stream");
+        controlPanel.addView(webRtcButton);
+        webRtcButton.setOnClickListener(view -> {
+            if (savedSession == null) return;
+            Intent intent = new Intent(this, StreamViewerActivity.class);
+            intent.putExtra("address", savedSession.optString("address"));
+            intent.putExtra("fingerprint", savedSession.optString("fingerprint"));
+            intent.putExtra("token", savedSession.optString("token"));
+            startActivity(intent);
+        });
 
         screenImage = new ImageView(this);
         screenImage.setBackgroundColor(Color.rgb(9, 13, 18));

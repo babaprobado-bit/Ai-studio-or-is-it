@@ -10,6 +10,8 @@ import { HopToDeskMcpClient } from './hoptodesk-mcp.mjs';
 import { PermissionBroker } from './permission-broker.mjs';
 import { validateToolArguments } from './protocol.mjs';
 import { getProviderCatalog } from './providers.mjs';
+import { WebSocketServer } from 'ws';
+import { StreamSignaling } from './stream-signaling.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ROOT = resolve(ROOT, 'web');
@@ -27,6 +29,8 @@ const permissions = new PermissionBroker();
 const pairing = new PairingManager({
   storageFile: resolve(LOCAL_STATE_DIR, 'paired-devices.json')
 });
+const streamSignaling = new StreamSignaling();
+const streamWss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false });
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -220,14 +224,31 @@ async function handleApi(request, response, url) {
       return sendJson(response, 400, { error: 'A device ID is required' });
     }
     const revoked = await pairing.revoke(body.deviceId);
+    if (revoked) streamSignaling.closeDevice(body.deviceId);
     return sendJson(response, 200, { revoked });
+  }
+
+  if (method === 'POST' && pathname === '/api/stream/host-ticket') {
+    requireLocal(request);
+    if (!LAN_MODE) return sendJson(response, 403, { error: 'Enable HTTPS LAN mode first' });
+    const body = await readJsonBody(request);
+    if (typeof body.deviceId !== 'string' ||
+        !pairing.listDevices().some((device) => device.id === body.deviceId)) {
+      return sendJson(response, 404, { error: 'Choose a paired phone before starting a stream' });
+    }
+    return sendJson(response, 201, {
+      ticket: streamSignaling.issueTicket({ role: 'host', deviceId: body.deviceId }),
+      expiresInMs: 30_000
+    });
   }
 
   if (method === 'POST' && pathname === '/api/unpair') {
     const token = bearerToken(request);
-    if (!token || !await pairing.revokeByToken(token)) {
+    const device = token ? pairing.authenticate(token) : null;
+    if (!device || !await pairing.revoke(device.id)) {
       return sendJson(response, 401, { error: 'Device authorization is not valid' });
     }
+    streamSignaling.closeDevice(device.id);
     return sendJson(response, 200, { revoked: true });
   }
 
@@ -237,6 +258,16 @@ async function handleApi(request, response, url) {
     return sendJson(response, 401, { error: 'Pair this device with the Windows agent first' });
   }
   const actorId = localRequest ? 'local' : authenticatedDevice.id;
+
+  if (method === 'POST' && pathname === '/api/stream/viewer-ticket') {
+    if (!LAN_MODE || localRequest || !authenticatedDevice) {
+      return sendJson(response, 403, { error: 'A paired remote phone is required for a live stream' });
+    }
+    return sendJson(response, 201, {
+      ticket: streamSignaling.issueTicket({ role: 'viewer', deviceId: authenticatedDevice.id }),
+      expiresInMs: 30_000
+    });
+  }
 
   if (method === 'GET' && pathname === '/api/providers') {
     return sendJson(response, 200, { providers: getProviderCatalog() });
@@ -336,7 +367,7 @@ async function serveStatic(request, response, url) {
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' wss:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
       'Cross-Origin-Resource-Policy': 'same-origin'
     });
     response.end(content);
@@ -406,6 +437,28 @@ function routeRequest(request, response) {
   })();
 }
 
+function rejectUpgrade(socket, status, message) {
+  const safeMessage = String(message || 'Upgrade rejected').replace(/[\\r\\n]/g, ' ');
+  socket.write('HTTP/1.1 ' + status + ' ' + safeMessage + '\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n');
+  socket.destroy();
+}
+
+server.on('upgrade', (request, socket, head) => {
+  const secure = Boolean(request.socket.encrypted);
+  if (!LAN_MODE || !secure || !requestAllowed(request, secure)) {
+    return rejectUpgrade(socket, 403, 'Forbidden');
+  }
+  let url;
+  try { url = new URL(request.url || '/', 'https://localhost'); }
+  catch { return rejectUpgrade(socket, 400, 'Bad Request'); }
+  if (url.pathname !== '/api/stream/signal') return rejectUpgrade(socket, 404, 'Not Found');
+  const identity = streamSignaling.consumeTicket(url.searchParams.get('ticket'));
+  if (!identity) return rejectUpgrade(socket, 401, 'Invalid or expired stream ticket');
+  streamWss.handleUpgrade(request, socket, head, (webSocket) => {
+    streamSignaling.attach(webSocket, identity);
+  });
+});
+
 const host = LAN_MODE ? '0.0.0.0' : '127.0.0.1';
 server.listen(PORT, host, () => {
   process.stdout.write('PocketPC AI panel: ' + (LAN_MODE ? 'HTTPS' : 'HTTP') + ' on port ' + PORT + '\n');
@@ -424,6 +477,8 @@ server.listen(PORT, host, () => {
 });
 
 async function shutdown() {
+  streamSignaling.close();
+  streamWss.close();
   await mcp.disconnect();
   server.close(() => process.exit(0));
 }

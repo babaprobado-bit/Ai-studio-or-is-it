@@ -42,6 +42,8 @@ jobs:
         run: |
           for file in src/*.mjs test/*.mjs; do node --check "$file"; done
           node --check web/app.js
+          node --check web/stream.js
+          node --check android/app/src/main/assets/stream-viewer.js
 
   android-build:
     runs-on: ubuntu-latest

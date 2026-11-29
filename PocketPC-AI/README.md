@@ -13,7 +13,10 @@ PocketPC AI is a separate Android + Web + Windows product for controlling a Wind
 - Opt-in HTTPS LAN mode with a generated local TLS certificate.
 - One-time pairing code, per-device random bearer tokens, hashed token storage, rate limiting, self-revocation, and Windows-local device revocation.
 - Native Android client with certificate fingerprint pinning and encrypted local session storage.
-- Android screen snapshots, optional visible live preview at approximately one frame per second, drag-to-move pointer, tap-to-left-click, hold-to-right-click, open-window list, keyboard text and quick keys.
+- Android screen snapshots and optional visible live preview.
+- A WebRTC low-latency video receiver rendered by Android System WebView, with touch-to-move/click gestures and the existing approval-before-execution flow.
+- Windows-local screen sharing starts only after a user click and a fresh browser screen/window consent prompt.
+- Direct same-Wi-Fi media; short-lived one-time signaling tickets are relayed through the TLS-pinned Windows service.
 - GitHub Actions checks for Node.js security tests and Android debug APK build.
 
 ## Windows setup
@@ -50,7 +53,8 @@ Run npm start and open http://127.0.0.1:8787 on the Windows computer. This is th
 - Each paired device can approve only its own pending actions. The Windows local user can administer all device actions.
 - The Windows-local web panel displays the pairing code, paired-device list, and a revoke control. Remote network clients cannot read this management information.
 - Mouse and keyboard actions still require explicit approval and a separate execute step.
-- Live preview is user-started, bounded to approximately one frame per second, and stops when the app leaves the foreground.
+- Snapshot preview is user-started, bounded to approximately one frame per second, and stops when the app leaves the foreground.
+- WebRTC screen sharing is user-started, requires a browser consent picker for every capture, and stops when either side disconnects or revokes access.
 - No remote shell, silent file browsing, clipboard access, public relay, or background capture is included.
 - Revoke the phone's access from the Android app using Disconnect & revoke, or from the Windows-local web panel under Paired devices.
 
@@ -58,7 +62,7 @@ Run npm start and open http://127.0.0.1:8787 on the Windows computer. This is th
 
 - This version uses LAN Wi-Fi only. Internet relay and access across different networks are not implemented.
 - HopToDesk itself must be running on Windows with its local MCP service enabled.
-- Remote screen updates are snapshots, not a continuous low-latency video stream.
+- WebRTC provides a direct low-latency video path over the same Wi-Fi network when direct ICE connectivity is available. It does not use a STUN/TURN relay or support cross-network internet access yet.
 - The Web panel is intended for the Windows loopback UI. The native Android app is the supported paired remote client.
 - The Android package has passed a CI debug build but still needs a real-device smoke test on the target Windows/Android network.
 

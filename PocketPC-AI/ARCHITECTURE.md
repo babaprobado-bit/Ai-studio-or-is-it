@@ -29,6 +29,13 @@ Android and Web clients control a user-authorized Windows Agent. AI Studio may l
 - Maps a touch on the screen preview to the native screenshot coordinates.
 - Every mouse or keyboard change creates an approval proposal and then requires a separate execute action.
 
+### WebRTC live display
+- Windows-local browser starts display capture only after a direct user click and a fresh browser screen/window chooser.
+- A single-use, 30-second ticket binds each host/viewer signaling socket to one paired device ID.
+- WebSocket signaling is size-limited, rate-limited, role-checked, and relays only offer/answer/ICE-candidate/stop messages.
+- Video travels peer-to-peer over local Wi-Fi. No STUN/TURN service, public relay, or cross-network route is enabled in this stage.
+- Android renders video through the system WebView WebRTC engine; existing TLS-pinned OkHttp carries signaling.
+
 ### Web panel
 - Responsive mobile-first panel for local Windows use.
 - Connection state, screen preview, action requests, and approval controls.
@@ -55,7 +62,7 @@ No upstream implementation source is copied. See THIRD_PARTY_NOTICES.md before a
 ## Remaining stages
 
 1. Real Windows + Android LAN smoke test with a trusted local network.
-2. Continuous low-latency display streaming and smoother pointer movement.
+2. Cross-network WebRTC with a reviewed TURN relay, reconnection, and bandwidth adaptation.
 3. QR pairing and device-management screen with revoke controls.
 4. Provider adapters for selected external engines.
 5. File transfer and clipboard, each with independent permission scopes.
@@ -67,6 +74,7 @@ No upstream implementation source is copied. See THIRD_PARTY_NOTICES.md before a
 - The default local service must remain loopback-only.
 - LAN mode must use authenticated TLS with certificate pinning and revocable device pairing.
 - Internet/public relay must not be enabled until authenticated transport, device identity, rate limits, replay protection, and server-side authorization have been reviewed.
+- WebRTC signaling tickets must be single-use, short-lived, bound to a paired device, and invalidated on revoke or disconnect.
 - Disconnect must immediately stop input forwarding and screen streaming.
 - Screen viewing, input control, clipboard, and file access remain separate permissions.
 - No AI-generated command may bypass the human approval path.

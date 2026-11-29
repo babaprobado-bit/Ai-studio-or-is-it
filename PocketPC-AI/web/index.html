@@ -8,7 +8,9 @@
   <title>PocketPC AI · Remote workspace</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/stream.css">
   <script src="/app.js" defer></script>
+  <script src="/stream.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -53,6 +55,22 @@
               </div>
               <div class="screen-footer"><span id="screen-resolution">Waiting for screen</span><span>Click on the preview to request a pointer action</span></div>
             </div>
+            <section class="stream-control-panel" id="webrtc-sharing" aria-label="WebRTC screen sharing">
+              <div class="stream-control-heading">
+                <div><h3>Low-latency live screen</h3><p>Share a selected Windows screen or window with one paired phone.</p></div>
+                <span id="stream-status" class="stream-status">Loading paired devices…</span>
+              </div>
+              <div class="stream-control-actions">
+                <label class="stream-device-field" for="stream-device-select">Paired Android phone
+                  <select id="stream-device-select"><option value="">Loading devices…</option></select>
+                </label>
+                <button id="start-stream-button" class="button button-primary" type="button" disabled>Share screen</button>
+                <button id="stop-stream-button" class="button button-outline" type="button" disabled>Stop stream</button>
+              </div>
+              <video id="host-stream-preview" autoplay playsinline muted hidden></video>
+              <p class="stream-security-note">The browser asks you to choose what to share each time. Media travels directly over the same Wi-Fi network; no cloud relay is enabled.</p>
+              <button id="refresh-stream-devices" class="button button-quiet button-small" type="button">Refresh phone list</button>
+            </section>
             <section class="control-section">
               <div class="section-head"><div><h2>Keyboard input</h2><p>Send text or a single key after approval</p></div><span class="permission-label"><span></span> APPROVAL REQUIRED</span></div>
               <form id="type-form" class="type-form"><label class="visually-hidden" for="type-text">Text to type on the remote computer</label><textarea id="type-text" rows="2" maxlength="1200" placeholder="Type something on your computer…"></textarea><button class="button button-primary" type="submit" disabled>Request input</button></form>
