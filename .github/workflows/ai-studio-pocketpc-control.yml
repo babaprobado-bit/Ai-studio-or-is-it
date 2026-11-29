@@ -1,0 +1,64 @@
+name: AI Studio PocketPC control checks
+
+on:
+  push:
+    branches: [feature/pocketpc-hybrid-foundation]
+    paths:
+      - "AI-Studio/**"
+      - "PocketPC-AI/src/ai-studio-origin.mjs"
+      - "PocketPC-AI/src/network-policy.mjs"
+      - "PocketPC-AI/src/server.mjs"
+      - "PocketPC-AI/test/ai-studio-origin.test.mjs"
+  pull_request:
+    branches: [main]
+    paths:
+      - "AI-Studio/**"
+      - "PocketPC-AI/src/ai-studio-origin.mjs"
+      - "PocketPC-AI/src/network-policy.mjs"
+      - "PocketPC-AI/src/server.mjs"
+      - "PocketPC-AI/test/ai-studio-origin.test.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-studio-pocketpc-control-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ai-studio-checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: AI-Studio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install AI Studio dependencies
+        run: npm install --no-audit --no-fund
+      - name: Test computer-control action contract
+        run: npm run test:computer-control
+      - name: Check JavaScript syntax
+        run: |
+          node --check src/main.js
+          node --check src/computer-control.js
+          node --check src/computer-control-contract.js
+      - name: Build AI Studio
+        run: npm run build
+
+  pocketpc-node-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: PocketPC-AI
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install PocketPC dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run PocketPC tests
+        run: npm test

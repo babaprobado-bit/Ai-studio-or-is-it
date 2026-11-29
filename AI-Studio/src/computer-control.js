@@ -1,6 +1,10 @@
 import { parseComputerDecision } from './computer-control-contract.js';
 
 const SECRET_ID = 'pocketpc-ai-studio';
+const SESSION_TOKEN_KEY = 'ai-studio-pocketpc-session-token';
+function readSessionToken(){try{return sessionStorage.getItem(SESSION_TOKEN_KEY)||'';}catch{return '';}}
+function writeSessionToken(value){try{sessionStorage.setItem(SESSION_TOKEN_KEY,value);}catch{}}
+function clearSessionToken(){try{sessionStorage.removeItem(SESSION_TOKEN_KEY);}catch{}}
 const DEFAULT_ENDPOINT = 'http://127.0.0.1:8788';
 const TOOL_LABELS = {mouse_move:'Fareci taşı',mouse_drag:'Fareyle sürükle',mouse_click:'Tıkla',type_text:'Metin yaz',key_press:'Tuşa bas'};
 
@@ -79,7 +83,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       if(!health?.ok)throw new Error('PocketPC AI servisi hazır değil.');
       const paired=await request('/api/pair',{method:'POST',body:{code,deviceName:'AI Studio'}},false);
       if(typeof paired.token!=='string'||!paired.token)throw new Error('PocketPC eşleştirme anahtarı döndürmedi.');
-      token=paired.token;await saveSecret(SECRET_ID,token);pairCodeInput.value='';
+      token=paired.token;await saveSecret(SECRET_ID,token);if(!nativeApp)writeSessionToken(token);pairCodeInput.value='';
     }
     const session=await request('/api/session');showConnection(session);
     const connected=await request('/api/connect/hoptodesk',{method:'POST'});
@@ -90,7 +94,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   }
   async function unpair(){
     if(token){try{await request('/api/unpair',{method:'POST'});}catch{}}
-    token='';proposal=null;await deleteSecret(SECRET_ID);renderProposal();
+    token='';proposal=null;clearSessionToken();await deleteSecret(SECRET_ID);renderProposal();
     connectionNode.textContent='Bağlı değil';connectionNode.dataset.connected='false';
     setStatus('AI Studio eşleşmesi kaldırıldı.','info');
   }
@@ -165,7 +169,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   });
 
   try{
-    token=await getSecret(SECRET_ID)||'';
+    token=await getSecret(SECRET_ID)||(!nativeApp?readSessionToken():'');
     if(token){const session=await request('/api/session');showConnection(session);setStatus('Önceden eşleştirilmiş AI Studio bağlantısı bulundu.','success');}
     else{connectionNode.textContent='Bağlı değil';setStatus('Windows PocketPC AI uygulamasında Wi-Fi lobisini aç, ardından 6 haneli kodla AI Studio’yu eşleştir.','info');}
   }catch{token='';connectionNode.textContent='Bağlı değil';setStatus('PocketPC henüz erişilebilir değil. Windows uygulamasında Wi-Fi lobisini aç ve AI Studio’yu aynı bilgisayarda çalıştır.','info');}
