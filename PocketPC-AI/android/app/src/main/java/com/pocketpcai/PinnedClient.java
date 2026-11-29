@@ -30,19 +30,21 @@ final class PinnedClient {
 
     PinnedClient(String address, String expectedFingerprint) throws Exception {
         URL parsed = new URL(address);
+        String path = parsed.getPath();
         if (!"https".equalsIgnoreCase(parsed.getProtocol()) ||
             parsed.getHost() == null || parsed.getHost().isEmpty() ||
             parsed.getUserInfo() != null ||
-            (parsed.getPort() != -1 && (parsed.getPort() < 1024 || parsed.getPort() > 65535)) ||
+            parsed.getPort() < 1024 || parsed.getPort() > 65535 ||
+            (path != null && !path.isEmpty() && !"/".equals(path)) ||
             parsed.getQuery() != null || parsed.getRef() != null) {
-            throw new IllegalArgumentException("Use a valid HTTPS address such as https://192.168.1.20:8787");
+            throw new IllegalArgumentException("Use a full HTTPS address such as https://192.168.1.20:8787");
         }
         this.baseUrl = address.endsWith("/")
             ? address.substring(0, address.length() - 1)
             : address;
 
         String normalized = normalizeFingerprint(expectedFingerprint);
-        if (normalized.length() != 64) {
+        if (!normalized.matches("[0-9A-F]{64}")) {
             throw new IllegalArgumentException("Enter the full SHA-256 certificate fingerprint (64 hex characters).");
         }
         this.fingerprint = normalized;

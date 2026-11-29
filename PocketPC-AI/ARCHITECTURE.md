@@ -4,26 +4,42 @@
 
 Android and Web clients control a user-authorized Windows Agent. AI Studio may later connect through a narrow, separately permissioned API. The two products keep separate code, credentials, data stores, and release workflows.
 
-## Initial implementation
+## Implemented foundation
 
-### Windows-local service
-- Node.js service with a loopback-only HTTP listener.
+### Windows-local control service
+- Node.js service with loopback-only HTTP as the default mode.
+- Explicit LAN mode starts an HTTPS listener on the local network only when the user runs the Windows certificate setup script and starts the service with the LAN command.
 - Reads HopToDesk's local MCP discovery file; validates that its WebSocket endpoint is loopback.
 - Uses JSON-RPC 2.0 and the documented MCP protocol version.
 - Exposes only screenshot, window-list, mouse, and keyboard tools.
 - Does not expose a shell, arbitrary process execution, file-system browsing, or hidden capture.
 
+### LAN pairing and identity
+- PowerShell creates a local TLS certificate and exports it into the ignored .local folder.
+- The Android client pins the exact SHA-256 certificate fingerprint before sending any pairing request.
+- A six-digit, one-time code expires after five minutes, has a strict attempt limit, and is consumed after successful pairing.
+- Each paired device receives a cryptographically random bearer token. The Windows service stores only a SHA-256 token hash.
+- Pairing records live in the local .local directory. A paired device can revoke its own token.
+- The LAN listener accepts only RFC1918 IPv4 clients and known local host addresses. It is disabled by default.
+
+### Android client
+- Native Android app for pairing, reconnecting, screen snapshots, and basic touch/text input.
+- Uses a custom TLS certificate pin instead of accepting arbitrary self-signed certificates.
+- Stores the device token encrypted with an Android Keystore AES-GCM key.
+- Maps a touch on the screen preview to the native screenshot coordinates.
+- Every mouse or keyboard change creates an approval proposal and then requires a separate execute action.
+
 ### Web panel
-- Responsive mobile-first layout.
-- Connection state, screen preview, window list, action requests, and approval controls.
-- Uses same-origin HTTP requests to the local service.
-- Does not contain or receive the HopToDesk MCP token.
+- Responsive mobile-first panel for local Windows use.
+- Connection state, screen preview, action requests, and approval controls.
+- Uses same-origin requests to the local service.
+- Does not contain or receive the HopToDesk MCP token or Android device token.
 
 ### Permission broker
 - Read and write tools are classified separately.
 - Write actions require a pending proposal, explicit approval, and a single-use execution.
-- Proposals expire after two minutes.
-- Tool names and arguments are allowlisted and validated on the service, not trusted from the browser.
+- Proposals expire after two minutes and only one write proposal may be active at a time.
+- Tool names and arguments are allowlisted and validated on the service, not trusted from the client.
 
 ## Provider strategy
 
@@ -36,11 +52,11 @@ Android and Web clients control a user-authorized Windows Agent. AI Studio may l
 
 No upstream implementation source is copied. See THIRD_PARTY_NOTICES.md before adding or packaging any component.
 
-## Planned next stages
+## Remaining stages
 
-1. Android client and device identity.
-2. TLS-protected remote transport with QR pairing, short-lived credentials, revocation, and replay protection.
-3. Live screen streaming and touch/keyboard mapping.
+1. Real Windows + Android LAN smoke test with a trusted local network.
+2. Continuous low-latency display streaming and smoother pointer movement.
+3. QR pairing and device-management screen with revoke controls.
 4. Provider adapters for selected external engines.
 5. File transfer and clipboard, each with independent permission scopes.
 6. AI task planner that produces an action plan and pauses for approval before each change.
@@ -48,8 +64,9 @@ No upstream implementation source is copied. See THIRD_PARTY_NOTICES.md before a
 
 ## Non-negotiable security gates
 
-- The current local service must not be exposed directly to a LAN or the public internet.
-- Remote transport must use authenticated TLS and revocable device pairing before the service can bind beyond loopback.
+- The default local service must remain loopback-only.
+- LAN mode must use authenticated TLS with certificate pinning and revocable device pairing.
+- Internet/public relay must not be enabled until authenticated transport, device identity, rate limits, replay protection, and server-side authorization have been reviewed.
 - Disconnect must immediately stop input forwarding and screen streaming.
 - Screen viewing, input control, clipboard, and file access remain separate permissions.
 - No AI-generated command may bypass the human approval path.
