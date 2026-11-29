@@ -24,6 +24,8 @@ import { shouldAutoDelegate, assignAgentProviders } from './agent-orchestrator.j
 import { createAgentHookBus } from './agent-hooks.js';
 import { createProjectMemoryRecord, normalizeProjectMemoryRecords, getProjectMemories, buildProjectMemoryContext, createProjectMemoryBackup, restoreProjectMemoryBackup } from './agent-memory.js';
 import { scanAgentContent } from './agent-shield.js';
+import { mountComputerControl } from './computer-control.js';
+import './computer-control.css';
 
 const $ = (id) => document.getElementById(id);
 const setChecked = (id, value) => { const el = $(id); if (el) el.checked = value; };
@@ -693,6 +695,9 @@ async function fetchJson(url,options,timeoutMs=50000){
   finally{clearTimeout(timer);}
 }
 async function callProvider(id,prompt,history,options={}){
+  const visionImage=options?.image||null;
+  if(visionImage&&(!['image/png','image/jpeg','image/webp'].includes(visionImage.mimeType)||typeof visionImage.data!=='string'||visionImage.data.length>12000000||!/^[A-Za-z0-9+/]+={0,2}$/.test(visionImage.data)))throw new Error('Ekran görüntüsü biçimi veya boyutu desteklenmiyor.');
+  if(visionImage&&id==='device')throw new Error('Telefon içi GGUF bu bilgisayar kontrolü akışında görüntü analizi desteklemiyor. Görüntü destekleyen bir model seç.');
   if(id!=='device'&&id!=='ollama'){
     const requestedModel=String(options?.modelOverride||providerModel(id)||'').trim();
     if(!isFreeApiProviderModel(id,requestedModel))throw new Error('Güvenlik engeli: Bu modelin ücretsiz erişimi doğrulanmadı. API isteği gönderilmedi.');
@@ -717,18 +722,18 @@ async function callProvider(id,prompt,history,options={}){
     const model=(settings.ollamaModel||providerModel(id)).trim();
     if(!String(settings.ollamaUrl||'').trim()||!model)throw new Error('Ollama adresi ve model adı eksik.');
     const url=normalizeOllamaEndpoint(settings.ollamaUrl);
-    const messages=[{role:'system',content:systemPrompt}].concat(requestHistory.map(m=>({role:m.role,content:m.content}))).concat([{role:'user',content:prompt}]);
+    const messages=[{role:'system',content:systemPrompt}].concat(requestHistory.map(m=>({role:m.role,content:m.content}))).concat([{role:'user',content:prompt,...(visionImage?{images:[visionImage.data]}:{})}]);
     const d=await fetchJson(url+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',body:JSON.stringify({model,messages,stream:false,options:{temperature:0.4}})});
     const answer=d?.message?.content;if(!answer)throw new Error('Ollama yanıtında mesaj yok. Model adını ve sunucuyu kontrol et.');return answer;
   }
   const p=providers[id]; if(!p)throw new Error('Bilinmeyen AI sağlayıcısı.'); const model=String(options?.modelOverride||providerModel(id)||'').trim(); if(!model)throw new Error(p.name+' için model kimliği seçilmemiş. Ücretsiz olduğu doğrulanmış bir model kimliği gir.'); if(id==='openrouter'&&!isFreeOpenRouterModel(model))throw new Error('OpenRouter için yalnızca openrouter/free veya :free ile biten ücretsiz model kimlikleri kullanılabilir.'); if(id==='apinex'&&!isFreeApinexModelId(model))throw new Error('APInex güvenlik kontrolü: Yalnızca free/ ile başlayan model kimlikleri kullanılabilir. Ücretli model çağrısı engellendi.'); if(p.freeModels&&!p.freeModels.includes(model))throw new Error('Bu sağlayıcıda yalnızca doğrulanmış ücretsiz model kimlikleri kullanılabilir.'); const key=await getSecret(id); if(!key)throw new Error(p.name+' için API anahtarı ayarlanmamış. Modeller ekranından ekle.');
   const msgs=requestHistory.filter(m=>m.role==='user'||m.role==='assistant').map(m=>({role:m.role,content:m.content})); msgs.push({role:'user',content:prompt});
   if(p.kind==='anthropic'){
-    const d=await fetchJson(p.endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model,max_tokens:2048,system:systemPrompt,messages:msgs})});
+    const anthropicMessages=msgs.map((m,index)=>visionImage&&index===msgs.length-1?{role:m.role,content:[{type:'text',text:m.content},{type:'image',source:{type:'base64',media_type:visionImage.mimeType,data:visionImage.data}}]}:m); const d=await fetchJson(p.endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model,max_tokens:2048,system:systemPrompt,messages:anthropicMessages})});
     const text=(d.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('\n');if(!text)throw new Error('Claude yanıtında metin bulunamadı.');return text;
   }
   if(p.kind==='gemini'){
-    const contents=msgs.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}));
+    const contents=msgs.map((m,index)=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content},...(visionImage&&index===msgs.length-1?[{inlineData:{mimeType:visionImage.mimeType,data:visionImage.data}}]:[])]}));
     const url=p.endpoint+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(key);
     const d=await fetchJson(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:systemPrompt}]},contents,generationConfig:{temperature:0.4,maxOutputTokens:2048}})});
     const text=(d.candidates?.[0]?.content?.parts||[]).map(x=>x.text||'').join('\n');if(!text)throw new Error(d.promptFeedback?.blockReason||'Gemini yanıtında metin bulunamadı.');return text;
@@ -737,7 +742,7 @@ async function callProvider(id,prompt,history,options={}){
   if(id==='openai'){openAiBody.max_completion_tokens=2048;}
   else {openAiBody.temperature=0.4;openAiBody.max_tokens=2048;}
   const endpoint=id==='custom'?normalizeOpenAiEndpoint(settings.customEndpoint):p.endpoint;
-  const d=await fetchJson(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(openAiBody)});
+  const openAiMessages=msgs.map((m,index)=>visionImage&&index===msgs.length-1?{role:m.role,content:[{type:'text',text:m.content},{type:'image_url',image_url:{url:'data:'+visionImage.mimeType+';base64,'+visionImage.data}}]}:m); openAiBody.messages=[{role:'system',content:systemPrompt},...openAiMessages]; const d=await fetchJson(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(openAiBody)});
   const message=d.choices?.[0]?.message?.content;
   const text=Array.isArray(message)?message.map(x=>x.text||'').join('\n'):message;
   if(!text)throw new Error('Yanıtta metin bulunamadı. Model kimliğinin bu API üzerinde kullanılabildiğini doğrula.');return text;
@@ -2157,6 +2162,7 @@ async function init(){
     getSecret,saveSecret,deleteSecret,isDemo:()=>false,notify:showToast,
     logActivity:logAgentActivity,go,getDeviceInfo:()=>deviceLocalState?.device||null,nativeApp,getSystemPrompt:()=>settings.systemPrompt
   });
+  await mountComputerControl({root:$('computerControlPanel'),callProvider,getProviderId:()=> $('chatProvider')?.value||'gemini',getSecret,saveSecret,deleteSecret,nativeApp,scanPrompt:scanPromptBeforeSend,logActivity:logAgentActivity});
   renderSkillLibrary();renderPluginMarketplace();renderReuseCatalog();renderSnippetVault();renderAgentActivity();renderAgentSystems();loadActiveCodeFile();syncModeUI();updateDashboard();$('compareSelectionCount').textContent=settings.team.length+' ajan seçili';
   syncLocalCoderEngineUI();await refreshDeviceLocalModels(true);
   if(!nativeApp){$('nativeVaultPanel')?.classList.add('hidden');await loadSharedVault({quiet:true});}else{$('sharedVaultPanel')?.classList.add('hidden');$('nativeVaultPanel')?.classList.remove('hidden');await loadNativeVault({quiet:true});}

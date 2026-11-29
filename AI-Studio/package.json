@@ -26,7 +26,8 @@
     "test:usability": "node scripts/test-usability-controls.mjs",
     "test:no-demo-mode": "node scripts/test-no-demo-mode.mjs",
     "test:model-context": "node scripts/test-model-context.mjs",
-    "test:agent-systems": "node scripts/test-agent-systems.mjs"
+    "test:agent-systems": "node scripts/test-agent-systems.mjs",
+    "test:computer-control": "node scripts/test-computer-control.mjs"
   },
   "dependencies": {
     "express": "^5.1.0",

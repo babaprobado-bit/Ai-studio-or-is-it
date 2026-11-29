@@ -47,6 +47,7 @@
         <button type="button" data-go="compare"><span>⇄</span><span><strong>Model karşılaştırma</strong><small>Birden fazla modeli dene</small></span></button>
         <button type="button" data-go="models"><span>✳</span><span><strong>Modeller ve bağlantılar</strong><small>Sağlayıcıları ve API anahtarlarını yönet</small></span></button>
         <button type="button" data-go="tools"><span>⌘</span><span><strong>Skills ve AI araçları</strong><small>Local Coder, Power Hub ve Skills</small></span></button>
+        <button type="button" data-go="computerControl"><span>▣</span><span><strong>Bilgisayar kontrolü</strong><small>PocketPC lobisi · AI ajanları</small></span></button>
         <button type="button" data-focus-plugins><span>◇</span><span><strong>Eklentiler</strong><small>Plugin seç, oluştur ve düzenle</small></span></button>
         <button type="button" data-go="projects"><span>▤</span><span><strong>Projeler</strong><small>Proje notları ve bağlam</small></span></button>
         <button type="button" data-go="home"><span>⌂</span><span><strong>Çalışma panosu</strong><small>AI Studio genel görünümü</small></span></button>
@@ -403,6 +404,22 @@
           <p class="fineprint">Parola sunucuya gönderilmez ve yedekte saklanmaz. API anahtarları yedeğe dahil edilmez. Normal JSON yedeği hâlâ şifresizdir; hassas kayıtlar için şifreli seçeneği kullan.</p>
         </div>
         <div class="panel"><h2>Proje verileri / gizlilik</h2><p class="muted">Proje notları, sohbet geçmişi ve prompt eklentileri bu cihazda saklanır. Yedekler API anahtarlarını içermez. Sohbeti gerçek modele gönderdiğinde, yazdığın içerik seçili sağlayıcıya iletilir.</p><button class="btn danger" id="resetLocal">Cihazdaki notları ve geçmişi sil</button></div>
+      </section>
+      <section class="screen" id="computerControl">
+        <div class="page-title"><div class="eyebrow">POCKETPC AI · LOCAL COMPUTER AGENT</div><h1>Bilgisayar kontrolü</h1><p>AI Studio ajanları Windows ekranını inceler ve tek tek GUI eylemleri önerir. Her eylem için ayrı onay gerekir.</p></div>
+        <div class="computer-control-layout" id="computerControlPanel">
+          <section class="panel"><div class="section-head"><div><div class="eyebrow">SECURE LOBBY PAIRING</div><h2>PocketPC bağlantısı</h2></div><span class="pill" id="pcConnection">Bağlı değil</span></div>
+            <label class="field-label" for="pcEndpoint">Windows yerel bağlantısı</label><input class="input" id="pcEndpoint" value="http://127.0.0.1:8788" readonly>
+            <label class="field-label" for="pcPairCode">PocketPC lobisindeki 6 haneli kod</label><input class="input" id="pcPairCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 haneli kod">
+            <div class="row-actions"><button class="btn primary" type="button" id="pcPairConnect">AI Studio’yu bağla</button><button class="btn ghost" type="button" id="pcUnpair">Eşleşmeyi kaldır</button><button class="btn secondary" type="button" id="pcRefresh">Ekranı yenile</button></div>
+            <p class="fineprint" id="pcStatus" role="status">Windows PocketPC AI uygulamasında Wi-Fi lobisini aç.</p>
+            <p class="fineprint">AI Studio web sürümü aynı Windows bilgisayarında çalışmalıdır. Üretim alan adı kullanılıyorsa PocketPC tarafında POCKETPC_AI_STUDIO_ORIGINS ile tam HTTPS origin izin listesine eklenmelidir.</p>
+          </section>
+          <section class="panel"><div class="eyebrow">AI AGENT TASK</div><h2>Bilgisayarda ne yapılsın?</h2><label class="field-label" for="pcTask">Görev</label><textarea class="input" id="pcTask" rows="3" maxlength="1200" placeholder="Örn. açık ayarlar penceresinde ekran parlaklığı bölümünü bul."></textarea>
+            <div class="row-actions"><button class="btn primary" type="button" id="pcNextAction">AI ile sonraki adımı öner</button></div><p class="fineprint">Model: Sohbet ekranında seçili AI sağlayıcısı. Görüntü analizi için görüntü destekleyen bir model gerekir. Ajan yalnızca bir sonraki adımı önerir; otomatik işlem döngüsü yoktur.</p></section>
+          <section class="panel"><div class="section-head"><div><div class="eyebrow">LIVE DESKTOP CONTEXT</div><h2>Ekran ve açık pencereler</h2></div></div><img id="pcScreenshot" class="computer-control-screenshot hidden" alt="Windows masaüstü ekran görüntüsü"><pre id="pcWindows" class="computer-control-windows">Bağlantı kurulduktan sonra açık pencereler burada görünür.</pre></section>
+          <section class="panel" id="pcProposalPanel" hidden><div class="eyebrow">HUMAN APPROVAL REQUIRED</div><h2>AI eylem önerisi</h2><p id="pcProposalTitle"></p><pre id="pcProposalArgs" class="computer-control-windows"></pre><div class="row-actions"><button class="btn primary" type="button" id="pcApprove">Onayla</button><button class="btn secondary" type="button" id="pcExecute" disabled>Uygula</button><button class="btn ghost" type="button" id="pcDeny">Reddet</button></div><p class="fineprint">Onayla ve Uygula iki ayrı işlemdir. Eylem, Uygula düğmesine basılmadan bilgisayarda çalıştırılmaz.</p></section>
+        </div>
       </section>
     </main>
     <dialog id="composerPluginDialog" class="composer-plugin-dialog" aria-labelledby="composerPluginTitle">
