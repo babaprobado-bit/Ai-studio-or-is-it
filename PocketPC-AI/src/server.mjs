@@ -4,7 +4,6 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, relative, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
-import { isIP } from 'node:net';
 import { PairingManager } from './pairing.mjs';
 import { HopToDeskMcpClient } from './hoptodesk-mcp.mjs';
 import { PermissionBroker } from './permission-broker.mjs';
@@ -12,6 +11,7 @@ import { validateToolArguments } from './protocol.mjs';
 import { getProviderCatalog } from './providers.mjs';
 import { WebSocketServer } from 'ws';
 import { StreamSignaling } from './stream-signaling.mjs';
+import { isLoopbackAddress, isRequestAllowed } from './network-policy.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ROOT = resolve(ROOT, 'web');
@@ -60,59 +60,13 @@ function localIPv4Addresses() {
   return [...new Set(found)];
 }
 
-function isLoopbackAddress(address) {
-  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
-}
-
-function isPrivateIPv4(address) {
-  if (typeof address !== 'string' || isIP(address) !== 4) return false;
-  const [a, b] = address.split('.').map(Number);
-  return a === 10 || (a === 192 && b === 168) ||
-    (a === 172 && b >= 16 && b <= 31);
-}
-
-function requestHost(request, secure) {
-  try {
-    const parsed = new URL((secure ? 'https://' : 'http://') + (request.headers.host || ''));
-    const expectedPort = !secure && LAN_MODE ? LOCAL_PANEL_PORT : PORT;
-    if (Number(parsed.port || (secure ? 443 : 80)) !== expectedPort) return null;
-    return parsed.hostname.replace(/^\[|\]$/g, '');
-  } catch {
-    return null;
-  }
-}
-
 function requestAllowed(request, secure) {
-  const address = request.socket.remoteAddress;
-  const loopback = isLoopbackAddress(address);
-
-  if (!LAN_MODE) {
-    if (!loopback) return false;
-  } else if (!loopback && !isPrivateIPv4(address?.replace(/^::ffff:/, ''))) {
-    return false;
-  }
-
-  const host = requestHost(request, secure);
-  const validHosts = new Set(['127.0.0.1', 'localhost', '::1', ...localIPv4Addresses()]);
-  if (!host || !validHosts.has(host)) return false;
-
-  const origin = request.headers.origin;
-  if (origin) {
-    try {
-      const parsedOrigin = new URL(origin);
-      const expectedProtocol = secure ? 'https:' : 'http:';
-      const originPort = Number(parsedOrigin.port || (secure ? 443 : 80));
-      if (parsedOrigin.protocol !== expectedProtocol ||
-          parsedOrigin.hostname.replace(/^\[|\]$/g, '') !== host ||
-          originPort !== PORT) return false;
-    } catch {
-      return false;
-    }
-  }
-
-  const fetchSite = request.headers['sec-fetch-site'];
-  if (fetchSite && !['same-origin', 'none'].includes(fetchSite)) return false;
-  return true;
+  return isRequestAllowed(request, secure, {
+    lanMode: LAN_MODE,
+    port: PORT,
+    localPanelPort: LOCAL_PANEL_PORT,
+    localIPv4Addresses: localIPv4Addresses()
+  });
 }
 
 function bearerToken(request) {
