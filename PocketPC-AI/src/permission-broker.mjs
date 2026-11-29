@@ -20,14 +20,15 @@ export class PermissionBroker {
     }
     const safeArgs = validateToolArguments(tool, args);
     const id = randomUUID();
+    const now = Date.now();
     const proposal = {
       id,
       tool,
       args: safeArgs,
       requestedBy: String(requestedBy).slice(0, 64),
       status: 'pending',
-      createdAt: Date.now(),
-      expiresAt: Date.now() + this.#ttlMs
+      createdAt: now,
+      expiresAt: now + this.#ttlMs
     };
     this.#proposals.set(id, proposal);
     this.#prune();
@@ -60,14 +61,14 @@ export class PermissionBroker {
     if (proposal.status !== 'approved') {
       throw new Error('Action has not been approved');
     }
-    proposal.status = 'executed';
-    proposal.executedAt = Date.now();
-    return {
+    const approvedAction = {
       id: proposal.id,
       tool: proposal.tool,
       args: { ...proposal.args },
       requestedBy: proposal.requestedBy
     };
+    this.#proposals.delete(id);
+    return approvedAction;
   }
 
   listPending() {
@@ -93,7 +94,7 @@ export class PermissionBroker {
     const now = Date.now();
     for (const [id, proposal] of this.#proposals) {
       if (proposal.expiresAt <= now ||
-          ['denied', 'executed'].includes(proposal.status)) {
+          ['denied'].includes(proposal.status)) {
         this.#proposals.delete(id);
       }
     }
