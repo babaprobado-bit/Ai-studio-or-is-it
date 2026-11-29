@@ -129,9 +129,17 @@ public final class MainActivity extends Activity {
         sessionTitle = heading("Windows workstation");
         controlPanel.addView(sessionTitle);
 
-        Button screenshotButton = button("Refresh screen once");
-        controlPanel.addView(screenshotButton);
+        LinearLayout desktopActions = new LinearLayout(this);
+        desktopActions.setOrientation(LinearLayout.HORIZONTAL);
+        Button screenshotButton = button("Refresh screen");
+        Button windowsButton = button("Open windows");
+        screenshotButton.setTextSize(10);
+        windowsButton.setTextSize(10);
+        desktopActions.addView(screenshotButton, weightParams());
+        desktopActions.addView(windowsButton, weightParams());
+        controlPanel.addView(desktopActions);
         screenshotButton.setOnClickListener(view -> refreshScreen());
+        windowsButton.setOnClickListener(view -> readWindows());
 
         livePreviewButton = button("Start live preview · ~1 fps");
         livePreviewButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(56, 76, 69)));
@@ -156,11 +164,14 @@ public final class MainActivity extends Activity {
             if (x < 0 || y < 0 ||
                 x >= screenImage.getDrawable().getIntrinsicWidth() ||
                 y >= screenImage.getDrawable().getIntrinsicHeight()) return true;
-            requestAction("mouse_click", mouseClickArgs(Math.round(x), Math.round(y)));
+            boolean longPress = event.getEventTime() - event.getDownTime() >= 500;
+            requestAction("mouse_click", mouseClickArgs(
+                Math.round(x), Math.round(y), longPress ? "right" : "left"
+            ));
             return true;
         });
 
-        controlPanel.addView(hint("Tap the desktop preview to request a click. Live preview is visible and stops when the app goes into the background."));
+        controlPanel.addView(hint("Tap the preview for left-click · Hold for right-click. Live preview stops when the app goes into the background."));
 
         LinearLayout keyRow = new LinearLayout(this);
         keyRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -286,12 +297,12 @@ public final class MainActivity extends Activity {
         io.execute(task);
     }
 
-    private JSONObject mouseClickArgs(int x, int y) {
+    private JSONObject mouseClickArgs(int x, int y, String button) {
         JSONObject args = new JSONObject();
         try {
             args.put("x", x);
             args.put("y", y);
-            args.put("button", "left");
+            args.put("button", button);
             args.put("click_count", 1);
         } catch (Exception ignored) {}
         return args;
@@ -424,6 +435,26 @@ public final class MainActivity extends Activity {
                     if (liveCycle) stopLivePreview();
                     setStatus(error.getMessage(), true);
                 });
+            }
+        });
+    }
+
+
+    private void readWindows() {
+        if (api == null || savedSession == null) return;
+        setStatus("Reading open windows…", false);
+        runIo(() -> {
+            try {
+                JSONObject result = api.post("/api/read/windows", new JSONObject(),
+                    savedSession.getString("token"));
+                String details = result.optString("text", "No window information returned.");
+                runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle("Open windows")
+                    .setMessage(details.isEmpty() ? "No window information returned." : details)
+                    .setPositiveButton("Close", null)
+                    .show());
+            } catch (Exception error) {
+                runOnUiThread(() -> setStatus(error.getMessage(), true));
             }
         });
     }
