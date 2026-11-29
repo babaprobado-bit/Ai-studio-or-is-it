@@ -65,6 +65,7 @@ export class PairingManager {
   }
 
   getPairingInfo() {
+    this.#pruneAttempts();
     return {
       code: this.#pairCode,
       expiresAt: this.#expiresAt,

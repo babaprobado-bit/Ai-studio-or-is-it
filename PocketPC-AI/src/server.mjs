@@ -210,6 +210,19 @@ async function handleApi(request, response, url) {
     });
   }
 
+  if (method === 'POST' && pathname === '/api/device/revoke') {
+    requireLocal(request);
+    if (!LAN_MODE) {
+      return sendJson(response, 403, { error: 'Enable LAN TLS mode first' });
+    }
+    const body = await readJsonBody(request);
+    if (typeof body.deviceId !== 'string' || !body.deviceId) {
+      return sendJson(response, 400, { error: 'A device ID is required' });
+    }
+    const revoked = await pairing.revoke(body.deviceId);
+    return sendJson(response, 200, { revoked });
+  }
+
   if (method === 'POST' && pathname === '/api/unpair') {
     const token = bearerToken(request);
     if (!token || !await pairing.revokeByToken(token)) {

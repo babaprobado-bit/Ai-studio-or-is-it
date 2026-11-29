@@ -248,6 +248,80 @@ async function propose(tool, args) {
   }
 }
 
+async function loadLanInfo() {
+  const code = byId('pairing-code');
+  const expiry = byId('pairing-code-expiry');
+  const addresses = byId('pairing-addresses');
+  const list = byId('paired-device-list');
+  try {
+    const result = await api('/api/lan-info');
+    list.replaceChildren();
+    if (!result.enabled) {
+      code.textContent = 'LAN mode is off';
+      expiry.textContent = 'Start the Windows agent with npm run start:lan to pair a phone.';
+      addresses.textContent = '';
+    } else {
+      code.textContent = result.pairing?.code || 'Code expired';
+      expiry.textContent = result.pairing?.expiresAt
+        ? 'Expires at ' + new Date(result.pairing.expiresAt).toLocaleTimeString()
+        : 'Restart the Windows agent to generate a fresh pairing code.';
+      addresses.textContent = (result.addresses || []).join('  ·  ');
+    }
+
+    const devices = result.devices || [];
+    if (!devices.length) {
+      const empty = document.createElement('div');
+      empty.className = 'device-empty';
+      empty.textContent = result.enabled
+        ? 'No phones paired yet.'
+        : 'Paired-device management becomes available when LAN mode is enabled.';
+      list.append(empty);
+      return;
+    }
+
+    for (const device of devices) {
+      const row = document.createElement('div');
+      row.className = 'paired-device-row';
+      const info = document.createElement('div');
+      info.className = 'paired-device-info';
+      const name = document.createElement('strong');
+      name.textContent = device.name;
+      const detail = document.createElement('span');
+      detail.textContent = 'Paired ' + new Date(device.createdAt).toLocaleString();
+      info.append(name, detail);
+
+      const revoke = document.createElement('button');
+      revoke.className = 'button button-quiet';
+      revoke.type = 'button';
+      revoke.textContent = 'Revoke';
+      revoke.addEventListener('click', async () => {
+        if (!window.confirm('Revoke access for ' + device.name + '?')) return;
+        try {
+          await api('/api/device/revoke', {
+            method: 'POST',
+            body: { deviceId: device.id }
+          });
+          showToast('Device access revoked.', 'success');
+          await loadLanInfo();
+        } catch (error) {
+          showError(error);
+        }
+      });
+      row.append(info, revoke);
+      list.append(row);
+    }
+  } catch (error) {
+    code.textContent = 'Local access only';
+    expiry.textContent = 'Open the panel on the Windows computer to manage pairing.';
+    addresses.textContent = '';
+    list.replaceChildren();
+    const empty = document.createElement('div');
+    empty.className = 'device-empty';
+    empty.textContent = 'Device management is restricted to the Windows computer.';
+    list.append(empty);
+  }
+}
+
 async function loadProviders() {
   const result = await api('/api/providers');
   const list = byId('provider-list');
@@ -334,4 +408,5 @@ byId('screen-image').addEventListener('keydown', (event) => {
   }
 });
 
-Promise.all([loadProviders(), refreshStatus()]).catch(showError);
+byId('refresh-device-list').addEventListener('click', loadLanInfo);
+Promise.all([loadProviders(), refreshStatus(), loadLanInfo()]).catch(showError);

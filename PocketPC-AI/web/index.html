@@ -66,6 +66,27 @@
           </aside>
         </div>
         <section class="engines-section" id="connection-engines"><div class="section-head"><div><div class="eyebrow">INTEGRATION OPTIONS</div><h2>Connection engines</h2><p>Keep the remote desktop layer replaceable. No upstream source has been copied into this project.</p></div></div><div id="provider-list" class="engine-list"><div class="engine-loading">Loading providers…</div></div></section>
+        <section class="devices-section" id="paired-devices">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">DEVICE SECURITY</div>
+              <h2>Paired devices</h2>
+              <p>Manage phones that can access this Windows computer. This panel is available on the Windows PC only.</p>
+            </div>
+            <button id="refresh-device-list" class="button button-outline button-small" type="button">Refresh</button>
+          </div>
+          <div class="device-management-grid">
+            <div class="pairing-code-card">
+              <div class="eyebrow">ONE-TIME PAIRING CODE</div>
+              <strong id="pairing-code">LAN mode is off</strong>
+              <span id="pairing-code-expiry">Start the Windows agent with HTTPS LAN mode to pair a phone.</span>
+              <span id="pairing-addresses" class="pairing-addresses"></span>
+            </div>
+            <div id="paired-device-list" class="paired-device-list">
+              <div class="engine-loading">Loading paired devices…</div>
+            </div>
+          </div>
+        </section>
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
         <footer class="page-footer"><span>POCKETPC AI · FOUNDATION 0.1.0</span><span>Local control only · Remote pairing is not enabled</span></footer>
       </div>
