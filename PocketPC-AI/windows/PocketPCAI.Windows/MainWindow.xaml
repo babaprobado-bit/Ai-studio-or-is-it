@@ -11,6 +11,7 @@
         Foreground="#EDF2F4"
         WindowStartupLocation="CenterScreen"
         Loaded="Window_Loaded"
+        StateChanged="Window_StateChanged"
         Closing="Window_Closing">
     <DockPanel LastChildFill="True">
         <Border DockPanel.Dock="Top" Background="#151C23"

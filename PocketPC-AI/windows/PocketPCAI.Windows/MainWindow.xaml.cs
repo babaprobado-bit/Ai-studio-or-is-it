@@ -3,12 +3,21 @@ using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.Web.WebView2.Core;
 using System.Windows;
+using Forms = System.Windows.Forms;
+using Drawing = System.Drawing;
+using WpfMessageBox = System.Windows.MessageBox;
+using WpfMessageBoxButton = System.Windows.MessageBoxButton;
+using WpfMessageBoxImage = System.Windows.MessageBoxImage;
+using WpfMessageBoxResult = System.Windows.MessageBoxResult;
 
 namespace PocketPCAI.Windows;
 
 public partial class MainWindow : Window
 {
     private readonly NodeBackendHost _backend = new();
+    private Forms.NotifyIcon? _trayIcon;
+    private Forms.ToolStripMenuItem? _trayStatusItem;
+    private Forms.ToolStripMenuItem? _disablePhoneTrayItem;
     private bool _isLanMode;
     private bool _webViewReady;
     private bool _isClosing;
@@ -27,20 +36,86 @@ public partial class MainWindow : Window
             StatusText.Text = "Starting local service…";
             await _backend.StartAsync(lanMode: false);
             await InitializeWebViewAsync();
+            SetupTrayIcon();
             ConnectionModeText.Text = "LOCAL ONLY";
             StatusText.Text = "Windows service is running";
             EnablePhoneButton.IsEnabled = true;
+            UpdateTrayStatus();
         }
         catch (Exception error)
         {
             await _backend.StopAsync();
             StatusText.Text = "Startup failed";
             EnablePhoneButton.IsEnabled = false;
-            MessageBox.Show(this,
+            WpfMessageBox.Show(this,
                 error.Message + Environment.NewLine + Environment.NewLine +
                 "The Windows package must include the Runtime and PocketPC-AI folders.",
-                "PocketPC AI could not start", MessageBoxButton.OK, MessageBoxImage.Error);
+                "PocketPC AI could not start", WpfMessageBoxButton.OK, WpfMessageBoxImage.Error);
         }
+    }
+
+    private void SetupTrayIcon()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        var openItem = new Forms.ToolStripMenuItem("Open PocketPC AI");
+        openItem.Click += (_, _) => Dispatcher.Invoke(RestoreFromTray);
+        menu.Items.Add(openItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+
+        _trayStatusItem = new Forms.ToolStripMenuItem("Mode: Local only") { Enabled = false };
+        menu.Items.Add(_trayStatusItem);
+
+        _disablePhoneTrayItem = new Forms.ToolStripMenuItem("Disable phone access");
+        _disablePhoneTrayItem.Click += (_, _) => Dispatcher.Invoke(() =>
+        {
+            RestoreFromTray();
+            _ = DisablePhoneAccessAsync();
+        });
+        menu.Items.Add(_disablePhoneTrayItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+
+        var exitItem = new Forms.ToolStripMenuItem("Exit and stop service");
+        exitItem.Click += (_, _) => Dispatcher.Invoke(new Action(Close));
+        menu.Items.Add(exitItem);
+
+        _trayIcon = new Forms.NotifyIcon
+        {
+            Icon = Drawing.SystemIcons.Application,
+            Text = "PocketPC AI | Local only",
+            ContextMenuStrip = menu,
+            Visible = false
+        };
+        _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(RestoreFromTray);
+    }
+
+    private void UpdateTrayStatus()
+    {
+        var mode = _isLanMode ? "Phone access ON" : "Local only";
+        if (_trayStatusItem is not null) _trayStatusItem.Text = "Mode: " + mode;
+        if (_disablePhoneTrayItem is not null) _disablePhoneTrayItem.Enabled = _isLanMode;
+        if (_trayIcon is not null) _trayIcon.Text = "PocketPC AI | " + mode;
+    }
+
+    private void Window_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState != WindowState.Minimized || _trayIcon is null || _isClosing) return;
+        ShowInTaskbar = false;
+        Hide();
+        _trayIcon.Visible = true;
+        _trayIcon.ShowBalloonTip(
+            2500,
+            "PocketPC AI is still running",
+            "The service stays active in the notification area. Double-click the icon to reopen it.",
+            Forms.ToolTipIcon.Info);
+    }
+
+    private void RestoreFromTray()
+    {
+        ShowInTaskbar = true;
+        if (!IsVisible) Show();
+        WindowState = WindowState.Normal;
+        Activate();
+        if (_trayIcon is not null) _trayIcon.Visible = false;
     }
 
     private async Task InitializeWebViewAsync()
@@ -73,11 +148,11 @@ public partial class MainWindow : Window
         };
         core.ScreenCaptureStarting += (_, args) =>
         {
-            var answer = MessageBox.Show(this,
+            var answer = WpfMessageBox.Show(this,
                 "A connected phone is requesting a live view of a Windows screen or window. " +
                 "Continue to the Windows screen-selection prompt?",
-                "Allow screen sharing", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-            args.Cancel = answer != MessageBoxResult.Yes;
+                "Allow screen sharing", WpfMessageBoxButton.YesNo, WpfMessageBoxImage.Question, WpfMessageBoxResult.No);
+            args.Cancel = answer != WpfMessageBoxResult.Yes;
         };
         core.ProcessFailed += (_, _) =>
         {
@@ -100,11 +175,11 @@ public partial class MainWindow : Window
     private async void EnablePhone_Click(object sender, RoutedEventArgs e)
     {
         if (_isLanMode || !_backend.IsRunning) return;
-        var answer = MessageBox.Show(this,
+        var answer = WpfMessageBox.Show(this,
             "This enables an HTTPS endpoint for paired Android phones on your private Wi-Fi network. " +
             "The Windows panel remains loopback-only, and each phone still needs a one-time pairing code. Continue?",
-            "Enable Android connection", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes) return;
+            "Enable Android connection", WpfMessageBoxButton.YesNo, WpfMessageBoxImage.Warning, WpfMessageBoxResult.No);
+        if (answer != WpfMessageBoxResult.Yes) return;
 
         EnablePhoneButton.IsEnabled = false;
         StatusText.Text = "Preparing this Windows device for secure pairing…";
@@ -124,12 +199,13 @@ public partial class MainWindow : Window
             ConnectionModeText.Text = "LOCAL ONLY";
             DisablePhoneButton.IsEnabled = false;
             StatusText.Text = "Phone access was not enabled";
-            MessageBox.Show(this, error.Message, "Could not enable phone access",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            WpfMessageBox.Show(this, error.Message, "Could not enable phone access",
+                WpfMessageBoxButton.OK, WpfMessageBoxImage.Error);
         }
         finally
         {
             EnablePhoneButton.IsEnabled = !_isLanMode && _backend.IsRunning;
+            UpdateTrayStatus();
         }
     }
 
@@ -177,12 +253,17 @@ public partial class MainWindow : Window
 
     private async void DisablePhone_Click(object sender, RoutedEventArgs e)
     {
+        await DisablePhoneAccessAsync();
+    }
+
+    private async Task DisablePhoneAccessAsync()
+    {
         if (!_isLanMode) return;
-        var answer = MessageBox.Show(this,
+        var answer = WpfMessageBox.Show(this,
             "This stops the HTTPS phone endpoint and closes active remote viewing sessions. " +
             "The local Windows application remains available.",
-            "Disable phone access", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes) return;
+            "Disable phone access", WpfMessageBoxButton.YesNo, WpfMessageBoxImage.Warning, WpfMessageBoxResult.No);
+        if (answer != WpfMessageBoxResult.Yes) return;
 
         DisablePhoneButton.IsEnabled = false;
         StatusText.Text = "Stopping remote phone access…";
@@ -197,12 +278,13 @@ public partial class MainWindow : Window
         catch (Exception error)
         {
             StatusText.Text = "Could not restart local service";
-            MessageBox.Show(this, error.Message, "PocketPC AI", MessageBoxButton.OK, MessageBoxImage.Error);
+            WpfMessageBox.Show(this, error.Message, "PocketPC AI", WpfMessageBoxButton.OK, WpfMessageBoxImage.Error);
         }
         finally
         {
             EnablePhoneButton.IsEnabled = !_isLanMode && _backend.IsRunning;
             DisablePhoneButton.IsEnabled = _isLanMode && _backend.IsRunning;
+            UpdateTrayStatus();
         }
     }
 
@@ -229,6 +311,12 @@ public partial class MainWindow : Window
         catch { }
         finally
         {
+            if (_trayIcon is not null)
+            {
+                _trayIcon.Visible = false;
+                _trayIcon.Dispose();
+                _trayIcon = null;
+            }
             _allowClose = true;
             Close();
         }

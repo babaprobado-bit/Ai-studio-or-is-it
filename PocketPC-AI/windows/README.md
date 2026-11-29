@@ -19,7 +19,12 @@ Node.js is bundled; users do not need to install Node separately. The Microsoft 
 4. To connect an Android phone, press Enable phone access and approve the confirmation. The app creates a local TLS certificate, restarts the service in HTTPS LAN mode, and keeps the desktop panel on a separate loopback-only port.
 5. Use the address, fingerprint and one-time pairing code shown in the Windows panel to pair the Android app.
 
-Use Disable phone access to close the LAN endpoint and active stream sessions while keeping the Windows app open.
+## Notification area
+
+- Minimize the window to move PocketPC AI into the Windows notification area (system tray).
+- Double-click the tray icon or choose Open PocketPC AI to restore the window.
+- The tray menu shows whether phone access is enabled and provides a Disable phone access action.
+- Choose Exit and stop service to close the app and its local Node.js service. Merely minimizing does not stop the service.
 
 ## Important
 
