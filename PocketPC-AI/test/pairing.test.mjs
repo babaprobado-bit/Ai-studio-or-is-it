@@ -31,7 +31,9 @@ test('a one-time code pairs a device and returns a high-entropy token', async (t
     id: result.device.id,
     name: 'Android phone'
   });
-  assert.equal(manager.getPairingInfo().code, null);
+  const nextCode = manager.getPairingInfo();
+  assert.match(nextCode.code, /^\d{6}$/);
+  assert.ok(nextCode.expiresAt > Date.now());
 });
 
 test('device registry stores token hashes only and survives restart', async (t) => {
