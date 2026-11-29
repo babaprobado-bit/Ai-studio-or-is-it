@@ -87,7 +87,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     }
     const session=await request('/api/session');showConnection(session);
     const connected=await request('/api/connect/hoptodesk',{method:'POST'});
-    showConnection({connection:connected.connection});
+    showConnection({connection:connected.connection||connected});
     setStatus('AI Studio PocketPC lobisine bağlandı. Her bilgisayar eylemi ayrı kullanıcı onayı ister.','success');
     await logActivity('PocketPC AI Studio bağlantısı','Bağlandı','AI Studio Windows yerel kontrol köprüsüne eşleşti.');
     await refreshComputer();
@@ -102,7 +102,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     const task=String(taskInput.value||'').trim();
     if(!task)throw new Error('Önce bilgisayarda yapılacak görevi yaz.');
     if(!token)throw new Error('Önce PocketPC lobisine bağlan.');
-    if(!scanPrompt(task,'computer-control-task'))throw new Error('AgentShield görevi engelledi.');
+    if(!await scanPrompt(task,'computer-control-task'))throw new Error('AgentShield görevi engelledi.');
     const providerId=getProviderId();
     const {screen}=await refreshComputer();
     if(!screen.image)throw new Error('Ekran görüntüsü alınamadı; HopToDesk ekran iznini kontrol et.');

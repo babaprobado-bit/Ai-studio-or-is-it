@@ -733,7 +733,7 @@ async function callProvider(id,prompt,history,options={}){
     const text=(d.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('\n');if(!text)throw new Error('Claude yanıtında metin bulunamadı.');return text;
   }
   if(p.kind==='gemini'){
-    const contents=msgs.map((m,index)=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content},...(visionImage&&index===msgs.length-1?[{inlineData:{mimeType:visionImage.mimeType,data:visionImage.data}}]:[])]}));
+    const contents=msgs.map((m,index)=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content},...(visionImage&&index===msgs.length-1?[{inline_data:{mime_type:visionImage.mimeType,data:visionImage.data}}]:[])]}));
     const url=p.endpoint+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(key);
     const d=await fetchJson(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:systemPrompt}]},contents,generationConfig:{temperature:0.4,maxOutputTokens:2048}})});
     const text=(d.candidates?.[0]?.content?.parts||[]).map(x=>x.text||'').join('\n');if(!text)throw new Error(d.promptFeedback?.blockReason||'Gemini yanıtında metin bulunamadı.');return text;
