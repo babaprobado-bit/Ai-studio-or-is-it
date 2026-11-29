@@ -25,8 +25,10 @@ if (-not $ip) {
 
 $certificate = New-SelfSignedCertificate -Subject "CN=PocketPC AI local" -DnsName @("localhost", $env:COMPUTERNAME, $ip) -CertStoreLocation "Cert:\CurrentUser\My" -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -KeyUsage DigitalSignature, KeyEncipherment -Type SSLServerAuthentication -NotAfter (Get-Date).AddMonths(12)
 
+# RNGCryptoServiceProvider is available in Windows PowerShell 5.1 and newer PowerShell versions.
 $randomBytes = New-Object byte[] 36
-[System.Security.Cryptography.RandomNumberGenerator]::Fill($randomBytes)
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($randomBytes) } finally { $rng.Dispose() }
 $plainPassword = [Convert]::ToBase64String($randomBytes)
 $securePassword = ConvertTo-SecureString -String $plainPassword -AsPlainText -Force
 
