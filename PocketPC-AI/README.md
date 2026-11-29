@@ -24,7 +24,7 @@ Requirements: Windows 10/11, Node.js 22+, PowerShell, and HopToDesk.
 2. Run the certificate setup once: powershell -ExecutionPolicy Bypass -File .\tools\setup-lan.ps1
 3. Open a terminal in this folder and install dependencies: npm install
 4. Start the explicitly enabled HTTPS LAN service: npm run start:lan
-5. The terminal prints the Windows PC address, the TLS SHA-256 fingerprint, and a one-time pairing code. Keep the pairing code private. It expires after five minutes and works once.
+5. The terminal prints the Windows PC address, the TLS SHA-256 fingerprint, and a one-time pairing code. The Windows-local web panel also displays the current code and paired-device list. Keep the pairing code private. It expires after five minutes and works once; refresh the Paired devices panel to generate another code if needed.
 6. Allow PocketPC AI through Windows Firewall only on Private networks if Windows asks.
 7. On the phone, install the Android debug APK from the latest successful PocketPC AI checks workflow artifact. Enter the HTTPS address, the exact fingerprint, and the one-time code.
 
@@ -45,6 +45,7 @@ Run npm start and open http://127.0.0.1:8787 on the Windows computer. This is th
 - Pairing codes are one-time, expire after five minutes, and are rate limited.
 - Android receives a random device token. The server stores only a SHA-256 hash of that token.
 - The Android client pins the certificate fingerprint supplied out-of-band. A changed certificate requires a new verified fingerprint.
+- Paired-device inventory and remote-device revocation are available only from the Windows-local web panel.
 - Remote API routes require a paired device token. The pairing endpoint is the only unauthenticated write endpoint.
 - Each paired device can approve only its own pending actions. The Windows local user can administer all device actions.
 - The Windows-local web panel displays the pairing code, paired-device list, and a revoke control. Remote network clients cannot read this management information.
