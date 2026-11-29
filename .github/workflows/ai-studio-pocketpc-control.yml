@@ -5,6 +5,7 @@ on:
     branches: [feature/pocketpc-hybrid-foundation]
     paths:
       - "AI-Studio/**"
+      - ".github/workflows/ai-studio-pocketpc-control.yml"
       - "PocketPC-AI/src/ai-studio-origin.mjs"
       - "PocketPC-AI/src/network-policy.mjs"
       - "PocketPC-AI/src/server.mjs"
@@ -13,6 +14,7 @@ on:
     branches: [main]
     paths:
       - "AI-Studio/**"
+      - ".github/workflows/ai-studio-pocketpc-control.yml"
       - "PocketPC-AI/src/ai-studio-origin.mjs"
       - "PocketPC-AI/src/network-policy.mjs"
       - "PocketPC-AI/src/server.mjs"
@@ -47,6 +49,13 @@ jobs:
           node --check src/computer-control-contract.js
       - name: Build AI Studio
         run: npm run build
+      - name: Upload AI Studio web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-studio-pocketpc-control-web
+          path: AI-Studio/dist/
+          if-no-files-found: error
+          retention-days: 14
 
   pocketpc-node-tests:
     runs-on: ubuntu-latest
