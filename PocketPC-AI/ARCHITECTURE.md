@@ -36,6 +36,15 @@ Android and Web clients control a user-authorized Windows Agent. AI Studio may l
 - Video travels peer-to-peer over local Wi-Fi. No STUN/TURN service, public relay, or cross-network route is enabled in this stage.
 - Android renders video through the system WebView WebRTC engine; existing TLS-pinned OkHttp carries signaling.
 
+### Windows desktop companion
+- Native .NET WPF application embeds the existing web panel with Microsoft Edge WebView2; the web UI is reused rather than forked.
+- The desktop process starts and owns a bundled Node.js child process, waits for its health endpoint, and terminates it when the app closes.
+- Node.js, TLS certificates, pairing hashes and other private state live under the current user's LocalAppData folder, not in the installation directory.
+- Default startup is loopback-only. Enabling phone access requires explicit confirmation, creates the TLS certificate, and restarts the HTTPS LAN endpoint.
+- In LAN mode, the HTTPS Android endpoint uses the configured LAN port; a second HTTP panel port is bound strictly to 127.0.0.1 so the desktop app keeps working without accepting LAN HTTP traffic.
+- WebView2 navigation is restricted to the local loopback panel. Pop-ups and developer tools are disabled.
+- A dedicated screen-capture confirmation is shown before WebView2 proceeds to its Windows display/window picker.
+
 ### Web panel
 - Responsive mobile-first panel for local Windows use.
 - Connection state, screen preview, action requests, and approval controls.
@@ -62,12 +71,13 @@ No upstream implementation source is copied. See THIRD_PARTY_NOTICES.md before a
 ## Remaining stages
 
 1. Real Windows + Android LAN smoke test with a trusted local network.
-2. Cross-network WebRTC with a reviewed TURN relay, reconnection, and bandwidth adaptation.
-3. QR pairing and device-management screen with revoke controls.
-4. Provider adapters for selected external engines.
-5. File transfer and clipboard, each with independent permission scopes.
-6. AI task planner that produces an action plan and pauses for approval before each change.
-7. Optional AI Studio connector using a documented API and separate credentials.
+2. Portable Windows desktop shell packaging, signing and MSI installer.
+3. Cross-network WebRTC with a reviewed TURN relay, reconnection, and bandwidth adaptation.
+4. QR pairing and device-management screen with revoke controls.
+5. Provider adapters for selected external engines.
+6. File transfer and clipboard, each with independent permission scopes.
+7. AI task planner that produces an action plan and pauses for approval before each change.
+8. Optional AI Studio connector using a documented API and separate credentials.
 
 ## Non-negotiable security gates
 

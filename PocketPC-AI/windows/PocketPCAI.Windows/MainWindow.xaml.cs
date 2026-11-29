@@ -1,0 +1,235 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using Microsoft.Web.WebView2.Core;
+using System.Windows;
+
+namespace PocketPCAI.Windows;
+
+public partial class MainWindow : Window
+{
+    private readonly NodeBackendHost _backend = new();
+    private bool _isLanMode;
+    private bool _webViewReady;
+    private bool _isClosing;
+    private bool _allowClose;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        DisablePhoneButton.IsEnabled = false;
+    }
+
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            StatusText.Text = "Starting local service…";
+            await _backend.StartAsync(lanMode: false);
+            await InitializeWebViewAsync();
+            ConnectionModeText.Text = "LOCAL ONLY";
+            StatusText.Text = "Windows service is running";
+            EnablePhoneButton.IsEnabled = true;
+        }
+        catch (Exception error)
+        {
+            await _backend.StopAsync();
+            StatusText.Text = "Startup failed";
+            EnablePhoneButton.IsEnabled = false;
+            MessageBox.Show(this,
+                error.Message + Environment.NewLine + Environment.NewLine +
+                "The Windows package must include the Runtime and PocketPC-AI folders.",
+                "PocketPC AI could not start", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async Task InitializeWebViewAsync()
+    {
+        Directory.CreateDirectory(_backend.WebViewDataDirectory);
+        var environment = await CoreWebView2Environment.CreateAsync(
+            browserExecutableFolder: null, userDataFolder: _backend.WebViewDataDirectory);
+        await AppWebView.EnsureCoreWebView2Async(environment);
+        var core = AppWebView.CoreWebView2;
+
+        core.Settings.AreDefaultContextMenusEnabled = false;
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+        core.Settings.IsZoomControlEnabled = false;
+        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        core.Settings.IsBuiltInErrorPageEnabled = false;
+
+        core.NavigationStarting += (_, args) =>
+        {
+            if (!IsAllowedLocalNavigation(args.Uri))
+            {
+                args.Cancel = true;
+                StatusText.Text = "Blocked navigation outside the local PocketPC panel";
+            }
+        };
+        core.NewWindowRequested += (_, args) =>
+        {
+            args.Handled = true;
+            StatusText.Text = "External pop-up blocked";
+        };
+        core.ScreenCaptureStarting += (_, args) =>
+        {
+            var answer = MessageBox.Show(this,
+                "A connected phone is requesting a live view of a Windows screen or window. " +
+                "Continue to the Windows screen-selection prompt?",
+                "Allow screen sharing", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            args.Cancel = answer != MessageBoxResult.Yes;
+        };
+        core.ProcessFailed += (_, _) =>
+        {
+            Dispatcher.Invoke(() => StatusText.Text = "The embedded web view stopped unexpectedly");
+        };
+
+        AppWebView.Source = new Uri(_backend.GetLocalUrl(lanMode: false));
+        _webViewReady = true;
+    }
+
+    private static bool IsAllowedLocalNavigation(string value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)) return false;
+        if (uri.Scheme != Uri.UriSchemeHttp || uri.Port is not (8787 or 8788)) return false;
+        return uri.IsLoopback &&
+            (uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+             uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async void EnablePhone_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isLanMode || !_backend.IsRunning) return;
+        var answer = MessageBox.Show(this,
+            "This enables an HTTPS endpoint for paired Android phones on your private Wi-Fi network. " +
+            "The Windows panel remains loopback-only, and each phone still needs a one-time pairing code. Continue?",
+            "Enable Android connection", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+
+        EnablePhoneButton.IsEnabled = false;
+        StatusText.Text = "Preparing this Windows device for secure pairing…";
+        try
+        {
+            await RunLanCertificateSetupAsync();
+            await _backend.StartAsync(lanMode: true);
+            _isLanMode = true;
+            ConnectionModeText.Text = "HTTPS LAN ENABLED";
+            DisablePhoneButton.IsEnabled = true;
+            StatusText.Text = "Secure phone endpoint is running";
+            NavigateToLocalPanel(lanMode: true);
+        }
+        catch (Exception error)
+        {
+            _isLanMode = false;
+            ConnectionModeText.Text = "LOCAL ONLY";
+            DisablePhoneButton.IsEnabled = false;
+            StatusText.Text = "Phone access was not enabled";
+            MessageBox.Show(this, error.Message, "Could not enable phone access",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            EnablePhoneButton.IsEnabled = !_isLanMode && _backend.IsRunning;
+        }
+    }
+
+    private async Task RunLanCertificateSetupAsync()
+    {
+        var script = Path.Combine(_backend.ProjectRoot, "tools", "setup-lan.ps1");
+        if (!File.Exists(script)) throw new FileNotFoundException("The LAN certificate setup script is missing.", script);
+        var configFile = Path.Combine(_backend.DataDirectory, "lan-config.json");
+        if (File.Exists(configFile)) return;
+
+        var powershell = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            @"System32\WindowsPowerShell\v1.0\powershell.exe");
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = powershell,
+            WorkingDirectory = _backend.ProjectRoot,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        startInfo.ArgumentList.Add("-NoProfile");
+        startInfo.ArgumentList.Add("-ExecutionPolicy");
+        startInfo.ArgumentList.Add("Bypass");
+        startInfo.ArgumentList.Add("-File");
+        startInfo.ArgumentList.Add(script);
+        startInfo.Environment["POCKETPC_DATA_DIR"] = _backend.DataDirectory;
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Could not start Windows certificate setup.");
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        var errorOutput = await errorTask;
+        _ = await outputTask; // Local certificate fingerprint output is not persisted.
+        if (process.ExitCode != 0)
+        {
+            var safeError = string.IsNullOrWhiteSpace(errorOutput)
+                ? "Windows certificate setup did not complete."
+                : errorOutput.Trim();
+            throw new InvalidOperationException(safeError);
+        }
+    }
+
+    private async void DisablePhone_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_isLanMode) return;
+        var answer = MessageBox.Show(this,
+            "This stops the HTTPS phone endpoint and closes active remote viewing sessions. " +
+            "The local Windows application remains available.",
+            "Disable phone access", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+
+        DisablePhoneButton.IsEnabled = false;
+        StatusText.Text = "Stopping remote phone access…";
+        try
+        {
+            await _backend.StartAsync(lanMode: false);
+            _isLanMode = false;
+            ConnectionModeText.Text = "LOCAL ONLY";
+            StatusText.Text = "Remote access is off";
+            NavigateToLocalPanel(lanMode: false);
+        }
+        catch (Exception error)
+        {
+            StatusText.Text = "Could not restart local service";
+            MessageBox.Show(this, error.Message, "PocketPC AI", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            EnablePhoneButton.IsEnabled = !_isLanMode && _backend.IsRunning;
+            DisablePhoneButton.IsEnabled = _isLanMode && _backend.IsRunning;
+        }
+    }
+
+    private void NavigateToLocalPanel(bool lanMode)
+    {
+        if (_webViewReady) AppWebView.Source = new Uri(_backend.GetLocalUrl(lanMode));
+    }
+
+    private async void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (_allowClose) return;
+        e.Cancel = true;
+        if (_isClosing) return;
+        _isClosing = true;
+
+        EnablePhoneButton.IsEnabled = false;
+        DisablePhoneButton.IsEnabled = false;
+        StatusText.Text = "Stopping PocketPC AI…";
+        try
+        {
+            await _backend.DisposeAsync();
+            AppWebView.CoreWebView2?.Stop();
+        }
+        catch { }
+        finally
+        {
+            _allowClose = true;
+            Close();
+        }
+    }
+}

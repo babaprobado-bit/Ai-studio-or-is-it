@@ -19,6 +19,12 @@ PocketPC AI is a separate Android + Web + Windows product for controlling a Wind
 - Direct same-Wi-Fi media; short-lived one-time signaling tickets are relayed through the TLS-pinned Windows service.
 - GitHub Actions checks for Node.js security tests and Android debug APK build.
 
+## Windows desktop application
+
+A native WPF desktop shell is in the windows/PocketPCAI.Windows project. It embeds the existing control panel with Microsoft Edge WebView2, starts the bundled Node.js service, and offers explicit Enable phone access / Disable phone access controls. The Windows desktop panel stays on a loopback-only port while Android uses the separate HTTPS LAN endpoint. The Windows CI job publishes a portable Windows x64 ZIP containing the app, Node runtime and backend files. The first package is portable rather than an MSI installer. Microsoft Edge WebView2 Evergreen Runtime is required.
+
+See windows/README.md for the desktop package layout and first-run flow.
+
 ## Windows setup
 
 Requirements: Windows 10/11, Node.js 22+, PowerShell, and HopToDesk.

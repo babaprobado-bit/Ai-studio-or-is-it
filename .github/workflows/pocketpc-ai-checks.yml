@@ -69,3 +69,51 @@ jobs:
           path: PocketPC-AI/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+  windows-desktop-build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Node service dependency
+        working-directory: PocketPC-AI
+        run: npm install --no-audit --no-fund
+      - name: Publish self-contained Windows app
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:GITHUB_WORKSPACE "output\publish"
+          New-Item -ItemType Directory -Force -Path $publish | Out-Null
+          dotnet publish "PocketPC-AI\windows\PocketPCAI.Windows\PocketPCAI.Windows.csproj" -c Release -r win-x64 --self-contained true -o $publish
+      - name: Bundle Node runtime and PocketPC service
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:GITHUB_WORKSPACE "output\publish"
+          $nodePath = (Get-Command node).Source
+          New-Item -ItemType Directory -Force -Path (Join-Path $publish "Runtime") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $publish "PocketPC-AI") | Out-Null
+          Copy-Item $nodePath (Join-Path $publish "Runtime\node.exe")
+          $nodeLicense = Join-Path (Split-Path $nodePath) "LICENSE"
+          if (Test-Path $nodeLicense) {
+            Copy-Item $nodeLicense (Join-Path $publish "Runtime\NODE-LICENSE.txt")
+          }
+          Copy-Item "PocketPC-AI\src" (Join-Path $publish "PocketPC-AI\src") -Recurse
+          Copy-Item "PocketPC-AI\web" (Join-Path $publish "PocketPC-AI\web") -Recurse
+          Copy-Item "PocketPC-AI\tools" (Join-Path $publish "PocketPC-AI\tools") -Recurse
+          Copy-Item "PocketPC-AI\node_modules" (Join-Path $publish "PocketPC-AI\node_modules") -Recurse
+          Copy-Item "PocketPC-AI\windows\README.md" (Join-Path $publish "WINDOWS-README.md")
+          Compress-Archive -Path (Join-Path $publish "*") -DestinationPath (Join-Path $env:GITHUB_WORKSPACE "PocketPC-AI-Windows-x64.zip") -Force
+      - name: Upload Windows desktop package
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketpc-ai-windows-x64
+          path: PocketPC-AI-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14

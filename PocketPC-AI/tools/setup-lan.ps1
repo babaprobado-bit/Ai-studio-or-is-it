@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$stateDir = Join-Path $projectRoot ".local"
+$stateDir = if ($env:POCKETPC_DATA_DIR) { [System.IO.Path]::GetFullPath($env:POCKETPC_DATA_DIR) } else { Join-Path $projectRoot ".local" }
 New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
 
 $configs = Get-NetIPConfiguration | Where-Object {
@@ -65,5 +65,5 @@ Write-Host ""
 Write-Host "The certificate and private passphrase are stored in the ignored .local folder."
 Write-Host "Do not share that folder or commit it to GitHub."
 Write-Host ""
-Write-Host "Next: run npm run start:lan from the PocketPC-AI folder."
+Write-Host "Next: open PocketPC AI Windows or run npm run start:lan from the PocketPC-AI folder."
 Write-Host "The one-time pairing code will appear in the server terminal."

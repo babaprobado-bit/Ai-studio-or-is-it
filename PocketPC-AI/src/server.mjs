@@ -15,12 +15,19 @@ import { StreamSignaling } from './stream-signaling.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ROOT = resolve(ROOT, 'web');
-const LOCAL_STATE_DIR = resolve(ROOT, '.local');
+const LOCAL_STATE_DIR = process.env.POCKETPC_DATA_DIR
+  ? resolve(process.env.POCKETPC_DATA_DIR)
+  : resolve(ROOT, '.local');
 const PORT = Number(process.env.PORT || 8787);
+const LOCAL_PANEL_PORT = Number(process.env.LOCAL_PANEL_PORT || 8788);
 const LAN_MODE = process.argv.includes('--lan');
 
 if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) {
   throw new Error('PORT must be an integer between 1024 and 65535');
+}
+if (!Number.isInteger(LOCAL_PANEL_PORT) || LOCAL_PANEL_PORT < 1024 ||
+    LOCAL_PANEL_PORT > 65535 || LOCAL_PANEL_PORT === PORT) {
+  throw new Error('LOCAL_PANEL_PORT must be a different port between 1024 and 65535');
 }
 
 const MAX_BODY_BYTES = 32 * 1024;
@@ -67,7 +74,8 @@ function isPrivateIPv4(address) {
 function requestHost(request, secure) {
   try {
     const parsed = new URL((secure ? 'https://' : 'http://') + (request.headers.host || ''));
-    if (Number(parsed.port || (secure ? 443 : 80)) !== PORT) return null;
+    const expectedPort = !secure && LAN_MODE ? LOCAL_PANEL_PORT : PORT;
+    if (Number(parsed.port || (secure ? 443 : 80)) !== expectedPort) return null;
     return parsed.hostname.replace(/^\[|\]$/g, '');
   } catch {
     return null;
@@ -367,7 +375,7 @@ async function serveStatic(request, response, url) {
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' wss:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
       'Cross-Origin-Resource-Policy': 'same-origin'
     });
     response.end(content);
@@ -381,6 +389,7 @@ async function serveStatic(request, response, url) {
 await pairing.initialize();
 
 let server;
+let localPanelServer = null;
 if (LAN_MODE) {
   const configPath = resolve(LOCAL_STATE_DIR, 'lan-config.json');
   try {
@@ -404,6 +413,8 @@ if (LAN_MODE) {
     minVersion: 'TLSv1.2'
   };
   server = createHttpsServer(options, routeRequest);
+  // The desktop UI stays on a loopback-only HTTP listener while phones use HTTPS.
+  localPanelServer = createHttpServer(routeRequest);
 } else {
   server = createHttpServer(routeRequest);
 }
@@ -443,13 +454,14 @@ function rejectUpgrade(socket, status, message) {
   socket.destroy();
 }
 
-server.on('upgrade', (request, socket, head) => {
+function handleStreamUpgrade(request, socket, head) {
   const secure = Boolean(request.socket.encrypted);
-  if (!LAN_MODE || !secure || !requestAllowed(request, secure)) {
+  // HTTPS is for paired phones; the HTTP listener is bound only to 127.0.0.1.
+  if (!LAN_MODE || !requestAllowed(request, secure)) {
     return rejectUpgrade(socket, 403, 'Forbidden');
   }
   let url;
-  try { url = new URL(request.url || '/', 'https://localhost'); }
+  try { url = new URL(request.url || '/', (secure ? 'https' : 'http') + '://localhost'); }
   catch { return rejectUpgrade(socket, 400, 'Bad Request'); }
   if (url.pathname !== '/api/stream/signal') return rejectUpgrade(socket, 404, 'Not Found');
   const identity = streamSignaling.consumeTicket(url.searchParams.get('ticket'));
@@ -457,7 +469,10 @@ server.on('upgrade', (request, socket, head) => {
   streamWss.handleUpgrade(request, socket, head, (webSocket) => {
     streamSignaling.attach(webSocket, identity);
   });
-});
+}
+
+server.on('upgrade', handleStreamUpgrade);
+localPanelServer?.on('upgrade', handleStreamUpgrade);
 
 const host = LAN_MODE ? '0.0.0.0' : '127.0.0.1';
 server.listen(PORT, host, () => {
@@ -476,10 +491,17 @@ server.listen(PORT, host, () => {
   }
 });
 
+if (localPanelServer) {
+  localPanelServer.listen(LOCAL_PANEL_PORT, '127.0.0.1', () => {
+    process.stdout.write('Windows desktop panel: http://127.0.0.1:' + LOCAL_PANEL_PORT + '\\n');
+  });
+}
+
 async function shutdown() {
   streamSignaling.close();
   streamWss.close();
   await mcp.disconnect();
+  localPanelServer?.close();
   server.close(() => process.exit(0));
 }
 process.on('SIGINT', shutdown);

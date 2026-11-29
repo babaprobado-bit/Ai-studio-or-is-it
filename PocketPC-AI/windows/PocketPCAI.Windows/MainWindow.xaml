@@ -1,0 +1,53 @@
+<Window x:Class="PocketPCAI.Windows.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="PocketPC AI"
+        Width="1360"
+        Height="900"
+        MinWidth="980"
+        MinHeight="620"
+        Background="#11151B"
+        Foreground="#EDF2F4"
+        WindowStartupLocation="CenterScreen"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing">
+    <DockPanel LastChildFill="True">
+        <Border DockPanel.Dock="Top" Background="#151C23"
+                BorderBrush="#27343D" BorderThickness="0,0,0,1" Padding="18,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="36" Height="36" CornerRadius="9" Background="#22372F" Margin="0,0,12,0">
+                        <TextBlock Text="P" FontSize="21" FontWeight="Bold" Foreground="#9AD5B8"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="PocketPC AI" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock Text="WINDOWS COMPANION" FontSize="9" Foreground="#8EA49A" />
+                    </StackPanel>
+                    <Border Background="#202C34" CornerRadius="10" Padding="9,5" Margin="18,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="ConnectionModeText" Text="LOCAL ONLY" FontSize="10"
+                                   FontWeight="SemiBold" Foreground="#B8C8CE" />
+                    </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="StatusText" Text="Starting local service…" Foreground="#9BAAB2"
+                               FontSize="11" VerticalAlignment="Center" Margin="0,0,14,0" />
+                    <Button x:Name="EnablePhoneButton" Content="Enable phone access" Click="EnablePhone_Click"
+                            Padding="13,8" Margin="0,0,8,0" Background="#294A3C"
+                            Foreground="#DDF4E8" BorderBrush="#416B56" />
+                    <Button x:Name="DisablePhoneButton" Content="Disable phone access" Click="DisablePhone_Click"
+                            Padding="13,8" Background="#29323A" Foreground="#D4E0E4"
+                            BorderBrush="#46545D" IsEnabled="False" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Border Background="#0D1217" Padding="8">
+            <wv2:WebView2 x:Name="AppWebView" />
+        </Border>
+    </DockPanel>
+</Window>
