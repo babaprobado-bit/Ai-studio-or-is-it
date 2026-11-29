@@ -92,3 +92,28 @@ test('a paired device can revoke itself and lose access', async (t) => {
   assert.equal(await manager.revokeByToken(result.token), true);
   assert.equal(manager.authenticate(result.token), null);
 });
+
+test('the local panel can obtain a fresh code after the previous code expires', async (t) => {
+  const { manager } = await makeManager(t, { codeTtlMs: 1000 });
+  const first = manager.getPairingInfo();
+  await new Promise((resolve) => setTimeout(resolve, 1050));
+  const second = manager.getPairingInfo();
+  assert.equal(typeof second.code, 'string');
+  assert.match(second.code, /^\d{6}$/);
+  assert.ok(second.expiresAt > Date.now());
+  assert.ok(first.expiresAt < second.expiresAt);
+});
+
+test('a successful pairing allows the local panel to request another one-time code', async (t) => {
+  const { manager } = await makeManager(t);
+  const first = manager.getPairingInfo();
+  await manager.pair({
+    code: first.code,
+    deviceName: 'First phone',
+    remoteAddress: '192.168.1.20'
+  });
+  const next = manager.getPairingInfo();
+  assert.equal(typeof next.code, 'string');
+  assert.match(next.code, /^\d{6}$/);
+  assert.ok(next.expiresAt > Date.now());
+});

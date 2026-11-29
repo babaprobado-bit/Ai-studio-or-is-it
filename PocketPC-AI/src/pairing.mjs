@@ -66,6 +66,9 @@ export class PairingManager {
 
   getPairingInfo() {
     this.#pruneAttempts();
+    if (!this.#pairCode || Date.now() >= this.#expiresAt) {
+      this.#rotateCode();
+    }
     return {
       code: this.#pairCode,
       expiresAt: this.#expiresAt,
