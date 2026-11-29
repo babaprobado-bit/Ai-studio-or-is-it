@@ -393,7 +393,11 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshScreenInternal(boolean liveCycle) {
-        if (api == null || savedSession == null || screenshotInFlight) return;
+        if (api == null || savedSession == null) return;
+        if (screenshotInFlight) {
+            if (liveCycle && livePreviewRunning) mainHandler.postDelayed(livePreviewTick, 250);
+            return;
+        }
         screenshotInFlight = true;
         runIo(() -> {
             try {
@@ -511,22 +515,24 @@ public final class MainActivity extends Activity {
             .setTitle("Revoke this phone?")
             .setMessage("The Windows agent will remove this phone's access token.")
             .setNegativeButton("Keep paired", null)
-            .setPositiveButton("Revoke access", (dialog, which) -> runIo(() -> {
+            .setPositiveButton("Revoke access", (dialog, which) -> {
                 stopLivePreview();
-                try {
-                    api.post("/api/unpair", new JSONObject(), savedSession.getString("token"));
-                } catch (Exception ignored) {
-                    // Clear the local session even if the Windows PC is currently unavailable.
-                }
-                SessionStore.clear(this);
-                savedSession = null;
-                api = null;
-                runOnUiThread(() -> {
-                    screenImage.setImageDrawable(null);
-                    showPairing();
-                    setStatus("Phone access revoked locally.", false);
+                runIo(() -> {
+                    try {
+                        api.post("/api/unpair", new JSONObject(), savedSession.getString("token"));
+                    } catch (Exception ignored) {
+                        // Clear the local session even if the Windows PC is currently unavailable.
+                    }
+                    SessionStore.clear(this);
+                    savedSession = null;
+                    api = null;
+                    runOnUiThread(() -> {
+                        screenImage.setImageDrawable(null);
+                        showPairing();
+                        setStatus("Phone access revoked locally.", false);
+                    });
                 });
-            }))
+            })
             .show();
     }
 
@@ -537,7 +543,11 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        boolean wasLive = livePreviewRunning;
         stopLivePreview();
+        if (wasLive && statusView != null) {
+            setStatus("Live preview paused while the app is in the background.", false);
+        }
         super.onStop();
     }
 
