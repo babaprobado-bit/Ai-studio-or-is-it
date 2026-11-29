@@ -1,0 +1,13 @@
+{
+  "appId": "com.aistudio.alpha1",
+  "appName": "AI Studio",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

@@ -1,0 +1,111 @@
+/* Creator Studio responsive layout */
+.bottom-nav { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.bottom-nav .nav-btn { font-size: 8px; }
+.bottom-nav .nav-btn span { font-size: 17px; }
+.screen#social { padding-bottom: 112px; }
+.social-title { margin-bottom: 12px; }
+.social-flow-strip { display:flex; align-items:center; justify-content:space-between; gap:5px; flex-wrap:wrap; padding:10px 12px; margin:0 0 13px; border:1px solid var(--line); border-radius:13px; background:#111a2b; color:#dce5fa; font-size:10px; font-weight:750; }
+.social-flow-strip i { color:var(--cyan); font-style:normal; }
+.social-top-grid { display:grid; gap:10px; }
+.social-panel { min-width:0; }
+.social-panel .section-head { margin-top:0; }
+.social-two-col { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.social-platforms { display:flex; flex-wrap:wrap; gap:7px; }
+.social-check { display:inline-flex; align-items:center; gap:6px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:#0b1323; color:#dce4f7; font-size:10px; }
+.social-check input { accent-color:var(--violet); }
+.social-tool-note { display:flex; flex-direction:column; justify-content:center; gap:4px; margin-top:17px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:#0b1323; }
+.social-tool-note strong { font-size:11px; }
+.social-tool-note span { color:var(--muted); font-size:10px; }
+.social-video-panel { margin-top:12px; }
+.social-clip-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:9px; margin-top:12px; }
+.social-clip-card { min-width:0; padding:12px; border:1px solid var(--line); border-radius:13px; background:#0b1323; }
+.social-clip-card strong,.social-clip-card small { display:block; overflow-wrap:anywhere; }
+.social-clip-card strong { margin:6px 0; font-size:12px; }
+.social-clip-card small { color:var(--muted); font-size:10px; }
+.social-clip-number { color:var(--cyan); font-size:9px; letter-spacing:1px; font-weight:850; }
+.social-queue-list { display:grid; gap:8px; }
+.social-queue-card { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px; border:1px solid var(--line); border-radius:12px; background:#0b1323; }
+.social-queue-card.selected { border-color:#8675d4; background:#17172f; }
+.social-queue-card-main { min-width:0; }
+.social-queue-card-main strong,.social-queue-card-main small { display:block; overflow-wrap:anywhere; }
+.social-queue-card-main strong { font-size:12px; }
+.social-queue-card-main small { color:var(--muted); font-size:9px; margin-top:3px; }
+.social-queue-card-main p { color:#cbd5eb; font-size:10px; margin:6px 0 0; overflow-wrap:anywhere; }
+.social-queue-actions { display:flex; flex-shrink:0; gap:5px; flex-wrap:wrap; }
+#socialPublishPanel { scroll-margin-top:12px; }
+#socialPublishPanel .row-actions { align-items:center; }
+@media (min-width:720px) {
+  .social-top-grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items:start; }
+  .social-panel { padding:18px; }
+}
+@media (max-width:420px) {
+  .bottom-nav .nav-btn { font-size:7px; }
+  .bottom-nav .nav-btn span { font-size:15px; }
+  .social-flow-strip { justify-content:center; font-size:9px; }
+  .social-two-col { grid-template-columns:1fr; }
+  .social-queue-card { align-items:flex-start; flex-direction:column; }
+  .social-queue-actions { width:100%; }
+}
+
+
+/* True text-to-video / image-to-video generation */
+.social-ai-video-panel { margin-top:12px; border-color:#61538f; background:linear-gradient(145deg,#1d1b38,#111a2b 72%); }
+.social-key-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:7px; }
+.social-key-row .input { min-width:0; }
+.social-video-cost { margin-top:13px; padding:12px 14px; border:1px solid #65528d; border-radius:12px; background:#1a1833; color:#e7ddff; font-size:13px; font-weight:850; }
+.social-guardian-consent { display:flex; align-items:flex-start; width:100%; margin-top:12px; white-space:normal; line-height:1.45; }
+.social-guardian-consent input { margin-top:2px; flex-shrink:0; }
+.social-ai-video-result { margin-top:12px; }
+.social-ai-video-card { display:grid; gap:10px; padding:12px; border:1px solid var(--line); border-radius:14px; background:#0b1323; }
+.social-ai-video-card video { display:block; width:100%; max-height:480px; border-radius:10px; background:#050812; }
+.social-ai-video-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.social-ai-video-card .fineprint { margin:0; }
+@media(max-width:520px) { .social-key-row { grid-template-columns:minmax(0,1fr) auto; } .social-key-row #socialRunwayDeleteKey { grid-column:2; } }
+
+/* Full-pipeline automation controls and progress */
+.social-automation-launch { display:grid; gap:9px; margin-top:12px; padding:12px; border:1px solid #65528d; border-radius:13px; background:#17172f; }
+.social-automation-launch > .btn { width:100%; }
+.social-automation-launch .fineprint { margin:0; line-height:1.45; }
+#socialAutomationClip { min-height:38px; }
+@media(max-width:520px) { .social-automation-launch .social-two-col { grid-template-columns:1fr; } }
+
+/* Creator Studio: separate modes for What If, In My Town and Clips. */
+.creator-mode-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0 8px}
+.creator-mode-tab{min-width:0;padding:11px 7px;border:1px solid var(--line);border-radius:12px;background:#111a2b;color:var(--muted);font-size:12px;font-weight:800}
+.creator-mode-tab.active{border-color:#7768bb;background:linear-gradient(135deg,#302852,#17273b);color:#f1edff;box-shadow:inset 0 0 0 1px #9c8be955}
+.creator-mode-description{margin:0 2px 12px;color:var(--muted);font-size:11px}
+#creatorWhatIfFields,#creatorTownFields{margin:8px 0 12px;padding:12px;border:1px solid var(--line);border-radius:13px;background:#0e1728}
+#creatorWhatIfFields .fineprint,#creatorTownFields .fineprint{margin-bottom:0}
+#socialPublishPanel[hidden],[data-creator-story][hidden],[data-creator-clips][hidden]{display:none!important}
+@media(max-width:370px){.creator-mode-tabs{gap:4px}.creator-mode-tab{font-size:10px;padding:10px 3px}}
+
+
+/* Social Media management: local editorial planner, not an auto-publisher. */
+.creator-social-hub{display:grid;gap:12px;margin:12px 0 18px}
+.creator-social-heading{margin:4px 2px 0}
+.creator-social-heading h2{margin:3px 0 5px;font-size:21px}
+.creator-social-heading p{margin:0;color:var(--muted);font-size:11px}
+.creator-social-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.creator-social-stat{display:grid;gap:5px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0b1323}
+.creator-social-stat span{color:var(--muted);font-size:10px}
+.creator-social-stat strong{font-size:21px}
+.creator-social-targets{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 12px}
+.creator-social-channels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.creator-social-channels article{display:grid;gap:5px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0b1323}
+.creator-social-channels strong{font-size:11px;overflow-wrap:anywhere}
+.creator-social-channels span{font-size:9px;color:var(--muted)}
+.creator-social-plan-list{display:grid;gap:8px}
+.creator-social-plan-card{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0b1323}
+.creator-social-plan-main{min-width:0;display:grid;gap:5px}
+.creator-social-plan-main strong{font-size:12px;overflow-wrap:anywhere}
+.creator-social-plan-main span{font-size:9px;color:var(--muted)}
+.creator-social-plan-main p{margin:0;font-size:10px;color:#cbd5eb;overflow-wrap:anywhere}
+.creator-social-plan-actions{display:flex;flex-shrink:0;flex-wrap:wrap;gap:5px}
+.creator-social-safety{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0b1323}
+#creatorSocialHub[hidden],[data-creator-library][hidden],[data-creator-production][hidden]{display:none!important}
+@media(max-width:520px){
+ .creator-social-channels{grid-template-columns:1fr}
+ .creator-social-plan-card{flex-direction:column}
+ .creator-social-plan-actions{width:100%}
+}
+@media(max-width:390px){.creator-mode-tabs{gap:4px}.creator-mode-tab{font-size:9px;padding:10px 2px}.creator-social-stats{gap:5px}.creator-social-stat{padding:9px}.creator-social-stat strong{font-size:18px}}

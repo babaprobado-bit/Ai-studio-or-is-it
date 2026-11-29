@@ -1,0 +1,47 @@
+{
+  "name": "ai-studio-mobile",
+  "version": "1.1.6",
+  "private": true,
+  "type": "module",
+  "description": "AI Studio with multi-provider workspace, Local Coder, encrypted shared AI vault, PostgreSQL persistence, and agent REST API",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "vite build",
+    "start": "node server/server.js",
+    "test:site": "node server/smoke-test.js",
+    "test:workshop": "node server/workshop-smoke-test.js",
+    "test:skills": "node scripts/test-skills.mjs",
+    "test:device-local-coder": "node scripts/test-device-local-coder.mjs",
+    "test:api-local-coder": "node scripts/test-api-local-coder.mjs",
+    "test:ai-team": "node scripts/test-ai-team.mjs",
+    "test:rea-companion-contract": "node scripts/test-rea-companion-contract.mjs",
+    "test:openshorts": "node scripts/test-openshorts.mjs",
+    "test:chat-layout": "node scripts/test-chat-layout.mjs",
+    "test:social-studio": "node scripts/test-social-studio.mjs",
+    "test:runway-video": "node scripts/test-runway-video.mjs",
+    "test:ai-power-hub": "node scripts/test-ai-power-hub.mjs",
+    "test:plugin-marketplace": "node scripts/test-plugin-marketplace.mjs",
+    "test:usability": "node scripts/test-usability-controls.mjs",
+    "test:no-demo-mode": "node scripts/test-no-demo-mode.mjs",
+    "test:model-context": "node scripts/test-model-context.mjs",
+    "test:agent-systems": "node scripts/test-agent-systems.mjs"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "@capacitor/android": "7.4.0",
+    "@capacitor/core": "7.4.0",
+    "@capacitor/preferences": "^7.0.0",
+    "capacitor-secure-storage-plugin": "0.12.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.4.0",
+    "vite": "^6.4.1"
+  },
+  "overrides": {
+    "rollup": "4.68.4"
+  }
+}

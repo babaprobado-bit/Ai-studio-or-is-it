@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="description" content="AI Studio - çoklu model ve yazılım geliştirme çalışma alanı">
+  <meta name="application-name" content="AI Studio">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <title>AI Studio</title>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <button id="sidebarToggleBtn" type="button" class="icon-button" aria-label="Sohbetler ve GPT özellikleri" aria-expanded="false">☰</button>
+      <a class="brand" href="#chat" data-go="chat" aria-label="AI Studio sohbet"><span class="brand-mark">✳</span><span><strong>AI Studio</strong><small>MOBILE WORKSPACE</small></span></a>
+      <div class="topbar-actions">
+        <button id="installWebAppBtn" type="button" class="btn ghost small hidden">Uygulamayı yükle</button>
+        <button id="webLogoutBtn" type="button" class="btn ghost small hidden">Güvenli çıkış</button>
+        <span id="modePill" class="pill live">GERÇEK MODEL</span>
+        <button id="newChatBtn" type="button" class="icon-button" aria-label="Yeni sohbet" title="Yeni sohbet">✎</button>
+        <div class="chat-more-wrap">
+          <button id="chatMoreToggle" type="button" class="icon-button" aria-label="Sohbet seçenekleri" aria-expanded="false">⋮</button>
+          <div id="chatMoreMenu" class="chat-more-menu hidden">
+            <button type="button" id="exportChat" class="chat-menu-item">Sohbeti dışa aktar</button>
+            <button type="button" id="clearChat" class="chat-menu-item">Sohbeti temizle</button>
+            <button type="button" class="chat-menu-item" data-go="models">Modelleri yönet</button>
+            <div class="chat-menu-separator"></div>
+            <p class="fineprint">Sohbet, seçili gerçek AI sağlayıcısına bağlanır. Mesaj göndermeden önce model seçimini kontrol et; sağlayıcı kotası geçerli olabilir.</p>
+            <div class="chat-team-actions"><button type="button" class="btn secondary small" id="teamRun">Paralel AI Team</button><button type="button" class="btn ghost small" id="pipelineRun">Sıralı ajan zinciri</button></div>
+          </div>
+        </div>
+      </div>
+    </header>
+    <div id="sidebarScrim" class="sidebar-scrim hidden"></div>
+    <aside id="appSidebar" class="app-sidebar" aria-label="Sohbetler ve GPT özellikleri" aria-hidden="true">
+      <div class="sidebar-heading"><strong>AI Studio</strong><button id="sidebarCloseBtn" type="button" class="icon-button sidebar-close" aria-label="Menüyü kapat">×</button></div>
+      <button type="button" id="sidebarNewChatBtn" class="sidebar-new-chat"><span>＋</span> Yeni sohbet</button>
+      <label class="sidebar-search-label" for="chatSearchInput">Sohbetlerde ara</label>
+      <input id="chatSearchInput" class="sidebar-search" type="search" placeholder="Sohbet ara..." autocomplete="off">
+      <div class="sidebar-section-title">Sohbetler</div><div id="chatThreadList" class="chat-thread-list" aria-live="polite"></div>
+      <div class="sidebar-divider"></div><div class="sidebar-section-title">GPT özellikleri</div>
+      <nav class="sidebar-feature-list" aria-label="GPT özellikleri">
+        <button type="button" data-go="compare"><span>⇄</span><span><strong>Model karşılaştırma</strong><small>Birden fazla modeli dene</small></span></button>
+        <button type="button" data-go="models"><span>✳</span><span><strong>Modeller ve bağlantılar</strong><small>Sağlayıcıları ve API anahtarlarını yönet</small></span></button>
+        <button type="button" data-go="tools"><span>⌘</span><span><strong>Skills ve AI araçları</strong><small>Local Coder, Power Hub ve Skills</small></span></button>
+        <button type="button" data-focus-plugins><span>◇</span><span><strong>Eklentiler</strong><small>Plugin seç, oluştur ve düzenle</small></span></button>
+        <button type="button" data-go="projects"><span>▤</span><span><strong>Projeler</strong><small>Proje notları ve bağlam</small></span></button>
+        <button type="button" data-go="home"><span>⌂</span><span><strong>Çalışma panosu</strong><small>AI Studio genel görünümü</small></span></button>
+      </nav>
+      <div class="sidebar-footnote">Sohbetlerin ve eklentilerin bu cihazda saklanır.</div>
+    </aside>
+    <main>
+      <section class="screen" id="home">
+        <div class="hero">
+          <div class="eyebrow">ÇOKLU MODEL ÇALIŞMA ALANI</div>
+          <h1>Fikrini kur.<br><em>Ekibi çalıştır.</em></h1>
+          <p>Modelleri bağla, cevaplarını karşılaştır, proje ve kod dosyalarını tek yerden düzenle.</p>
+          <div class="actions"><button class="btn primary" data-go="chat">Sohbete geç ↗</button><button class="btn ghost" data-go="models">Modelleri bağla</button></div>
+          <div class="hero-stats"><div><strong id="connectedCount">0</strong><span>bağlı sağlayıcı</span></div><div><strong id="projectCount">0</strong><span>proje kaydı</span></div><div><strong>7+</strong><span>bağlantı seçeneği</span></div></div>
+        </div>
+        <div class="section-head"><div><div class="eyebrow">ÇALIŞMA ALANI</div><h2>Hızlı başlangıç</h2></div></div>
+        <div class="quick-grid">
+          <button class="quick-card" data-go="chat"><span class="quick-icon">◉</span><strong>Gerçek AI sohbeti</strong><small>Bağlı model sağlayıcınla</small></button>
+          <button class="quick-card" data-go="compare"><span class="quick-icon">⇄</span><strong>Yanıtları karşılaştır</strong><small>Birden fazla sağlayıcı</small></button>
+          <button class="quick-card" data-go="projects"><span class="quick-icon">▤</span><strong>Projeler</strong><small>Not, görev ve dışa aktarma</small></button>
+          <button class="quick-card" data-go="tools"><span class="quick-icon">⌘</span><strong>Araçlar / eklentiler</strong><small>Hazır komutlar ve kod alanı</small></button>
+          <button class="quick-card" data-go="tools"><span class="quick-icon">⌘</span><strong>Local Coder + tekrar kullanım</strong><small>Yerel kod zinciri ve kaynak kasası</small></button>
+        </div>
+        <div class="notice"><strong>Başlangıç:</strong> Bir ücretsiz çevrimiçi model bağlayabilir veya Android’de GGUF modelini telefona indirip çevrimdışı kullanabilirsin. Ollama ise ağdaki bilgisayarda çalışır.</div>
+        <div class="section-head"><div><div class="eyebrow">SON DURUM</div><h2>Çalışma panosu</h2></div></div>
+        <div id="dashboard" class="stack"></div>
+      </section>
+
+      <section class="screen active" id="chat">
+        <div class="chat-shell">
+          <header class="chat-header"><div class="chat-heading"><div class="eyebrow">AI STUDIO</div><h1 id="chatScreenTitle">Ne üzerinde çalışıyoruz?</h1><p>Bir soru sor, fikir geliştir veya kod üzerinde çalış.</p></div></header>
+          <section id="firstRunSetup" class="first-run-setup hidden" aria-labelledby="firstRunSetupTitle">
+            <div class="eyebrow">İLK KURULUM · GERÇEK MODEL</div>
+            <h2 id="firstRunSetupTitle">AI motorunu bağla</h2>
+            <p>Bir yöntem seç. Bağlantı kurulmadan sohbet mesajın gönderilmez.</p>
+            <div class="first-run-options">
+              <button type="button" data-first-run-setup="cloud"><strong>Ücretsiz çevrimiçi model</strong><small>Gemini · ücretsiz kota</small></button>
+              <button type="button" data-first-run-setup="openrouter"><strong>OpenRouter Free</strong><small>Ücretsiz model yönlendiricisi</small></button>
+              <button type="button" data-first-run-setup="device"><strong>Telefon içi GGUF</strong><small>Modeli indir, sonra internetsiz kullan</small></button>
+              <button type="button" data-first-run-setup="ollama"><strong>PC / Ollama</strong><small>Aynı ağdaki bilgisayarda çalıştır</small></button>
+            </div>
+            <p class="first-run-status" id="firstRunSetupStatus" role="status">Başlamak için bir model sağlayıcısı veya yerel motor bağla.</p>
+          </section>
+          <div class="chat-window chat-messages" id="chatMessages" role="log" aria-live="polite" aria-relevant="additions" aria-label="Sohbet mesajları"></div>
+          <div class="composer-menu hidden" id="composerPlusMenu" role="menu" aria-label="Mesaj ekleme seçenekleri">
+            <button type="button" data-composer-action="files"><span class="composer-menu-icon">↥</span><span><strong>Dosyalar</strong><small>Metin, kod ve proje dosyası ekle</small></span></button>
+            <button type="button" data-composer-action="plugins"><span class="composer-menu-icon">◇</span><span><strong>Eklentiler</strong><small>Hazır plugin seç veya oluştur</small></span></button>
+            <button type="button" data-composer-action="think"><span class="composer-menu-icon">◉</span><span><strong id="deepThinkLabel">Daha çok düşün</strong><small>Bir sonraki mesajı ajan zinciriyle işle</small></span></button>
+            <button type="button" data-composer-action="team"><span class="composer-menu-icon">✳</span><span><strong>AI Team</strong><small>Seçili ajanlardan paralel yanıt al</small></span></button>
+          </div>
+          <form id="chatForm" class="compose chat-composer">
+            <label class="sr-only" for="chatInput">Mesajın</label>
+            <textarea id="chatInput" class="input compose-input" rows="1" maxlength="12000" placeholder="AI Studio'ya mesaj gönder..." autocomplete="off" required></textarea>
+            <div class="compose-actions">
+              <div class="composer-controls"><button id="plusMenuToggle" type="button" class="composer-plus" aria-label="Dosya ve eklenti ekle" aria-expanded="false">＋</button>
+                <div class="model-picker"><span class="model-picker-label">Model</span><label class="sr-only" for="chatProvider">Yanıt modeli</label><select class="input" id="chatProvider" aria-label="Yanıt modeli"></select><span id="providerState" class="status-dot" aria-live="polite">Bağlantı gerekli</span></div>
+              </div>
+              <button type="submit" class="chat-send" aria-label="Mesajı gönder" title="Gönder">↑</button>
+            </div>
+          </form>
+          <input type="file" id="chatFileInput" class="hidden" accept=".txt,.md,.markdown,.json,.js,.ts,.jsx,.tsx,.html,.css,.py,.xml,.csv,.yaml,.yml,.toml,.log,text/*,application/json">
+          <div class="chat-footer"><span>Geçmiş bu cihazda saklanır.</span></div>
+        </div>
+      </section>
+
+      <section class="screen" id="compare">
+        <div class="page-title"><div class="eyebrow">EVALUATION LAB</div><h1>Model karşılaştırma</h1><p>Aynı istemi seçtiğin sağlayıcılara gönder. Gerçek modda yalnızca anahtarı ayarlanmış sağlayıcılar çağrılır.</p></div>
+        <div class="panel">
+          <label class="field-label" for="comparePrompt">Karşılaştırılacak görev</label>
+          <textarea id="comparePrompt" class="input" rows="4" maxlength="8000" placeholder="Aynı soruya farklı modellerden cevap al..."></textarea>
+          <div class="row-actions"><span id="compareSelectionCount" class="muted">Takım seçimlerini Modeller ekranından düzenle.</span><span class="grow"></span><button class="btn primary" id="compareRun">Karşılaştırmayı başlat</button></div>
+        </div>
+        <div id="compareResults" class="stack"></div>
+      </section>
+
+      <section class="screen" id="models">
+        <div class="page-title"><div class="eyebrow">PROVIDER HUB</div><h1>Modeller ve anahtarlar</h1><p>API anahtarlarını Android'in güvenli anahtar deposunda sakla. Her model kimliğini ihtiyaç duyduğunda değiştirebilirsin.</p></div>
+        <div class="notice"><strong>Güvenlik:</strong> Android uygulamasında anahtarlar KeyStore tabanlı şifreli depoda saklanır. Yine de ele geçirilmiş/root erişimli bir cihaz veya uygulama incelemesi risktir. Kod depomuzda anahtarın yok; bu ekrana yalnızca kendi anahtarını gir. Gerçek kullanım ücretli olabilir.</div>
+        <div class="panel">
+          <details class="team-picker">
+            <summary><strong>AI Team motorlarını seç</strong><span id="teamSelectionSummary">Seçimler yükleniyor…</span></summary>
+            <p class="fineprint">İşaretlediğin motorlar paralel takım, sıralı zincir ve karşılaştırmada kullanılır. Gerçek modda yalnızca bağlantısı hazır olanlar çağrılır.</p>
+            <div class="team-chips" id="teamChips"></div>
+            <div class="row-actions"><button class="btn secondary small" id="selectAllTeam" type="button">Tüm AI sağlayıcılarını takıma ekle</button><span class="muted">İhtiyacın olanları seç; hepsini aynı anda çalıştırmak zorunda değilsin.</span></div>
+          </details>
+        </div>
+        <div class="provider-discovery-toolbar">
+          <label class="sr-only" for="providerSearch">Sağlayıcı veya model ara</label>
+          <input class="input" id="providerSearch" type="search" placeholder="Sağlayıcı veya model ara…">
+          <label class="sr-only" for="providerFilter">Sağlayıcı filtresi</label>
+          <select class="input" id="providerFilter">
+            <option value="all">Tüm sağlayıcılar</option><option value="ready">Bağlantısı hazır</option><option value="setup">Kurulum bekliyor</option><option value="local">Yerel modeller</option>
+          </select>
+          <p id="providerFilterSummary" class="fineprint" role="status">Sağlayıcılar listeleniyor…</p>
+          <p id="providerNoResults" class="fineprint hidden">Bu aramada sağlayıcı bulunamadı.</p>
+        </div>
+        <div id="providerGrid" class="stack"></div>
+        <div class="panel" id="ollamaSettingsPanel">
+          <h2>Yerel Ollama bağlantısı</h2>
+          <p class="muted">Model telefonda değil, aynı güvenilir Wi-Fi ağına bağlı bilgisayarda çalışır. Ollama sunucusunu o bilgisayarda başlat; bilgisayarın yerel IP adresini yaz.</p>
+          <label class="field-label" for="ollamaUrl">Sunucu adresi</label><input class="input" id="ollamaUrl" placeholder="http://192.168.1.25:11434" autocomplete="off">
+          <label class="field-label" for="ollamaModel">Model adı</label><input class="input" id="ollamaModel" placeholder="qwen2.5-coder:1.5b" autocomplete="off">
+          <div class="row-actions"><button class="btn secondary" id="saveOllama">Ayarları kaydet</button><button class="btn ghost" id="testOllama">Bağlantıyı test et</button></div>
+          <p class="fineprint">Yerel HTTP trafiği yalnızca güvendiğin ağda kullanılmalı. Bu ayar telefonuna model indirmez ve Ollama kurmaz.</p>
+        </div>
+      </section>
+
+      <section class="screen" id="projects">
+        <div class="page-title"><div class="eyebrow">PROJECT VAULT</div><h1>Projeler</h1><p>Fikirlerini, görevlerini ve kararlarını yerelde tut; JSON veya Markdown olarak dışa aktar.</p></div>
+        <form class="panel" id="projectForm">
+          <label class="field-label" for="projectName">Proje adı</label><input class="input" id="projectName" required maxlength="100" placeholder="Behind the Door, AI Studio...">
+          <label class="field-label" for="projectNotes">Notlar / görev planı</label><textarea class="input" id="projectNotes" required maxlength="20000" rows="5" placeholder="Amaç, modüller, yapılacaklar, kararlar..."></textarea>
+          <div class="project-template-row"><span class="fineprint">Hızlı başlangıç:</span><button class="btn ghost small" type="button" data-project-template="game">Oyun projesi şablonu</button><button class="btn ghost small" type="button" data-project-template="app">Uygulama projesi şablonu</button></div>
+          <div class="row-actions"><button class="btn primary" type="submit">Projeyi kaydet +</button><button class="btn ghost" type="button" id="importProjectsBtn">JSON içe aktar</button><input id="importProjectsFile" type="file" accept=".json,application/json" hidden><span class="grow"></span><button class="btn secondary" type="button" id="exportProjects">Yedekle ↓</button></div>
+        </form>
+        <div class="panel"><div class="eyebrow">SHARED PROJECT CONTEXT</div><h2>Ajanların ortak proje hafızası</h2><p class="muted">Burada seçtiğin proje; tekli sohbet, takım, sıralı zincir, karşılaştırma ve Local Coder'ın gerçek model çağrılarına otomatik bağlam olur. Yanıtlar bağlı gerçek AI modelinden alınır.</p><p id="projectContextStatus" class="fineprint">Aktif proje seçilmedi.</p><label class="team-check"><input type="checkbox" id="shareReusableContext"> En fazla 3 kod dosyasını ve 2 kod kasası parçasını da bağlama ekle</label><p class="fineprint">Bu seçenek kapalıyken dosya/kod içeriği otomatik gönderilmez. Açılırsa seçili sağlayıcıya (ör. OpenAI veya Ollama) kısa dosya parçaları gönderilebilir. Her istekte yalnızca sınırlı miktar paylaşılır.</p></div>
+        <div id="projectList" class="stack"></div>
+      </section>
+
+      <section class="screen" id="tools">
+        <section class="panel plugin-store-entry"><div class="section-head"><div><div class="eyebrow">CURATED PLUGIN STORE</div><h2>REA + 32 GitHub deposu</h2></div><button id="openPluginMarketplaceFromTools" class="btn primary small" type="button">Mağazayı aç</button></div><p class="fineprint">İndirmeler yalnızca eklenti mağazasındaki sabit kaynak listesinden açılır. Skill, MCP ve masaüstü araçlarının kurulum biçimleri farklıdır.</p></section>
+        <div class="page-title"><div class="eyebrow">TOOLBOX / PROMPT PLUGINS</div><h1>Araçlar ve eklentiler</h1><p>Hazır görev şablonları kullan, kendi prompt eklentilerini oluştur veya kod parçalarını dışa aktar.</p></div>
+        <nav class="tools-quick-nav" aria-label="Araçlarda hızlı geçiş">
+          <button type="button" data-tools-jump="openShortsPanel"><span>✂</span>OpenShorts</button>
+          <button type="button" data-tools-jump="localCoderPanel"><span>⌘</span>Local Coder</button>
+          <button type="button" data-tools-jump="skillLibraryPanel"><span>✳</span>Skills</button>
+          <button type="button" data-tools-jump="aiPowerHub"><span>⚡</span>AI Power Hub</button>
+          <button type="button" data-tools-jump="reuseCatalogPanel"><span>◇</span>Kaynak kataloğu</button>
+          <button type="button" data-tools-jump="snippetVaultPanel"><span>▤</span>Kod kasası</button>
+          <button type="button" data-tools-jump="agentActivityPanel"><span>◷</span>Ajan geçmişi</button>
+          <button type="button" data-tools-jump="codeWorkspacePanel"><span>⌘</span>Kod dosyaları</button>
+        </nav>
+        <section class="panel openshorts-panel" id="openShortsPanel">
+          <div class="section-head">
+            <div><div class="eyebrow">VIDEO WORKFLOW / MCP PLUGIN</div><h2>OpenShorts · Shorts üreticisi</h2></div>
+            <span class="pill" id="openshortsConnectionBadge">Bağlı değil</span>
+          </div>
+          <p class="muted">YouTube bağlantısından veya herkese açık video dosyasından dikey kısa klipler üret. AI Studio, OpenShorts'un resmi MCP sunucusunu kullanır.</p>
+          <label class="field-label" for="openshortsApiKey">OpenShorts API anahtarı</label>
+          <input id="openshortsApiKey" class="input" type="password" maxlength="256" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="osk_…">
+          <p class="fineprint">Anahtarını OpenShorts hesabından oluştur. Android'de güvenli depoya kaydedilir; web önizlemesinde yalnızca açık oturum belleğinde tutulur. Anahtar AI Team modellerine gönderilmez.</p>
+          <div class="row-actions">
+            <button id="openshortsConnect" class="btn secondary" type="button">Bağlan / araçları doğrula</button>
+            <button id="openshortsDisconnect" class="btn ghost small danger-text" type="button">Bu cihazdan anahtarı sil</button>
+            <a class="fineprint" href="https://www.openshorts.app/mcp" target="_blank" rel="noopener noreferrer">Resmî kurulum bilgisi ↗</a>
+          </div>
+          <div id="openshortsStatus" class="openshorts-status" role="status" aria-live="polite">Bağlanmak için API anahtarını gir.</div>
+          <div class="openshorts-quota-row">
+            <span id="openshortsQuota" class="fineprint">Kota henüz kontrol edilmedi.</span>
+            <button id="openshortsQuotaRefresh" class="btn ghost small" type="button" disabled>Kotayı kontrol et</button>
+          </div>
+          <label class="field-label" for="openshortsVideoUrl">Video bağlantısı</label>
+          <input id="openshortsVideoUrl" class="input" type="url" maxlength="2048" inputmode="url" placeholder="https://youtu.be/… veya doğrudan .mp4 bağlantısı">
+          <label class="openshorts-rights">
+            <input id="openshortsConfirmRights" type="checkbox">
+            <span>Bu videonun sahibiyim veya videoyu işleme ve klip oluşturma iznim var.</span>
+          </label>
+          <p class="fineprint">Video işleme hesabındaki OpenShorts dakika kotasını kullanabilir. Başlamadan önce kotayı kontrol et. Yalnızca işleme hakkına sahip olduğun videoları gönder.</p>
+          <div class="row-actions">
+            <button id="openshortsProcess" class="btn primary" type="button" disabled>9:16 klip üret</button>
+            <button id="openshortsForceLowQuality" class="btn ghost small" type="button" hidden disabled>Düşük çözünürlüğü kabul edip devam et</button>
+          </div>
+          <div class="openshorts-job-row">
+            <strong>Son iş</strong><code id="openshortsJobId">Henüz iş yok</code>
+            <button id="openshortsCheckStatus" class="btn ghost small" type="button" disabled>Durumu kontrol et</button>
+          </div>
+          <details class="advanced-disclosure openshorts-advanced">
+            <summary>Yayınlama ayarları ve zamanlama</summary>
+            <div class="panel openshorts-publish-panel">
+            <strong>Yayınlama ayarları</strong>
+            <p class="fineprint">Bağlı OpenShorts sosyal hesaplarına YouTube Shorts, TikTok ve Instagram Reels gönder veya zamanla. Her klip için gönderimden önce son onay istenir.</p>
+            <div class="row-actions">
+              <label class="team-check"><input id="openshortsPlatformYoutube" type="checkbox" checked> YouTube Shorts</label>
+              <label class="team-check"><input id="openshortsPlatformTiktok" type="checkbox" checked> TikTok</label>
+              <label class="team-check"><input id="openshortsPlatformInstagram" type="checkbox" checked> Instagram Reels</label>
+            </div>
+            <label class="field-label" for="openshortsPublishTitle">Başlık (isteğe bağlı)</label>
+            <input id="openshortsPublishTitle" class="input" maxlength="100" placeholder="Boş bırakılırsa klibin AI başlığı kullanılır">
+            <label class="field-label" for="openshortsPublishCaption">Açıklama / caption (isteğe bağlı)</label>
+            <textarea id="openshortsPublishCaption" class="input" rows="2" maxlength="2000" placeholder="Boş bırakılırsa OpenShorts'un oluşturduğu açıklama kullanılır"></textarea>
+            <label class="field-label" for="openshortsPublishAt">Zamanla (boş = şimdi)</label>
+            <input id="openshortsPublishAt" class="input" type="datetime-local">
+            </div>
+          </details>
+          <div id="openshortsClips" class="openshorts-clips" aria-live="polite"></div>
+          <p class="fineprint">Yayınlama için OpenShorts hesabında YouTube, TikTok ve Instagram hesaplarını ayrıca bağlamalısın. Platformların son yayın durumunu kendi hesaplarından kontrol et.</p>
+        </section>
+        <div class="section-head"><div><div class="eyebrow">LOCAL CODER / OFFLINE WORKFLOW</div><h2>Local Coder atölyesi</h2></div><span class="pill">PC + Telefon</span></div>
+        <label class="field-label" for="localCoderEngine">Çalışma motoru</label>
+        <select class="input" id="localCoderEngine"><option value="ollama">PC / Ollama · Mevcut bağlantı</option><option value="device">Telefon içi GGUF · Çevrimdışı</option><option value="api">API anahtarlı model · Çevrimiçi</option></select>
+        <div class="panel hidden" id="localCoderApiSettings"><label class="field-label" for="localCoderApiProvider">API sağlayıcısı</label><select class="input" id="localCoderApiProvider"></select><p class="fineprint">Seçtiğin sağlayıcının API anahtarı Modeller ekranında kayıtlı olmalı. Her Local Coder çalıştırması Plan, Kod ve İnceleme için 3 istek gönderir.</p></div>
+        <p class="fineprint">API anahtarlı sağlayıcılar Local Coder, Takım Sohbeti ve Karşılaştırma bölümlerinde kullanılabilir. Telefon içi model, ilk indirmeden sonra internet kullanmadan çıkarım yapar.</p>
+                <div class="panel device-local-model-panel hidden" id="deviceLocalModelsPanel">
+          <div class="section-head"><div><div class="eyebrow">ON-DEVICE GGUF</div><h3>Telefon içi model yöneticisi</h3></div><span class="pill">İnternetsiz çıkarım</span></div>
+          <p class="muted">Modeli ilk kez indirmek için internet gerekir. İndirme tamamlandıktan sonra model telefonda saklanır ve çıkarım sırasında API anahtarı veya internet kullanmaz.</p>
+          <div id="deviceLocalProfile" class="device-profile">Telefon bilgileri okunuyor…</div>
+          <label class="field-label" for="onDeviceModelCatalog">İndirilecek model</label>
+          <select id="onDeviceModelCatalog" class="input"></select>
+          <p id="onDeviceModelDescription" class="fineprint"></p>
+          <a id="onDeviceModelLicense" class="fineprint" target="_blank" rel="noopener noreferrer" hidden>Lisans koşullarını görüntüle</a>
+          <div class="row-actions"><button id="downloadOnDeviceModel" class="btn primary" type="button">Modeli indir</button><button id="cancelOnDeviceDownload" class="btn ghost small danger-text" type="button" hidden disabled>İndirmeyi iptal et</button><button id="refreshDeviceLocalModels" class="btn ghost small" type="button">Yenile</button></div>
+          <div class="row-actions"><button id="importOnDeviceModel" class="btn ghost small" type="button">Dosyadan GGUF içe aktar</button><button id="cancelOnDeviceImport" class="btn ghost small danger-text" type="button" hidden disabled>Aktarımı iptal et</button></div>
+  <p class="fineprint">İnternet gerekmez: önceden elinde bulunan .gguf dosyasını USB, hafıza kartı veya dosya paylaşımıyla telefona kopyalayıp seçebilirsin.</p>
+          <label class="field-label" for="installedLocalModel">Telefona indirilmiş modeller</label>
+          <select id="installedLocalModel" class="input"><option value="">Henüz model yok</option></select>
+          <label class="field-label" for="onDeviceContextSize">Bağlam boyutu</label>
+          <select id="onDeviceContextSize" class="input"><option value="1024">1024 · En az bellek</option><option value="2048" selected>2048 · Önerilen</option><option value="4096">4096 · Daha fazla bellek</option></select>
+          <div class="row-actions"><button id="loadOnDeviceModel" class="btn secondary" type="button">Belleğe yükle</button><button id="unloadOnDeviceModel" class="btn ghost small" type="button">Bellekten kapat</button><button id="deleteOnDeviceModel" class="btn ghost small danger-text" type="button">Modeli sil</button></div>
+          <p id="onDeviceModelStatus" class="fineprint" role="status">Cihaz bilgileri okunuyor…</p>
+        </div>
+        <div class="panel" id="localCoderPanel">
+          <p class="muted">Planla → kod taslağı üret → incele. Modelin Ollama ile bu cihazda veya güvendiğin yerel ağdaki bilgisayarda çalışıyor olmalı.</p>
+          <div class="notice compact"><strong>Gerçek durum:</strong> Model APK’ya veya siteye gömülü değil. Bu araç dosyaları otomatik yazmaz, kodu çalıştırmaz; taslağı gösterir ve sen onaylayınca Kod Alanı’na aktarır. HTTPS web sitesi yerel HTTP Ollama bağlantısını tarayıcı güvenlik kuralları nedeniyle engelleyebilir.</div>
+          <label class="field-label" for="localCoderTask">Ne geliştirelim veya düzeltelim?</label>
+          <textarea id="localCoderTask" class="input" rows="3" maxlength="3000" placeholder="Örn. Behind the Door için modüler bir kapı etkileşim fonksiyonu yaz."></textarea>
+          <label class="team-check"><input id="localCoderUseCode" type="checkbox" checked> Kod Alanı’ndaki dosyayı bağlam olarak kullan</label>
+          <div class="row-actions"><button class="btn primary" id="localCoderRun" type="button">Yerel ajan zincirini çalıştır</button><span class="grow"></span><span id="localCoderStatus" class="muted">Model ayarı Modeller ekranından yapılır.</span></div>
+          <label class="field-label" for="localCoderOutput">Kod taslağı · önce gözden geçir</label>
+          <textarea id="localCoderOutput" class="input code-area" rows="10" spellcheck="false" placeholder="Yerel modelin ürettiği taslak burada görünecek."></textarea>
+          <div class="row-actions"><button class="btn secondary small" id="localCoderApply" type="button">Kod Alanı’na aktar</button><button class="btn ghost small" id="localCoderDownload" type="button">Taslağı indir</button><button class="btn ghost small" id="localCoderSaveSnippet" type="button">Snippet kasasına kaydet</button></div>
+          <label class="field-label" for="localCoderReview">İnceleme ve test önerileri</label>
+          <textarea id="localCoderReview" class="input" rows="5" readonly placeholder="Son aşamada inceleme ve test listesi gelecek."></textarea>
+        </div>
+        <section class="panel skill-library-panel" id="skillLibraryPanel">
+          <div class="section-head"><div><div class="eyebrow">SKILL ENGINE</div><h2>Skill Kütüphanesi</h2></div><span class="pill">Offline · Text-only</span></div>
+          <p class="muted">Tüm aşamalar için seçilen Skill’ler gerçek tekli sohbet, paralel AI Team, sıralı zincir ve model karşılaştırma isteklerine eklenir. Plan, kod ve inceleme Skill’leri Local Coder’ın ilgili aşamasına özel uygulanır. İçerik cihazda saklanır; internet gerekmez. İçe aktarılan SKILL.md dosyaları talimattır, kod çalıştırmaz.</p>
+          <label class="field-label" for="skillProfileSelect">Hazır profil</label>
+          <select id="skillProfileSelect" class="input"><option value="karpathy">Karpathy Guidelines</option><option value="superpowers">Superpowers</option><option value="superpowers-development">Superpowers Development</option><option value="planning">Planning</option><option value="review">Review</option><option value="caveman">Caveman</option><option value="caveman-short">Caveman Short Mode</option><option value="balanced">Dengeli Geliştirme</option><option value="openshorts">OpenShorts Video</option><option value="creator-automation">Creator Automation · vidIQ + OpenShorts</option><option value="external-code-pack">External Code Pack · Kod</option><option value="external-research-pack">External Research Pack · Araştırma</option><option value="external-tokens-pack">External Tokens Pack · Bağlam</option><option value="external-design-pack">External Design Pack · Tasarım</option><option value="external-writing-video-pack">External Writing & Video Pack · İçerik</option><option value="ecc-agent-systems">ECC Agent Systems · Orkestrasyon + Hafıza</option><option value="ecc-agent-security">ECC Agent Security · Güvenlik + Hook</option><option value="custom">Özel seçim</option></select>
+          <div class="row-actions"><strong id="skillSelectedCount">1/8 Skill seçili</strong><span class="grow"></span><button class="btn ghost small" id="skillExportBtn" type="button">Skill ayarlarını dışa aktar</button></div>
+          <div id="skillLibraryList" class="skill-library-list"></div>
+          <div class="skill-import-row"><div><strong>Kendi Skill’ini ekle</strong><p class="fineprint">SKILL.md içe aktar · en fazla 12.000 karakter / Skill</p></div><span class="grow"></span><button class="btn secondary small" id="skillImportBtn" type="button">.md içe aktar</button><input id="skillImportFiles" type="file" accept=".md,text/markdown" multiple hidden></div>
+          <dialog id="skillImportDialog" class="skill-import-dialog" aria-labelledby="skillImportDialogTitle">
+            <div class="skill-import-preview">
+              <div class="section-head"><div><div class="eyebrow">SKILL IMPORT</div><h2 id="skillImportDialogTitle">Skill önizlemesi</h2></div><span class="pill">Kaydetmeden önce incele</span></div>
+              <p class="fineprint">Dosya: <strong id="skillImportPreviewFile"></strong></p>
+              <h3 id="skillImportPreviewName"></h3>
+              <p id="skillImportPreviewDescription" class="muted"></p>
+              <p class="fineprint">Aşama: <strong id="skillImportPreviewStage"></strong></p>
+              <pre id="skillImportPreviewContent" class="skill-import-preview-content"></pre>
+              <dl id="skillImportPreviewMetadata" class="skill-import-preview-metadata"></dl>
+              <p id="skillImportPreviewExtra" class="fineprint"></p>
+              <p id="skillImportPreviewWarning" class="fineprint" role="status"></p>
+              <div class="row-actions"><button class="btn ghost small" id="skillImportSkip" type="button">Bu dosyayı atla</button><span class="grow"></span><button class="btn primary small" id="skillImportAccept" type="button">Kaydet ve devam et</button></div>
+            </div>
+          </dialog>
+          <p id="skillLibraryStatus" class="fineprint" role="status"></p>
+        </section>
+        <div class="panel hidden" id="nativeVaultPanel">
+          <div class="section-head"><div><div class="eyebrow">MOBILE SHARED VAULT</div><h2>AI Studio’yu ortak kasaya bağla</h2></div><span class="pill">HTTPS + token</span></div>
+          <p class="muted">Özel web sitesinde oluşturduğun agent tokenını buraya gir. Token Android’in güvenli anahtar deposunda saklanır; çalışma alanı yedeğine veya kaynak koduna eklenmez. Salt okunur token kayıtları okur; readwrite token kayıt ekleyip silebilir.</p>
+          <label class="field-label" for="nativeVaultBaseUrl">Özel site adresi (HTTPS)</label><input id="nativeVaultBaseUrl" class="input" type="url" maxlength="500" placeholder="https://senin-ai-studio-siten.onrender.com" autocomplete="url">
+          <label class="field-label" for="nativeVaultToken">Agent tokenı (sitede bir kez oluşturulur)</label><input id="nativeVaultToken" class="input" type="password" maxlength="180" placeholder="aiav_… — mevcut token kayıtlıysa boş bırak" autocomplete="new-password" autocapitalize="off" spellcheck="false">
+          <div class="row-actions"><button id="nativeVaultConnect" class="btn primary" type="button">Bağlan ve güvenli kaydet</button><button id="nativeVaultDisconnect" class="btn ghost small" type="button">Bağlantıyı kes</button><span class="grow"></span><button id="nativeVaultRefresh" class="btn secondary small" type="button">Kayıtları yenile</button></div>
+          <label class="team-check"><input id="nativeShareVaultContext" type="checkbox"> İlgili kayıtları gerçek AI isteklerine bağlam olarak ekle</label>
+          <p class="fineprint">Varsayılan kapalıdır. Açıldığında eşleşen en fazla 3 kasa notu seçili model sağlayıcısına gönderilebilir. Notlar yalnızca gerçek AI isteği başlatıldığında sağlayıcıya iletilir.</p>
+          <p id="nativeVaultStatus" class="fineprint" role="status">Henüz ortak kasaya bağlanmadı.</p>
+          <form id="nativeVaultForm" class="panel hidden">
+            <label class="field-label" for="nativeVaultTitle">Yeni kayıt başlığı</label><input id="nativeVaultTitle" class="input" required maxlength="120" placeholder="Örn. AI Studio ortak kararları">
+            <label class="field-label" for="nativeVaultTags">Etiketler (virgülle ayır)</label><input id="nativeVaultTags" class="input" maxlength="500" placeholder="plan, kod, oyun">
+            <label class="field-label" for="nativeVaultContent">Not / içerik</label><textarea id="nativeVaultContent" class="input" required maxlength="20000" rows="4" placeholder="Ajanların kaydedip paylaşacağı bilgi..."></textarea>
+            <div class="row-actions"><span class="grow"></span><button class="btn primary" type="submit">Ortak kasaya kaydet</button></div>
+          </form>
+          <div id="nativeVaultItems" class="stack"></div>
+        </div>
+        <div class="section-head"><div><div class="eyebrow">SHARED AI VAULT</div><h2>Şifreli ortak AI kasası</h2></div><span class="pill">AES-256-GCM</span></div>
+        <div class="panel" id="sharedVaultPanel" data-web-only>
+          <p class="muted">AI Studio web sitesi ve yetki verdiğin agentlar aynı kayıtları okuyup yeni notlar/kod açıklamaları kaydedebilir. Kayıtlar sunucuda AES-256-GCM ile şifreli tutulur; API anahtarı gibi sırları notlara koyma. Bu, uçtan uca şifreleme değildir: yetkili sunucu API isteği işlerken içeriği açar.</p>
+          <form id="sharedVaultForm">
+            <label class="field-label" for="sharedVaultTitle">Kayıt başlığı</label><input id="sharedVaultTitle" class="input" required maxlength="120" placeholder="Örn. Behind the Door — AI kararları">
+            <label class="field-label" for="sharedVaultTags">Etiketler (virgülle ayır)</label><input id="sharedVaultTags" class="input" maxlength="500" placeholder="oyun, plan, kod">
+            <label class="field-label" for="sharedVaultContent">Kaydedilecek not / içerik</label><textarea id="sharedVaultContent" class="input" required maxlength="20000" rows="5" placeholder="Ajanların daha sonra okuyacağı karar, görev, dosya özeti veya kod parçası..."></textarea>
+            <div class="row-actions"><span class="fineprint">Her kayıt en fazla 20.000 karakter.</span><span class="grow"></span><button class="btn primary" type="submit">Şifreli kasaya kaydet</button></div>
+          </form>
+          <div class="section-head"><h3>Kasa kayıtları</h3><div class="row-actions"><input id="sharedVaultSearch" class="input" type="search" maxlength="120" placeholder="Kayıt ara..." style="max-width:220px"><button id="sharedVaultRefresh" class="btn secondary small" type="button">Yenile</button></div></div>
+          <label class="team-check"><input id="shareVaultContext" type="checkbox"> İlgili kasa notlarını gerçek AI isteklerine bağlam olarak ekle</label><p class="fineprint">Bu ayar kapalıyken notlar yalnızca kasada durur. Açarsan görevle eşleşen en fazla 3 not, seçili gerçek model sağlayıcısına gönderilir; Notlar yalnızca gerçek AI isteği başlatıldığında sağlayıcıya iletilir.</p>
+          <p id="sharedVaultStatus" class="fineprint" role="status">Site kasasına bağlanılıyor…</p><div id="sharedVaultItems" class="stack"></div>
+          <div class="section-head"><div><div class="eyebrow">AGENT ACCESS</div><h3>AI agent erişimleri</h3></div></div>
+          <p class="muted">Her agent için ayrı token oluştur. Token yalnızca bir kez gösterilir; agent ayarına güvenli biçimde ekle. Salt okunur token yalnızca kayıtları görebilir.</p>
+          <form id="agentTokenForm" class="panel">
+            <label class="field-label" for="agentTokenName">Agent adı</label><input id="agentTokenName" class="input" required maxlength="80" placeholder="Örn. GPT Planner, Local Coder">
+            <label class="field-label" for="agentTokenScope">Yetki</label><select id="agentTokenScope" class="input"><option value="readwrite">Oku + kaydet + düzenle + sil</option><option value="readonly">Yalnızca oku</option></select>
+            <div class="row-actions"><span class="grow"></span><button class="btn secondary" type="submit">Agent token oluştur</button></div>
+          </form>
+          <div id="agentTokenResult" class="notice compact hidden">
+            <strong>Token oluşturuldu — yalnızca bu ekranda gösteriliyor.</strong><p class="fineprint">Bu değeri kaybetme ve kimseye açık bir sohbette gönderme. Token gizli anahtar gibidir; bu panelde veya sunucuda ham hâliyle kalıcı kaydedilmez.</p>
+            <label class="field-label" for="agentTokenValue">Bearer token</label><textarea id="agentTokenValue" class="input" rows="2" readonly spellcheck="false"></textarea>
+            <div class="row-actions"><button id="copyAgentToken" class="btn secondary small" type="button">Tokenı kopyala</button><button id="copyAgentInstructions" class="btn ghost small" type="button">Bağlantı yönergesini kopyala</button><span class="grow"></span><button id="hideAgentToken" class="btn ghost small" type="button">Gizle</button></div>
+            <label class="field-label" for="agentTokenInstructions">AI aracına verilecek API yönergesi</label><textarea id="agentTokenInstructions" class="input" rows="8" readonly spellcheck="false"></textarea>
+          </div>
+          <div id="sharedVaultAgents" class="stack"></div>
+          <div class="notice compact"><strong>Kalıcı saklama notu:</strong> Paylaşımlı kayıtların yeniden başlatma ve yeniden dağıtımlardan sonra kalması için barındırma ortamında kalıcı disk veya kalıcı bir veritabanı gerekir. Render ücretsiz web servisleri kalıcı diski desteklemez.</div>
+        </div>
+        <div class="section-head"><div><div class="eyebrow">REUSE INSTEAD OF REBUILD</div><h2>Açık kaynak / varlık kataloğu</h2></div></div>
+        <div class="panel" id="reuseCatalogPanel"><p class="muted">Motor, kütüphane ve varlık kaynaklarına hızlı erişim. Otomatik indirme/kopyalama yok; her varlığın lisansını ayrıca kontrol et.</p><label class="field-label" for="reuseCatalogSearch">Kaynakları filtrele</label><input id="reuseCatalogSearch" class="input" type="search" placeholder="Örn. 3D, GLB, ses, CC0"><div id="reuseCatalogGrid" class="reuse-grid"></div></div>
+        <div class="section-head" id="snippetVaultPanel"><div><div class="eyebrow">PERSONAL REUSE VAULT</div><h2>Kod parçası kasası</h2></div><div class="row-actions"><button id="snippetImportBtn" class="btn ghost small" type="button">JSON içe aktar</button><input id="snippetImportFile" type="file" accept=".json,application/json" hidden><button id="snippetExportAll" class="btn secondary small" type="button">Kasayı yedekle</button></div></div>
+        <form id="snippetForm" class="panel"><p class="muted">Kod parçalarını kaynak ve lisans notuyla sakla; sonra başka projeye aktar.</p>
+          <label class="field-label" for="snippetName">Parça adı</label><input id="snippetName" class="input" maxlength="100" required placeholder="Örn. FPS kamera kontrolü">
+          <label class="field-label" for="snippetLanguage">Dil</label><select id="snippetLanguage" class="input"><option value="javascript">JavaScript</option><option value="html">HTML</option><option value="css">CSS</option><option value="python">Python</option><option value="json">JSON</option><option value="markdown">Markdown</option><option value="text">Metin</option></select>
+          <label class="field-label" for="snippetSourceUrl">Kaynak URL (isteğe bağlı, yalnızca HTTPS)</label><input id="snippetSourceUrl" class="input" type="url" maxlength="500" placeholder="https://github.com/...">
+          <label class="field-label" for="snippetLicense">Lisans / atıf notu</label><input id="snippetLicense" class="input" maxlength="180" placeholder="Örn. MIT — LICENSE dosyasını sakla">
+          <label class="field-label" for="snippetCode">Kod veya metin</label><textarea id="snippetCode" class="input code-area" rows="6" maxlength="50000" required placeholder="Kendi kodunu veya lisansı uygun parçayı buraya kaydet."></textarea><button class="btn primary" type="submit">Kasaya kaydet +</button>
+        </form>
+        <div id="snippetList" class="stack"></div>
+        <div class="section-head" id="agentActivityPanel"><div><div class="eyebrow">AGENT ACTIVITY</div><h2>Ajan etkinliği</h2></div><div class="row-actions"><button id="activityExport" class="btn secondary small" type="button">Geçmişi indir</button><button id="activityClear" class="btn ghost small" type="button">Geçmişi temizle</button></div></div><p class="fineprint">Tekli sohbet, paralel takım, sıralı zincir, karşılaştırma ve Local Coder işlemleri burada görünür. Bu kayıt, PC üzerinde test çalıştırıldığı anlamına gelmez.</p><div id="agentActivityList" class="stack"></div>
+        <section class="panel" id="agentSystemsPanel">
+          <div class="section-head"><div><div class="eyebrow">ECC AGENT SYSTEMS</div><h2>Agent otomasyonu ve proje hafızası</h2></div><span class="pill">Local-first</span></div>
+          <p class="muted">ECC’den uyarlanan beceriler mevcut Agent Swarm, proje hafızası, yaşam döngüsü hook’ları ve AgentShield kontrolleriyle çalışır. İçe aktarılan Skill dosyaları yalnızca metin talimatıdır, kod çalıştırmaz.</p>
+          <label class="team-check"><input id="autoAgentAssignment" type="checkbox" checked> Karmaşık görevleri otomatik uzman ajanlara dağıt</label>
+          <div class="row-actions"><label class="field-label" for="autoAgentMinComplexity">Dağıtım eşiği (30–90)</label><input id="autoAgentMinComplexity" class="input" type="number" min="30" max="90" value="55" style="max-width:100px"><label class="field-label" for="autoAgentMaxWorkers">Uzman sayısı</label><select id="autoAgentMaxWorkers" class="input" style="max-width:110px"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option></select></div>
+          <div class="row-actions"><label class="field-label" for="autoAgentMaxProviderCalls">Görev başına gerçek istek sınırı (3–100)</label><input id="autoAgentMaxProviderCalls" class="input" type="number" min="3" max="100" step="1" value="14" style="max-width:100px"></div>
+          <p class="fineprint">Gerçek sağlayıcı istekleri merkezi sınırda sayılır. Planlama ve son sentez için birer çağrı korunur; sınır dolarsa tamamlanan ajan sonuçları saklanır. Yalnızca ücretsiz izinden geçen sağlayıcılar veya yerel motorlar kullanılır.</p>
+          <div class="row-actions"><label class="field-label" for="agentSkillPins">Bu çalıştırmada sabitle (Skill adı veya ID)</label><input id="agentSkillPins" class="input" maxlength="500" placeholder="ECC Agent Security, sp-test-first"></div>
+          <div class="row-actions"><label class="field-label" for="agentSkillExcludes">Bu çalıştırmada hariç tut</label><input id="agentSkillExcludes" class="input" maxlength="500" placeholder="sp-docs-sync, karpathy-guidelines"></div>
+          <p class="fineprint">Virgülle ayır. Bu seçimler yalnızca bir sonraki Agent Swarm çalıştırmasında geçerlidir; Skill profillerini değiştirmez. Sekiz Skill ve karakter sınırı korunur. Aşama ile uyuşmayan sabitlemeler uygulanmaz.</p>
+          <div class="divider"></div>
+          <label class="team-check"><input id="agentMemoryEnabled" type="checkbox" checked> Proje hafızasını bu cihazda etkinleştir</label>
+          <label class="team-check"><input id="shareAgentMemory" type="checkbox"> Eşleşen hafıza kayıtlarını seçili AI modeline gönder</label>
+          <p class="fineprint">Model paylaşımı varsayılan olarak kapalıdır. Açılırsa yalnızca etkin projeyle ilgili en fazla 3 kayıt gönderilir.</p>
+          <label class="team-check"><input id="agentHooksEnabled" type="checkbox" checked> Agent Hooks yaşam döngüsünü etkinleştir</label>
+          <label class="team-check"><input id="agentShieldEnabled" type="checkbox" checked> AgentShield ön kontrolünü etkinleştir</label>
+          <p class="fineprint">Uygulama içi tarama sezgiseldir; resmi AgentShield CLI taraması ayrıca CI’da çalışır.</p>
+          <div class="divider"></div>
+          <strong>Etkin proje hafızası</strong><p id="agentSystemsStatus" class="fineprint" role="status">Proje seçilmedi.</p>
+          <label class="field-label" for="agentMemoryTitle">Kayıt başlığı</label><input id="agentMemoryTitle" class="input" maxlength="120" placeholder="Örn. Kalıcı mimari kararı">
+          <label class="field-label" for="agentMemoryTags">Etiketler</label><input id="agentMemoryTags" class="input" maxlength="300" placeholder="mimari, karar, test">
+          <label class="field-label" for="agentMemoryContent">Hatırlanacak bilgi</label><textarea id="agentMemoryContent" class="input" rows="3" maxlength="2400" placeholder="Projeye ait, tekrar kullanılabilir ve hassas olmayan bilgi."></textarea>
+          <div class="row-actions"><button id="agentMemorySave" class="btn primary small" type="button">Proje hafızasına kaydet</button><button id="agentMemoryExport" class="btn secondary small" type="button">Hafızayı yedekle</button><button id="agentMemoryImportBtn" class="btn ghost small" type="button">Yedekten içe aktar</button><input id="agentMemoryImportFile" type="file" accept=".json,application/json" hidden></div>
+          <div id="agentMemoryList" class="stack"></div>
+        </section>
+
+        <div class="section-head"><h2>Hazır iş akışları</h2></div><div class="tool-grid" id="builtinTools"></div>
+        <form class="panel" id="pluginForm">
+          <h2>Kendi prompt eklentin</h2><label class="field-label" for="pluginName">Eklenti adı</label><input class="input" id="pluginName" required maxlength="80" placeholder="Örn. Babylon.js performans kontrolü">
+          <label class="field-label" for="pluginPrompt">Talimat şablonu</label><textarea class="input" id="pluginPrompt" required maxlength="6000" rows="4" placeholder="Modelin bu görevi nasıl yapmasını istiyorsun? {{gorev}} yazısı görevle değiştirilir."></textarea>
+          <button class="btn primary" type="submit">Eklentiyi kaydet</button>
+        </form>
+        <div class="section-head"><h2>Kayıtlı prompt eklentileri</h2><div class="row-actions"><button class="btn ghost small" id="importPluginsBtn">İçe aktar</button><input type="file" id="importPluginsFile" accept=".json,application/json" hidden><button class="btn ghost small" id="exportPlugins">Dışa aktar</button></div></div><div id="pluginList" class="stack"></div>
+        <div class="panel" id="codeWorkspacePanel">
+          <div class="section-head"><div><div class="eyebrow">MULTI-FILE CODE WORKSPACE</div><h2>Kod dosyaları</h2></div><span class="pill">Yerel</span></div>
+          <p class="fineprint">Dosyalar cihazda ayrı ayrı saklanır ve düzenlerken otomatik kaydedilir. Bu editör kodu çalıştırmaz; yedek alarak diğer cihaza taşıyabilirsin.</p>
+          <label class="field-label" for="savedCodeFileSelect">Çalışma alanındaki dosya</label><select class="input" id="savedCodeFileSelect"></select>
+          <label class="field-label" for="savedCodeFileName">Dosya adı</label><input class="input" id="savedCodeFileName" maxlength="120" value="main.js" autocomplete="off">
+          <label class="field-label" for="codeLanguage">Dil</label><select class="input" id="codeLanguage"><option value="javascript">javascript</option><option value="html">html</option><option value="css">css</option><option value="python">python</option><option value="json">json</option><option value="markdown">markdown</option><option value="text">text</option></select>
+          <div class="row-actions"><button class="btn secondary small" id="newCodeFile" type="button">Yeni dosya +</button><button class="btn primary small" id="saveCodeFile" type="button">Kaydet</button><button class="btn ghost small danger-text" id="deleteCodeFile" type="button">Sil</button></div>
+          <textarea class="input code-area" id="codePad" spellcheck="false" rows="12" placeholder="// Kodunu burada taslak olarak düzenle. Bu editör kodu çalıştırmaz."></textarea>
+          <div class="row-actions"><button class="btn secondary" id="copyCode" type="button">Kopyala</button><button class="btn ghost" id="importCode" type="button">Tek dosya içe aktar</button><input type="file" id="codeFile" hidden accept=".js,.ts,.json,.html,.css,.py,.txt,.md"><span class="grow"></span><button class="btn primary" id="exportCode" type="button">Dosyayı indir</button></div>
+          <div class="row-actions"><button class="btn secondary small" id="exportCodeFiles" type="button">Dosya kasasını yedekle</button><button class="btn ghost small" id="importCodeFilesBtn" type="button">Dosya kasasını içe aktar</button><input type="file" id="importCodeFilesFile" accept=".json,application/json" hidden></div>
+        </div>
+        <div class="panel"><h2>Tam çalışma alanı yedeği</h2><p class="muted">Projeler, sohbet geçmişi, özel prompt eklentileri ve uygulama ayarlarını tek JSON dosyasında yedekle veya geri yükle. API anahtarları yedeğe dahil edilmez.</p><div class="row-actions"><button class="btn secondary" id="exportWorkspace">Tam yedeği indir</button><button class="btn ghost" id="importWorkspaceBtn">Yedeği geri yükle</button><input type="file" id="importWorkspaceFile" accept=".json,application/json" hidden></div></div>
+        <div class="panel" id="encryptedBackupPanel"><h2>Şifreli tam yedek</h2><p class="muted">Yedek dosyasını cihazında AES-256-GCM ile şifrele. Aynı parola olmadan dosya açılamaz; parolayı unutursan kurtarma yolu yok. Bu özellik indirilen yedeği şifreler, tarayıcıdaki aktif kayıtları değil.</p>
+          <label class="field-label" for="encryptedBackupPassword">Yedek parolası (en az 12 karakter)</label><input class="input" id="encryptedBackupPassword" type="password" autocomplete="new-password" maxlength="256" placeholder="Yalnızca senin bildiğin parola">
+          <label class="field-label" for="encryptedBackupConfirm">Yeni yedek için parolayı tekrar yaz</label><input class="input" id="encryptedBackupConfirm" type="password" autocomplete="new-password" maxlength="256" placeholder="Parolayı doğrula">
+          <div class="row-actions"><button class="btn primary" id="exportEncryptedWorkspace" type="button">Şifreli yedeği indir</button><button class="btn secondary" id="importEncryptedWorkspaceBtn" type="button">Şifreli yedeği geri yükle</button><input type="file" id="importEncryptedWorkspaceFile" accept=".json,application/json" hidden></div>
+          <p class="fineprint">Parola sunucuya gönderilmez ve yedekte saklanmaz. API anahtarları yedeğe dahil edilmez. Normal JSON yedeği hâlâ şifresizdir; hassas kayıtlar için şifreli seçeneği kullan.</p>
+        </div>
+        <div class="panel"><h2>Proje verileri / gizlilik</h2><p class="muted">Proje notları, sohbet geçmişi ve prompt eklentileri bu cihazda saklanır. Yedekler API anahtarlarını içermez. Sohbeti gerçek modele gönderdiğinde, yazdığın içerik seçili sağlayıcıya iletilir.</p><button class="btn danger" id="resetLocal">Cihazdaki notları ve geçmişi sil</button></div>
+      </section>
+    </main>
+    <dialog id="composerPluginDialog" class="composer-plugin-dialog" aria-labelledby="composerPluginTitle">
+      <div class="composer-plugin-head"><div><div class="eyebrow">AI STUDIO PLUGIN STORE</div><h2 id="composerPluginTitle">Eklenti mağazası</h2></div><button type="button" id="closeComposerPluginDialog" class="icon-button" aria-label="Eklenti penceresini kapat">×</button></div>
+      <div class="plugin-library-tabs" role="tablist" aria-label="Eklenti bölümleri">
+        <button type="button" class="plugin-library-tab active" data-plugin-tab="store" role="tab" aria-selected="true">Repo mağazası · 33</button>
+        <button type="button" class="plugin-library-tab" data-plugin-tab="saved" role="tab" aria-selected="false">Prompt eklentilerim</button>
+      </div>
+      <section id="pluginMarketplacePanel" class="plugin-marketplace-panel" role="tabpanel">
+        <div id="pluginMarketplaceFeatured"></div>
+        <div class="plugin-store-controls">
+          <label class="sr-only" for="pluginMarketplaceSearch">Eklenti ara</label>
+          <input id="pluginMarketplaceSearch" class="input" type="search" placeholder="32 repo içinde ara..." autocomplete="off">
+          <label class="sr-only" for="pluginMarketplaceType">Repo türü</label>
+          <select id="pluginMarketplaceType" class="input">
+            <option value="all">Tüm türler</option><option value="skill">Skills</option><option value="plugin">Plugins / Agents</option><option value="mcp">MCP sunucuları</option><option value="cli">CLI / Masaüstü</option><option value="collection">Koleksiyonlar</option><option value="memory">Hafıza / Bağlam</option>
+          </select>
+        </div>
+        <div id="pluginMarketplaceList" class="plugin-marketplace-list"></div>
+        <p id="pluginStoreNotice" class="plugin-store-notice" role="status">33 kaynak yükleniyor…</p>
+        <p class="plugin-store-safety">İndirme, kaynağın GitHub ZIP arşivini açar. Skill türündeki paketlerden SKILL.md dosyalarını ayrıca içe aktarabilirsin. MCP, CLI ve masaüstü araçları Android APK içinde çalıştırılmaz; kendi resmî kurulum adımlarını gerektirir. Kaynak kodunu indirip incelemeden çalıştırma.</p>
+      </section>
+      <section id="promptPluginPanel" class="hidden" role="tabpanel">
+        <p class="muted">Kendi prompt eklentilerin burada görünür. Seçince talimatı sohbet kutusuna eklenir.</p>
+        <div id="composerPluginList" class="composer-plugin-list"></div>
+        <button type="button" id="openPluginManagerFromComposer" class="plugin-create-button">＋ Prompt eklentisi oluştur / düzenle</button>
+      </section>
+    </dialog>
+    <nav class="bottom-nav hidden" aria-hidden="true" aria-label="Ana gezinme"></nav>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

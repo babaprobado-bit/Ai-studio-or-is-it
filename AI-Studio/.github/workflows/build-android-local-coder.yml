@@ -1,0 +1,302 @@
+name: Build Android APK with on-device Local Coder
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/device-local-coder.js'
+      - 'src/rea-companion-contract.js'
+      - 'src/plugin-marketplace.js'
+      - 'scripts/test-plugin-marketplace.mjs'
+      - 'scripts/test-rea-companion-contract.mjs'
+      - 'android-local-runtime/**'
+      - 'scripts/patch-android-local-runtime.py'
+      - '.github/workflows/build-android-local-coder.yml'
+      - 'src/main.js'
+      - 'src/model-context.js'
+      - 'scripts/test-model-context.mjs'
+      - 'src/apinex-provider.js'
+      - 'src/plugin-catalog.js'
+      - 'src/ai-power-hub.js'
+      - 'scripts/idea-pipeline.mjs'
+      - 'scripts/test-idea-pipeline.mjs'
+      - 'scripts/test-ai-power-hub.mjs'
+      - 'server/server.js'
+      - 'src/social-studio.js'
+      - 'src/social-studio-automation.js'
+      - 'src/social-studio-core.js'
+      - 'src/runway-video.js'
+      - 'src/openshorts-mcp.js'
+      - 'scripts/test-social-studio.mjs'
+      - 'scripts/test-runway-video.mjs'
+      - 'scripts/test-openshorts.mjs'
+      - 'src/ai-team.js'
+      - 'scripts/test-ai-team.mjs'
+      - 'server/workshop-smoke-test.js'
+      - 'index.html'
+      - 'src/skill-library.js'
+      - 'src/skill-packs/ecc-agent-systems.js'
+      - 'src/agent-orchestrator.js'
+      - 'src/agent-hooks.js'
+      - 'src/agent-memory.js'
+      - 'src/agent-shield.js'
+      - 'src/agent-swarm.js'
+      - 'src/skill-selector.js'
+      - 'scripts/test-agent-systems.mjs'
+      - 'scripts/test-skills.mjs'
+      - 'package.json'
+      - 'capacitor.config.json'
+
+permissions:
+  contents: read
+
+jobs:
+  build-local-coder-apk:
+    name: Build AI Studio 1.1.6 Android APK (GGUF / llama.cpp)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: AgentShield repository security scan
+        run: npx --yes ecc-agentshield@1.6.0 scan --path . --format json --output agentshield-report.json
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Configure preinstalled Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          test -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build glslc patch python3
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Fetch pinned llama.kt engine
+        run: |
+          mkdir -p libs
+          git clone https://github.com/tensai-app/llama.kt libs/llama.kt
+          git -C libs/llama.kt checkout 1cbaffa1986b5a339482b33da4f7cd91db94e7e8
+          git -C libs/llama.kt submodule update --init --recursive
+      - name: Prepare llama.cpp Android sources
+        run: |
+          bash libs/llama.kt/scripts/bootstrap.sh
+          bash libs/llama.kt/scripts/build-opencl.sh
+      - name: Install AI Studio dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build web assets
+        run: npm run build
+      - name: Run existing and new regression checks
+        run: |
+          node --check src/model-context.js
+          node --check scripts/test-model-context.mjs
+          node --check src/main.js
+          node --check src/social-studio.js
+          node --check src/social-studio-automation.js
+          node --check src/social-studio-core.js
+          node --check scripts/test-runway-video.mjs
+          node --check src/runway-video.js
+          node --check src/openshorts-mcp.js
+          node --check scripts/test-social-studio.mjs
+          node --check scripts/test-openshorts.mjs
+          node --check scripts/test-no-demo-mode.mjs
+          npm run test:model-context
+          npm run test:workshop
+          npm run test:chat-layout
+          npm run test:plugin-marketplace
+          npm run test:usability
+          npm run test:no-demo-mode
+          npm run test:social-studio
+          npm run test:runway-video
+          npm run test:openshorts
+          npm run test:site
+          npm run test:skills
+          npm run test:agent-systems
+          npm run test:api-local-coder
+          npm run test:ai-team
+          npm run test:device-local-coder
+          npm run test:rea-companion-contract
+          node --check src/plugin-marketplace.js
+          node --check scripts/test-plugin-marketplace.mjs
+          node --check src/agent-swarm.js
+          node --check src/agent-orchestrator.js
+          node --check src/agent-hooks.js
+          node --check src/agent-memory.js
+          node --check src/agent-shield.js
+          node --check src/skill-packs/ecc-agent-systems.js
+          node --check scripts/test-agent-systems.mjs
+          node --check src/plugin-catalog.js
+          node --check src/openrouter-chat.js
+          node --check src/free-api-providers.js
+          node --check src/ai-power-hub.js
+          node --check src/apinex-provider.js
+          node --check scripts/test-ai-power-hub.mjs
+          npm run test:ai-power-hub
+          node --check scripts/idea-pipeline.mjs
+          node --check scripts/test-idea-pipeline.mjs
+          node scripts/test-idea-pipeline.mjs
+      - name: Generate Capacitor Android project
+        run: npx cap add android
+      - name: Prepare a smaller Gradle distribution
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("android/gradle/wrapper/gradle-wrapper.properties")
+          if not path.is_file():
+              raise SystemExit("Generated Gradle wrapper properties were not found.")
+          lines = path.read_text().splitlines()
+          distribution_index = next(
+              (index for index, line in enumerate(lines) if line.startswith("distributionUrl=")),
+              -1
+          )
+          if distribution_index < 0:
+              raise SystemExit("Gradle distribution URL was not found.")
+          url = lines[distribution_index].split("=", 1)[1].replace("\\:", ":")
+          prefix = "https://services.gradle.org/distributions/"
+          if not url.startswith(prefix):
+              raise SystemExit("Unexpected generated Gradle distribution host.")
+          archive_name = url.rsplit("/", 1)[-1]
+          if archive_name.endswith("-all.zip"):
+              archive_name = archive_name[:-len("-all.zip")] + "-bin.zip"
+          if not archive_name.startswith("gradle-") or not archive_name.endswith("-bin.zip"):
+              raise SystemExit("Unexpected Gradle archive name.")
+          version = archive_name[len("gradle-"):-len("-bin.zip")]
+          if version != "8.11.1":
+              raise SystemExit(f"Unreviewed Gradle version: {version}")
+          # Use the listed mirror, but require Gradle's official release checksum
+          # before the downloaded distribution can be used by the wrapper.
+          url = f"https://mirrors.aliyun.com/gradle/distributions/v{version}/gradle-{version}-bin.zip"
+          properties = {
+              "distributionUrl": url.replace(":", "\\:"),
+              "distributionSha256Sum": "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6",
+              "networkTimeout": "120000",
+          }
+          for key, value in properties.items():
+              indexes = [index for index, line in enumerate(lines) if line.startswith(key + "=")]
+              if indexes:
+                  lines[indexes[0]] = key + "=" + value
+                  for index in reversed(indexes[1:]):
+                      del lines[index]
+              else:
+                  lines.append(key + "=" + value)
+          path.write_text("\n".join(lines) + "\n")
+          print("Gradle wrapper:", url, "| official SHA-256 pinned | networkTimeout=120000ms")
+          PY
+      - name: Configure fallback Maven repositories
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/ai-studio-maven-mirrors.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+            settings.pluginManagement.repositories {
+              maven {
+                name = 'aiStudioPluginMirror'
+                url = uri('https://maven.aliyun.com/repository/gradle-plugin')
+              }
+              maven {
+                name = 'aiStudioGoogleMirror'
+                url = uri('https://maven.aliyun.com/repository/google')
+              }
+              maven {
+                name = 'aiStudioCentralMirror'
+                url = uri('https://maven.aliyun.com/repository/public')
+              }
+            }
+            try {
+              settings.dependencyResolutionManagement.repositories {
+                maven {
+                  name = 'aiStudioGoogleMirror'
+                  url = uri('https://maven.aliyun.com/repository/google')
+                }
+                maven {
+                  name = 'aiStudioCentralMirror'
+                  url = uri('https://maven.aliyun.com/repository/public')
+                }
+              }
+            } catch (MissingPropertyException ignored) {
+              // Older Android templates may not use centralized repositories.
+            }
+          }
+          gradle.beforeProject { project ->
+            project.buildscript.repositories {
+              maven {
+                name = 'aiStudioPluginMirror'
+                url = uri('https://maven.aliyun.com/repository/gradle-plugin')
+              }
+              maven {
+                name = 'aiStudioGoogleMirror'
+                url = uri('https://maven.aliyun.com/repository/google')
+              }
+              maven {
+                name = 'aiStudioCentralMirror'
+                url = uri('https://maven.aliyun.com/repository/public')
+              }
+            }
+          }
+          GRADLE
+          echo 'Configured HTTPS Maven fallbacks for Gradle plugin and Android dependencies.'
+      - name: Preserve trusted-LAN Ollama HTTP and set native bridge
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          if 'android:usesCleartextTraffic="true"' not in s:
+              s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
+          p.write_text(s)
+          PY
+          python3 scripts/patch-android-local-runtime.py "$PWD"
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+      - name: Build debug APK (retry transient repository failures)
+        working-directory: android
+        shell: bash
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt ${attempt}/3"
+            if ./gradlew --no-daemon assembleDebug > gradle-build.log 2>&1; then
+              cat gradle-build.log
+              exit 0
+            else
+              build_status=$?
+            fi
+            cat gradle-build.log
+            if ! grep -Eqi 'Could not find|Could not resolve all artifacts|Received status code 5(02|03|04) from server|HTTP 5(02|03|04)|Gateway Time-out|timed out|UnknownHostException|Temporary failure in name resolution|Connection reset' gradle-build.log; then
+              exit "$build_status"
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Transient repository failure persisted after three attempts."
+              exit "$build_status"
+            fi
+            sleep $((attempt * 20))
+          done
+          exit 1
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Studio-1.1.6-Full-Native-GGUF-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload AgentShield report
+        uses: actions/upload-artifact@v4
+        if: always() && hashFiles('agentshield-report.json') != ''
+        with:
+          name: AI-Studio-1.1.6-AgentShield-Report
+          path: agentshield-report.json
+          if-no-files-found: ignore
+          retention-days: 14
