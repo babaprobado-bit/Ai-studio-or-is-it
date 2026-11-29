@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  node-tests:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -36,9 +36,34 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Run permission tests
+      - name: Run tests
         run: npm test
       - name: Check JavaScript syntax
         run: |
           for file in src/*.mjs test/*.mjs; do node --check "$file"; done
           node --check web/app.js
+
+  android-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Build Android debug APK
+        working-directory: PocketPC-AI/android
+        run: gradle assembleDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketpc-ai-android-debug
+          path: PocketPC-AI/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

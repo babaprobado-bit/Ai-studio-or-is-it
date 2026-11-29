@@ -1,0 +1,6 @@
+# Local TLS certificates, device tokens and pairing state
+.local/
+*.pfx
+*.p12
+*.key
+*.pem
