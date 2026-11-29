@@ -8,8 +8,9 @@ import android.graphics.Matrix;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
-import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
@@ -26,6 +27,9 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable livePreviewTick = () -> refreshScreenInternal(true);
+
     private EditText addressInput;
     private EditText fingerprintInput;
     private EditText codeInput;
@@ -36,8 +40,11 @@ public final class MainActivity extends Activity {
     private LinearLayout pairingPanel;
     private LinearLayout controlPanel;
     private ImageView screenImage;
+    private Button livePreviewButton;
     private JSONObject savedSession;
     private PinnedClient api;
+    private boolean livePreviewRunning = false;
+    private boolean screenshotInFlight = false;
 
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
@@ -122,9 +129,15 @@ public final class MainActivity extends Activity {
         sessionTitle = heading("Windows workstation");
         controlPanel.addView(sessionTitle);
 
-        Button screenshotButton = button("Refresh screen");
+        Button screenshotButton = button("Refresh screen once");
         controlPanel.addView(screenshotButton);
         screenshotButton.setOnClickListener(view -> refreshScreen());
+
+        livePreviewButton = button("Start live preview · ~1 fps");
+        livePreviewButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(56, 76, 69)));
+        livePreviewButton.setTextColor(Color.rgb(213, 230, 221));
+        controlPanel.addView(livePreviewButton);
+        livePreviewButton.setOnClickListener(view -> toggleLivePreview());
 
         screenImage = new ImageView(this);
         screenImage.setBackgroundColor(Color.rgb(9, 13, 18));
@@ -147,7 +160,21 @@ public final class MainActivity extends Activity {
             return true;
         });
 
-        controlPanel.addView(hint("Tap the desktop preview to request a click. Every change needs approval."));
+        controlPanel.addView(hint("Tap the desktop preview to request a click. Live preview is visible and stops when the app goes into the background."));
+
+        LinearLayout keyRow = new LinearLayout(this);
+        keyRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button enterButton = smallButton("Enter");
+        Button tabButton = smallButton("Tab");
+        Button escapeButton = smallButton("Esc");
+        keyRow.addView(enterButton, weightParams());
+        keyRow.addView(tabButton, weightParams());
+        keyRow.addView(escapeButton, weightParams());
+        controlPanel.addView(keyRow);
+        enterButton.setOnClickListener(view -> requestKey("Enter"));
+        tabButton.setOnClickListener(view -> requestKey("Tab"));
+        escapeButton.setOnClickListener(view -> requestKey("Escape"));
+
         textInput = input("Text to type on the computer", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         controlPanel.addView(textInput);
         Button sendText = button("Request keyboard input");
@@ -170,15 +197,16 @@ public final class MainActivity extends Activity {
         showPairing();
     }
 
-    private JSONObject mouseClickArgs(int x, int y) {
-        JSONObject args = new JSONObject();
-        try {
-            args.put("x", x);
-            args.put("y", y);
-            args.put("button", "left");
-            args.put("click_count", 1);
-        } catch (Exception ignored) {}
-        return args;
+    private LinearLayout.LayoutParams weightParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
+        params.setMargins(dp(3), 0, dp(3), 0);
+        return params;
+    }
+
+    private Button smallButton(String label) {
+        Button button = button(label);
+        button.setTextSize(11);
+        return button;
     }
 
     private void stylePanel(LinearLayout panel) {
@@ -258,6 +286,23 @@ public final class MainActivity extends Activity {
         io.execute(task);
     }
 
+    private JSONObject mouseClickArgs(int x, int y) {
+        JSONObject args = new JSONObject();
+        try {
+            args.put("x", x);
+            args.put("y", y);
+            args.put("button", "left");
+            args.put("click_count", 1);
+        } catch (Exception ignored) {}
+        return args;
+    }
+
+    private void requestKey(String key) {
+        JSONObject args = new JSONObject();
+        try { args.put("key", key); } catch (Exception ignored) {}
+        requestAction("key_press", args);
+    }
+
     private void pairDevice() {
         String address = addressInput.getText().toString().trim();
         String fingerprint = fingerprintInput.getText().toString().trim();
@@ -324,9 +369,32 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void refreshScreen() {
+    private void toggleLivePreview() {
+        if (livePreviewRunning) {
+            stopLivePreview();
+            setStatus("Live preview stopped.", false);
+            return;
+        }
         if (api == null || savedSession == null) return;
-        setStatus("Requesting a desktop snapshot…", false);
+        livePreviewRunning = true;
+        livePreviewButton.setText("Stop live preview");
+        setStatus("Live snapshots active · approximately 1 frame per second.", false);
+        refreshScreenInternal(true);
+    }
+
+    private void stopLivePreview() {
+        livePreviewRunning = false;
+        mainHandler.removeCallbacks(livePreviewTick);
+        if (livePreviewButton != null) livePreviewButton.setText("Start live preview · ~1 fps");
+    }
+
+    private void refreshScreen() {
+        refreshScreenInternal(false);
+    }
+
+    private void refreshScreenInternal(boolean liveCycle) {
+        if (api == null || savedSession == null || screenshotInFlight) return;
+        screenshotInFlight = true;
         runIo(() -> {
             try {
                 JSONObject result = api.post("/api/read/screenshot", new JSONObject(),
@@ -337,11 +405,21 @@ public final class MainActivity extends Activity {
                 Bitmap bitmap = BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
                 if (bitmap == null) throw new IllegalStateException("The screenshot could not be decoded.");
                 runOnUiThread(() -> {
+                    screenshotInFlight = false;
                     screenImage.setImageBitmap(bitmap);
-                    setStatus("Desktop snapshot updated.", false);
+                    if (liveCycle && livePreviewRunning) {
+                        setStatus("Live snapshots active · approximately 1 frame per second.", false);
+                        mainHandler.postDelayed(livePreviewTick, 1000);
+                    } else if (!liveCycle) {
+                        setStatus("Desktop snapshot updated.", false);
+                    }
                 });
             } catch (Exception error) {
-                runOnUiThread(() -> setStatus(error.getMessage(), true));
+                runOnUiThread(() -> {
+                    screenshotInFlight = false;
+                    if (liveCycle) stopLivePreview();
+                    setStatus(error.getMessage(), true);
+                });
             }
         });
     }
@@ -434,6 +512,7 @@ public final class MainActivity extends Activity {
             .setMessage("The Windows agent will remove this phone's access token.")
             .setNegativeButton("Keep paired", null)
             .setPositiveButton("Revoke access", (dialog, which) -> runIo(() -> {
+                stopLivePreview();
                 try {
                     api.post("/api/unpair", new JSONObject(), savedSession.getString("token"));
                 } catch (Exception ignored) {
@@ -457,7 +536,15 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        stopLivePreview();
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
+        stopLivePreview();
+        mainHandler.removeCallbacksAndMessages(null);
         io.shutdownNow();
         super.onDestroy();
     }

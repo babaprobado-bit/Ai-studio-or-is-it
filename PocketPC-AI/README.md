@@ -11,8 +11,9 @@ PocketPC AI is a separate Android + Web + Windows product for controlling a Wind
 - Explicit review, approval, cancellation, expiry, and single-use execution for every write action.
 - Opt-in HTTPS LAN mode with a generated local TLS certificate.
 - One-time pairing code, per-device random bearer tokens, hashed token storage, rate limiting, and self-revocation.
-- Native Android client source with certificate fingerprint pinning and encrypted local session storage.
-- GitHub Actions checks for Node.js security tests and Android build.
+- Native Android client with certificate fingerprint pinning and encrypted local session storage.
+- Android screen snapshots, optional visible live preview at approximately one frame per second, tap-to-click, keyboard text and quick keys.
+- GitHub Actions checks for Node.js security tests and Android debug APK build.
 
 ## Windows setup
 
@@ -24,13 +25,13 @@ Requirements: Windows 10/11, Node.js 22+, PowerShell, and HopToDesk.
 4. Start the explicitly enabled HTTPS LAN service: npm run start:lan
 5. The terminal prints the Windows PC address, the TLS SHA-256 fingerprint, and a one-time pairing code. Keep the pairing code private. It expires after five minutes and works once.
 6. Allow PocketPC AI through Windows Firewall only on Private networks if Windows asks.
-7. On the phone, install the Android debug APK produced by the Android CI workflow. Enter the HTTPS address, the exact fingerprint, and the one-time code.
+7. On the phone, install the Android debug APK from the latest successful PocketPC AI checks workflow artifact. Enter the HTTPS address, the exact fingerprint, and the one-time code.
 
 The certificate, passphrase, and paired-device hashes are saved under .local/. This folder is ignored by Git and must never be shared or committed.
 
 ## Android build
 
-The source project is in android/. GitHub Actions builds a debug APK and stores it as a workflow artifact. The app requires HTTPS and an exact SHA-256 certificate fingerprint before it will send a pairing code or access token.
+The source project is in android/. GitHub Actions builds a debug APK and stores it as an artifact for 14 days. The app requires HTTPS and an exact SHA-256 certificate fingerprint before it will send a pairing code or access token.
 
 ## Local web panel
 
@@ -45,6 +46,7 @@ Run npm start and open http://127.0.0.1:8787 on the Windows computer. This is th
 - The Android client pins the certificate fingerprint supplied out-of-band. A changed certificate requires a new verified fingerprint.
 - Remote API routes require a paired device token. The pairing endpoint is the only unauthenticated write endpoint.
 - Mouse and keyboard actions still require explicit approval and a separate execute step.
+- Live preview is user-started, bounded to approximately one frame per second, and stops when the app leaves the foreground.
 - No remote shell, silent file browsing, clipboard access, public relay, or background capture is included.
 - Revoke the phone's access from the app using Disconnect & revoke, or remove its device record from the Windows .local/paired-devices.json registry.
 
@@ -52,8 +54,8 @@ Run npm start and open http://127.0.0.1:8787 on the Windows computer. This is th
 
 - This version uses LAN Wi-Fi only. Internet relay and access across different networks are not implemented.
 - HopToDesk itself must be running on Windows with its local MCP service enabled.
-- Remote screen updates are snapshots, not a continuous low-latency stream.
+- Remote screen updates are snapshots, not a continuous low-latency video stream.
 - The Web panel is intended for the Windows loopback UI. The native Android app is the supported paired remote client.
-- The Android client is source/build-ready but still needs a real-device smoke test on the target Windows/Android network.
+- The Android package has passed a CI debug build but still needs a real-device smoke test on the target Windows/Android network.
 
 See ARCHITECTURE.md and THIRD_PARTY_NOTICES.md for design and licensing boundaries.
