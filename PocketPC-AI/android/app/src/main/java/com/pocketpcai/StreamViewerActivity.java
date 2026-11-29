@@ -259,7 +259,7 @@ public final class StreamViewerActivity extends Activity {
         WebSocket socket = signalSocket;
         signalSocket = null;
         if (socket != null) {
-            if (notifyPeer) socket.send("{\\"type\\":\\"stop\\"}");
+            if (notifyPeer) socket.send("{\"type\":\"stop\"}");
             socket.close(1000, "Viewer stopped");
         }
         if (webView != null) {

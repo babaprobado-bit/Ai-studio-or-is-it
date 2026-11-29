@@ -438,8 +438,8 @@ function routeRequest(request, response) {
 }
 
 function rejectUpgrade(socket, status, message) {
-  const safeMessage = String(message || 'Upgrade rejected').replace(/[\\r\\n]/g, ' ');
-  socket.write('HTTP/1.1 ' + status + ' ' + safeMessage + '\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n');
+  const safeMessage = String(message || 'Upgrade rejected').replace(/[\r\n]/g, ' ');
+  socket.write('HTTP/1.1 ' + status + ' ' + safeMessage + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
   socket.destroy();
 }
 
