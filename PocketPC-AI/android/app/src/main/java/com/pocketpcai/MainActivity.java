@@ -42,6 +42,8 @@ public final class MainActivity extends Activity {
     private EditText fingerprintInput;
     private EditText codeInput;
     private LobbyDiscovery lobbyDiscovery;
+    private boolean lobbyDiscoveryActive;
+    private Runnable lobbyDiscoveryTimeout;
     private EditText nameInput;
     private EditText textInput;
     private TextView statusView;
@@ -462,11 +464,15 @@ public final class MainActivity extends Activity {
 
     private void discoverLobby() {
         if (lobbyDiscovery != null) lobbyDiscovery.stop();
+        if (lobbyDiscoveryTimeout != null) mainHandler.removeCallbacks(lobbyDiscoveryTimeout);
         lobbyDiscovery = new LobbyDiscovery(this);
+        lobbyDiscoveryActive = true;
         setStatus("Searching for PocketPC AI on this Wi-Fi…", false);
         lobbyDiscovery.start(new LobbyDiscovery.Listener() {
             @Override public void onFound(String name, String address, String fingerprint) {
                 runOnUiThread(() -> {
+                    lobbyDiscoveryActive = false;
+                    if (lobbyDiscoveryTimeout != null) mainHandler.removeCallbacks(lobbyDiscoveryTimeout);
                     addressInput.setText(address);
                     fingerprintInput.setText(fingerprint);
                     setStatus("Found " + name + ". Enter the six-digit lobby code.", false);
@@ -474,16 +480,21 @@ public final class MainActivity extends Activity {
                 lobbyDiscovery.stop();
             }
             @Override public void onError(String message) {
-                runOnUiThread(() -> setStatus(message, true));
+                runOnUiThread(() -> {
+                    lobbyDiscoveryActive = false;
+                    if (lobbyDiscoveryTimeout != null) mainHandler.removeCallbacks(lobbyDiscoveryTimeout);
+                    setStatus(message, true);
+                });
             }
         });
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (lobbyDiscovery != null) lobbyDiscovery.stop();
-        io.shutdownNow();
-        super.onDestroy();
+        lobbyDiscoveryTimeout = () -> {
+            if (lobbyDiscoveryActive && lobbyDiscovery != null) {
+                lobbyDiscoveryActive = false;
+                lobbyDiscovery.stop();
+                setStatus("No PocketPC AI PC found. Check the same Wi-Fi and open the Windows lobby.", true);
+            }
+        };
+        mainHandler.postDelayed(lobbyDiscoveryTimeout, 12000);
     }
 
     private void pairDevice() {
@@ -757,6 +768,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (lobbyDiscovery != null) lobbyDiscovery.stop();
         stopLivePreview();
         mainHandler.removeCallbacksAndMessages(null);
         io.shutdownNow();

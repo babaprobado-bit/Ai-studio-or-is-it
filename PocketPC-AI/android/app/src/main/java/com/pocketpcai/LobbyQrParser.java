@@ -12,7 +12,7 @@ final class LobbyQrParser {
         if (raw == null || raw.length() > 1024) throw new IllegalArgumentException("QR payload is too large.");
         Uri uri = Uri.parse(raw);
         if (!"pocketpc".equals(uri.getScheme()) || !"join".equals(uri.getHost()) ||
-            !"1".equals(uri.getQueryParameter("v"))) {
+            !"1".equals(uri.getQueryParameter("v")) || uri.getQueryParameterNames().size() != 4) {
             throw new IllegalArgumentException("Unsupported PocketPC lobby QR.");
         }
         String address = uri.getQueryParameter("address");
