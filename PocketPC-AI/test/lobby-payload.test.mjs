@@ -26,7 +26,7 @@ test('rejects public, insecure, malformed and non-canonical private IPv4 lobby d
     'https://172.32.0.1:8787',
     'https://192.168.1.1.2:8787'
   ]) {
-    assert.throws(() => createLobbyPayload({ address, fingerprint, code: '482915' }), address);
+    assert.throws(() => createLobbyPayload({ address, fingerprint, code: '482915' }), TypeError);
   }
   assert.throws(() => createLobbyPayload({ address: 'https://192.168.1.24:8787', fingerprint: 'bad', code: '482915' }));
   assert.throws(() => createLobbyPayload({ address: 'https://192.168.1.24:8787', fingerprint, code: '123' }));
