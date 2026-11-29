@@ -52,6 +52,7 @@ function showError(error) {
 }
 
 function clearApproval() {
+  state.proposal = null;
   const area = byId('approval-area');
   area.replaceChildren();
   const empty = document.createElement('div');
@@ -63,6 +64,37 @@ function clearApproval() {
   empty.append(check, text);
   area.append(empty);
   byId('review-count').textContent = '0';
+}
+
+function showApproved(proposal) {
+  state.proposal = proposal;
+  const area = byId('approval-area');
+  area.replaceChildren();
+  byId('review-count').textContent = '1';
+
+  const label = document.createElement('div');
+  label.className = 'approved-label';
+  label.textContent = 'APPROVED · NOT YET EXECUTED';
+  const title = document.createElement('strong');
+  title.className = 'approved-action-title';
+  title.textContent = proposal.tool.replaceAll('_', ' ');
+  const details = document.createElement('pre');
+  details.className = 'approval-details';
+  details.textContent = JSON.stringify(proposal.args, null, 2);
+  const copy = document.createElement('p');
+  copy.className = 'review-hint';
+  copy.textContent = 'The approval is saved. Execute only when you are ready.';
+  const run = document.createElement('button');
+  run.className = 'button button-primary button-full';
+  run.type = 'button';
+  run.textContent = 'Execute approved action';
+  run.addEventListener('click', () => executeProposal(proposal.id));
+  const cancel = document.createElement('button');
+  cancel.className = 'button button-quiet';
+  cancel.type = 'button';
+  cancel.textContent = 'Cancel approval';
+  cancel.addEventListener('click', () => cancelProposal(proposal.id));
+  area.append(label, title, details, copy, run, cancel);
 }
 
 function showApproval(proposal) {
@@ -110,27 +142,7 @@ async function approveProposal(id) {
       method: 'POST',
       body: { confirm: true }
     });
-    const area = byId('approval-area');
-    area.replaceChildren();
-    byId('review-count').textContent = '1';
-
-    const label = document.createElement('div');
-    label.className = 'approved-label';
-    label.textContent = 'APPROVED · NOT YET EXECUTED';
-    const copy = document.createElement('p');
-    copy.className = 'review-hint';
-    copy.textContent = 'A separate action is required to send this command to the PC.';
-    const run = document.createElement('button');
-    run.className = 'button button-primary button-full';
-    run.type = 'button';
-    run.textContent = 'Execute approved action';
-    run.addEventListener('click', () => executeProposal(id));
-    const cancel = document.createElement('button');
-    cancel.className = 'button button-quiet';
-    cancel.type = 'button';
-    cancel.textContent = 'Cancel';
-    cancel.addEventListener('click', () => denyProposal(id));
-    area.append(label, copy, run, cancel);
+    showApproved(state.proposal);
     showToast('Approval recorded. The action has not run yet.', 'success');
   } catch (error) {
     showError(error);
@@ -140,9 +152,18 @@ async function approveProposal(id) {
 async function denyProposal(id) {
   try {
     await api('/api/actions/' + id + '/deny', { method: 'POST' });
-    state.proposal = null;
     clearApproval();
     showToast('Action denied.', 'info');
+  } catch (error) {
+    showError(error);
+  }
+}
+
+async function cancelProposal(id) {
+  try {
+    await api('/api/actions/' + id + '/cancel', { method: 'POST' });
+    clearApproval();
+    showToast('Approval cancelled. Nothing was sent to the PC.', 'info');
   } catch (error) {
     showError(error);
   }
@@ -151,7 +172,6 @@ async function denyProposal(id) {
 async function executeProposal(id) {
   try {
     const result = await api('/api/actions/' + id + '/execute', { method: 'POST' });
-    state.proposal = null;
     clearApproval();
     showToast('Action executed: ' + result.action.tool.replaceAll('_', ' '), 'success');
     if (result.result?.text) {
@@ -184,9 +204,11 @@ async function refreshStatus() {
   try {
     const result = await api('/api/session');
     setConnected(result.connection.connected, result.connection.tools || []);
-    if (result.pendingApprovals?.length && !state.proposal) {
-      showApproval(result.pendingApprovals[0]);
-    }
+    const pending = result.pendingApprovals?.[0];
+    const approved = result.approvedActions?.[0];
+    if (pending) showApproval(pending);
+    else if (approved) showApproved(approved);
+    else clearApproval();
   } catch (error) {
     showError(error);
   }
@@ -274,12 +296,7 @@ function requestScreenClick(event, button = 'left') {
   const x = Math.round((event.clientX - rect.left) / rect.width * image.naturalWidth);
   const y = Math.round((event.clientY - rect.top) / rect.height * image.naturalHeight);
   if (x < 0 || y < 0 || x >= image.naturalWidth || y >= image.naturalHeight) return;
-  propose('mouse_click', {
-    x,
-    y,
-    button,
-    click_count: 1
-  });
+  propose('mouse_click', { x, y, button, click_count: 1 });
 }
 
 byId('connect-button').addEventListener('click', connect);
@@ -291,6 +308,7 @@ byId('disconnect-button').addEventListener('click', async () => {
     byId('screen-placeholder').hidden = false;
     byId('screen-overlay-hint').hidden = true;
     byId('screen-resolution').textContent = 'Waiting for screen';
+    clearApproval();
     showToast('Session disconnected.', 'success');
   } catch (error) {
     showError(error);
@@ -306,9 +324,7 @@ byId('type-form').addEventListener('submit', (event) => {
 });
 
 document.querySelectorAll('.key-button').forEach((button) => {
-  button.addEventListener('click', () => {
-    propose('key_press', { key: button.dataset.key });
-  });
+  button.addEventListener('click', () => propose('key_press', { key: button.dataset.key }));
 });
 
 byId('screen-image').addEventListener('click', (event) => requestScreenClick(event, 'left'));

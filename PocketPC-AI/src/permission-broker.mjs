@@ -19,6 +19,10 @@ export class PermissionBroker {
       throw new TypeError('Only write actions need an approval proposal');
     }
     const safeArgs = validateToolArguments(tool, args);
+    this.#prune();
+    if (this.#proposals.size > 0) {
+      throw new Error('Resolve the current action before creating another');
+    }
     const id = randomUUID();
     const now = Date.now();
     const proposal = {
@@ -31,7 +35,6 @@ export class PermissionBroker {
       expiresAt: now + this.#ttlMs
     };
     this.#proposals.set(id, proposal);
-    this.#prune();
     return this.#publicView(proposal);
   }
 
@@ -46,10 +49,21 @@ export class PermissionBroker {
   }
 
   deny(id) {
-    const proposal = this.#getPending(id);
+    const proposal = this.#getActive(id);
     proposal.status = 'denied';
     proposal.deniedAt = Date.now();
-    return this.#publicView(proposal);
+    const result = this.#publicView(proposal);
+    this.#proposals.delete(id);
+    return result;
+  }
+
+  cancel(id) {
+    const proposal = this.#getActive(id);
+    proposal.status = 'cancelled';
+    proposal.cancelledAt = Date.now();
+    const result = this.#publicView(proposal);
+    this.#proposals.delete(id);
+    return result;
   }
 
   consume(id) {
@@ -78,14 +92,29 @@ export class PermissionBroker {
       .map((proposal) => this.#publicView(proposal));
   }
 
+  listApproved() {
+    this.#prune();
+    return [...this.#proposals.values()]
+      .filter((proposal) => proposal.status === 'approved')
+      .map((proposal) => this.#publicView(proposal));
+  }
+
   #getPending(id) {
+    const proposal = this.#getActive(id);
+    if (proposal.status !== 'pending') {
+      throw new Error('Approval is no longer pending');
+    }
+    return proposal;
+  }
+
+  #getActive(id) {
     const proposal = this.#proposals.get(id);
     if (!proposal || proposal.expiresAt <= Date.now()) {
       this.#proposals.delete(id);
       throw new Error('Approval not found or expired');
     }
-    if (proposal.status !== 'pending') {
-      throw new Error('Approval is no longer pending');
+    if (!['pending', 'approved'].includes(proposal.status)) {
+      throw new Error('Approval is no longer active');
     }
     return proposal;
   }
@@ -94,7 +123,7 @@ export class PermissionBroker {
     const now = Date.now();
     for (const [id, proposal] of this.#proposals) {
       if (proposal.expiresAt <= now ||
-          ['denied'].includes(proposal.status)) {
+          ['denied', 'cancelled', 'executed'].includes(proposal.status)) {
         this.#proposals.delete(id);
       }
     }

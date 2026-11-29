@@ -7,10 +7,12 @@ import { PermissionBroker } from './permission-broker.mjs';
 import { validateToolArguments } from './protocol.mjs';
 import { getProviderCatalog } from './providers.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const WEB_ROOT = resolve(ROOT, 'web');
+const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT || 8787);
+if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) {
+  throw new Error('PORT must be an integer between 1024 and 65535');
+}
 const MAX_BODY_BYTES = 32 * 1024;
 const mcp = new HopToDeskMcpClient();
 const permissions = new PermissionBroker();
@@ -47,6 +49,8 @@ function loopbackRequest(request) {
       if (!['127.0.0.1', 'localhost', '::1'].includes(parsedOrigin.hostname) ||
           Number(parsedOrigin.port || PORT) !== PORT) return false;
     }
+    const fetchSite = request.headers['sec-fetch-site'];
+    if (fetchSite && !['same-origin', 'none'].includes(fetchSite)) return false;
     return true;
   } catch {
     return false;
@@ -58,7 +62,11 @@ async function readJsonBody(request) {
   const chunks = [];
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new Error('Request body is too large');
+    if (size > MAX_BODY_BYTES) {
+      const error = new Error('Request body is too large');
+      error.statusCode = 413;
+      throw error;
+    }
     chunks.push(chunk);
   }
   if (size === 0) return {};
@@ -103,7 +111,8 @@ async function handleApi(request, response, url) {
   if (method === 'GET' && pathname === '/api/session') {
     return sendJson(response, 200, {
       connection: mcp.getStatus(),
-      pendingApprovals: permissions.listPending()
+      pendingApprovals: permissions.listPending(),
+      approvedActions: permissions.listApproved()
     });
   }
   if (method === 'POST' && pathname === '/api/connect/hoptodesk') {
@@ -133,7 +142,7 @@ async function handleApi(request, response, url) {
     return sendJson(response, 201, { proposal });
   }
 
-  const approvalMatch = pathname.match(/^\/api\/actions\/([a-f0-9-]+)\/(approve|deny|execute)$/i);
+  const approvalMatch = pathname.match(/^\/api\/actions\/([a-f0-9-]+)\/(approve|deny|cancel|execute)$/i);
   if (method === 'POST' && approvalMatch) {
     const [, id, operation] = approvalMatch;
     if (operation === 'approve') {
@@ -143,6 +152,10 @@ async function handleApi(request, response, url) {
     }
     if (operation === 'deny') {
       const proposal = permissions.deny(id);
+      return sendJson(response, 200, { proposal });
+    }
+    if (operation === 'cancel') {
+      const proposal = permissions.cancel(id);
       return sendJson(response, 200, { proposal });
     }
     const approvedAction = permissions.consume(id);
@@ -212,9 +225,9 @@ const server = createServer(async (request, response) => {
     }
     await serveStatic(request, response, url);
   } catch (error) {
-    const status = error instanceof TypeError ? 400 : 500;
+    const status = error.statusCode || (error instanceof TypeError ? 400 : 500);
     sendJson(response, status, {
-      error: status === 400 ? error.message : 'Request failed safely'
+      error: status === 400 || status === 413 ? error.message : 'Request failed safely'
     });
   }
 });
