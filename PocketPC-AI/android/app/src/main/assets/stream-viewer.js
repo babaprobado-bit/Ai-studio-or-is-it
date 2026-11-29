@@ -92,6 +92,11 @@
 
   function askMouse(tool, point, button, clickCount) {
     if (!window.PocketPCBridge || !point) return;
+    if (tool === 'mouse_drag') {
+      window.PocketPCBridge.requestMouseDrag(
+        point.from_x, point.from_y, point.to_x, point.to_y, button || 'left');
+      return;
+    }
     window.PocketPCBridge.requestMouseAction(tool, point.x, point.y, button || 'left', clickCount || 1);
   }
 
@@ -125,7 +130,14 @@
       clearTimeout(pendingTapTimer);
       pendingTapTimer = null;
       lastTap = null;
-      askMouse('mouse_move', point);
+      const start = mapPoint({ clientX: gesture.startX, clientY: gesture.startY });
+      if (!start) return;
+      askMouse('mouse_drag', {
+        from_x: start.x,
+        from_y: start.y,
+        to_x: point.x,
+        to_y: point.y
+      }, 'left');
       return;
     }
     if (Date.now() - gesture.downAt >= 500) {

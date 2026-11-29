@@ -11,7 +11,7 @@ Android and Web clients control a user-authorized Windows Agent. AI Studio may l
 - Explicit LAN mode starts an HTTPS listener on the local network only when the user runs the Windows certificate setup script and starts the service with the LAN command.
 - Reads HopToDesk's local MCP discovery file; validates that its WebSocket endpoint is loopback.
 - Uses JSON-RPC 2.0 and the documented MCP protocol version.
-- Exposes only screenshot, window-list, mouse, and keyboard tools.
+- Exposes only screenshot, window-list, mouse move/click/drag, and keyboard tools.
 - Does not expose a shell, arbitrary process execution, file-system browsing, or hidden capture.
 
 ### LAN pairing and identity
@@ -27,7 +27,7 @@ Android and Web clients control a user-authorized Windows Agent. AI Studio may l
 - Uses a custom TLS certificate pin instead of accepting arbitrary self-signed certificates.
 - Stores the device token encrypted with an Android Keystore AES-GCM key.
 - Maps a touch on the screen preview to the native screenshot coordinates.
-- Every mouse or keyboard change creates an approval proposal and then requires a separate execute action.
+- Every mouse click, drag, or keyboard change creates an approval proposal and then requires a separate execute action.
 
 ### WebRTC live display
 - Windows-local browser starts display capture only after a direct user click and a fresh browser screen/window chooser.

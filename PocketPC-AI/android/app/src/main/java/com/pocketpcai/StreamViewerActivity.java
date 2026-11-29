@@ -170,19 +170,35 @@ public final class StreamViewerActivity extends Activity {
         @JavascriptInterface
         public void requestMouseAction(String tool, int x, int y, String button, int clickCount) {
             if (!("mouse_move".equals(tool) || "mouse_click".equals(tool)) ||
-                x < 0 || y < 0 || x > 20000 || y > 20000) return;
+                x < 0 || y < 0 || x > 16384 || y > 16384) return;
             JSONObject args = new JSONObject();
             try {
                 args.put("x", x);
                 args.put("y", y);
                 if ("mouse_click".equals(tool)) {
-                    if (!("left".equals(button) || "right".equals(button)) ||
+                    if (!("left".equals(button) || "right".equals(button) || "middle".equals(button)) ||
                         clickCount < 1 || clickCount > 2) return;
                     args.put("button", button);
                     args.put("click_count", clickCount);
                 }
             } catch (Exception ignored) { return; }
             proposeMouseAction(tool, args);
+        }
+
+        @JavascriptInterface
+        public void requestMouseDrag(int fromX, int fromY, int toX, int toY, String button) {
+            if (fromX < 0 || fromY < 0 || toX < 0 || toY < 0 ||
+                fromX > 16384 || fromY > 16384 || toX > 16384 || toY > 16384 ||
+                !("left".equals(button) || "right".equals(button) || "middle".equals(button))) return;
+            JSONObject args = new JSONObject();
+            try {
+                args.put("from_x", fromX);
+                args.put("from_y", fromY);
+                args.put("to_x", toX);
+                args.put("to_y", toY);
+                args.put("button", button);
+            } catch (Exception ignored) { return; }
+            proposeMouseAction("mouse_drag", args);
         }
     }
 

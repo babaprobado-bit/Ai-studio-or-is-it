@@ -116,3 +116,31 @@ test('the Windows local user can manage actions created by paired devices', () =
   broker.approve(proposal.id, true, 'local');
   assert.equal(broker.consume(proposal.id, 'local').tool, 'key_press');
 });
+
+test('mouse drag is a write action and cannot execute without explicit approval', () => {
+  const broker = new PermissionBroker();
+  const proposal = broker.propose({
+    tool: 'mouse_drag',
+    args: { from_x: 20, from_y: 30, to_x: 200, to_y: 220, button: 'left' },
+    requestedBy: 'Android phone',
+    requestedById: 'device-drag'
+  });
+  assert.equal(proposal.status, 'pending');
+  assert.throws(() => broker.consume(proposal.id, 'device-drag'), /not been approved/);
+  broker.approve(proposal.id, true, 'device-drag');
+  const action = broker.consume(proposal.id, 'device-drag');
+  assert.equal(action.tool, 'mouse_drag');
+  assert.deepEqual(action.args, {
+    from_x: 20, from_y: 30, to_x: 200, to_y: 220, button: 'left'
+  });
+  assert.throws(() => broker.consume(proposal.id, 'device-drag'), /not found or expired/);
+});
+
+test('mouse drag rejects out-of-range coordinates and unknown arguments', () => {
+  assert.throws(() => validateToolArguments('mouse_drag', {
+    from_x: -1, from_y: 30, to_x: 200, to_y: 220
+  }), /from_x must be an integer/);
+  assert.throws(() => validateToolArguments('mouse_drag', {
+    from_x: 1, from_y: 2, to_x: 3, to_y: 4, shell: true
+  }), /Unsupported argument/);
+});

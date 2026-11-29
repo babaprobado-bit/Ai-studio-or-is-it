@@ -18,6 +18,7 @@ test('HopToDesk MCP uses token-first auth and exposes only the safe tool allowli
   const client = new HopToDeskMcpClient();
   let authenticated = false;
   const calls = [];
+  const toolCalls = [];
 
   server.on('connection', (socket) => {
     socket.on('message', (buffer) => {
@@ -46,12 +47,27 @@ test('HopToDesk MCP uses token-first auth and exposes only the safe tool allowli
             tools: [
               { name: 'screenshot' },
               { name: 'mouse_click' },
+              {
+                name: 'mouse_drag',
+                inputSchema: {
+                  type: 'object',
+                  properties: {
+                    from_x: { type: 'integer' },
+                    from_y: { type: 'integer' },
+                    to_x: { type: 'integer' },
+                    to_y: { type: 'integer' },
+                    button: { type: 'string', enum: ['left', 'right', 'middle'] }
+                  },
+                  required: ['from_x', 'from_y', 'to_x', 'to_y', 'button']
+                }
+              },
               { name: 'type_text' },
               { name: 'run_command' }
             ]
           }
         }));
       } else if (message.method === 'tools/call') {
+        toolCalls.push(message.params);
         socket.send(JSON.stringify({
           jsonrpc: '2.0',
           id: message.id,
@@ -85,7 +101,7 @@ test('HopToDesk MCP uses token-first auth and exposes only the safe tool allowli
   const status = await client.connect();
   assert.equal(authenticated, true);
   assert.equal(status.endpoint, '127.0.0.1:' + server.address().port);
-  assert.deepEqual(status.tools, ['screenshot', 'mouse_click', 'type_text']);
+  assert.deepEqual(status.tools, ['screenshot', 'mouse_click', 'mouse_drag', 'type_text']);
   assert.deepEqual(calls, ['initialize', 'tools/list']);
 
   const result = await client.callTool('screenshot', {});
@@ -94,5 +110,12 @@ test('HopToDesk MCP uses token-first auth and exposes only the safe tool allowli
     client.callTool('run_command', { command: 'not allowed' }),
     /not enabled/
   );
-  assert.deepEqual(calls, ['initialize', 'tools/list', 'tools/call']);
+  await client.callTool('mouse_drag', {
+    from_x: 12, from_y: 24, to_x: 120, to_y: 240, button: 'left'
+  });
+  assert.deepEqual(toolCalls.at(-1), {
+    name: 'mouse_drag',
+    arguments: { from_x: 12, from_y: 24, to_x: 120, to_y: 240, button: 'left' }
+  });
+  assert.deepEqual(calls, ['initialize', 'tools/list', 'tools/call', 'tools/call']);
 });

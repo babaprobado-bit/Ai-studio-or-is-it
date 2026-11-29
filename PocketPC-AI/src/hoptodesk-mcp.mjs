@@ -5,9 +5,40 @@ import WebSocket from 'ws';
 
 const PROTOCOL_VERSION = '2024-11-05';
 const SUPPORTED_TOOLS = new Set([
-  'screenshot', 'get_window_list', 'mouse_move',
+  'screenshot', 'get_window_list', 'mouse_move', 'mouse_drag',
   'mouse_click', 'type_text', 'key_press'
 ]);
+
+function adaptMouseDragArguments(args, schema) {
+  const properties = schema?.properties;
+  if (!properties || typeof properties !== 'object') return { ...args };
+  const groups = [
+    ['from_x', ['from_x', 'start_x', 'x1', 'startX']],
+    ['from_y', ['from_y', 'start_y', 'y1', 'startY']],
+    ['to_x', ['to_x', 'end_x', 'x2', 'endX']],
+    ['to_y', ['to_y', 'end_y', 'y2', 'endY']]
+  ];
+  const mapped = {};
+  for (const [sourceName, candidates] of groups) {
+    const targetName = candidates.find((candidate) => Object.hasOwn(properties, candidate));
+    if (!targetName) {
+      throw new Error('The installed HopToDesk mouse_drag schema has no compatible ' + sourceName + ' field');
+    }
+    mapped[targetName] = args[sourceName];
+  }
+  const buttonName = ['button', 'mouse_button'].find((candidate) =>
+    Object.hasOwn(properties, candidate));
+  if (buttonName) mapped[buttonName] = args.button || 'left';
+  const durationName = ['duration_ms', 'durationMs', 'duration'].find((candidate) =>
+    Object.hasOwn(properties, candidate));
+  if (durationName) mapped[durationName] = 250;
+  for (const requiredName of schema.required || []) {
+    if (!Object.hasOwn(mapped, requiredName)) {
+      throw new Error('The installed HopToDesk mouse_drag schema requires unsupported field: ' + requiredName);
+    }
+  }
+  return mapped;
+}
 
 function candidateConfigPaths() {
   const paths = [];
@@ -51,6 +82,7 @@ export class HopToDeskMcpClient {
   #pending = new Map();
   #nextId = 1;
   #tools = new Set();
+  #toolSchemas = new Map();
   #connectedAt = null;
   #endpoint = null;
 
@@ -104,10 +136,14 @@ export class HopToDeskMcpClient {
       });
       socket.send(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }));
       const result = await this.#request('tools/list', {});
-      const names = Array.isArray(result?.tools)
-        ? result.tools.map((tool) => tool?.name).filter((name) => SUPPORTED_TOOLS.has(name))
+      const supportedTools = Array.isArray(result?.tools)
+        ? result.tools.filter((tool) => SUPPORTED_TOOLS.has(tool?.name))
         : [];
-      this.#tools = new Set(names);
+      this.#tools = new Set(supportedTools.map((tool) => tool.name));
+      this.#toolSchemas = new Map(supportedTools.map((tool) => [
+        tool.name,
+        tool.inputSchema || tool.input_schema || null
+      ]));
       this.#connectedAt = new Date().toISOString();
       return this.getStatus();
     } catch (error) {
@@ -120,7 +156,10 @@ export class HopToDeskMcpClient {
     if (!SUPPORTED_TOOLS.has(name)) throw new Error('This MCP tool is not enabled in PocketPC AI');
     if (!this.getStatus().connected) throw new Error('Connect HopToDesk MCP before calling a tool');
     if (!this.#tools.has(name)) throw new Error('HopToDesk does not expose the required tool: ' + name);
-    const result = await this.#request('tools/call', { name, arguments: args });
+    const toolArguments = name === 'mouse_drag'
+      ? adaptMouseDragArguments(args, this.#toolSchemas.get(name))
+      : args;
+    const result = await this.#request('tools/call', { name, arguments: toolArguments });
     if (result?.isError) throw new Error('HopToDesk reported that the requested action failed');
     return result;
   }
@@ -131,6 +170,7 @@ export class HopToDeskMcpClient {
     this.#connectedAt = null;
     this.#endpoint = null;
     this.#tools.clear();
+    this.#toolSchemas.clear();
     this.#rejectPending(new Error('HopToDesk MCP disconnected'));
     if (socket && socket.readyState < WebSocket.CLOSING) {
       await new Promise((resolve) => {

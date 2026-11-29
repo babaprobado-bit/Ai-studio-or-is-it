@@ -189,21 +189,27 @@ public final class MainActivity extends Activity {
             if (event.getAction() != MotionEvent.ACTION_UP) return true;
 
             float[] point = { event.getX(), event.getY() };
+            float[] startPoint = { pointerDownX, pointerDownY };
             Matrix inverse = new Matrix();
             if (!screenImage.getImageMatrix().invert(inverse)) return true;
             inverse.mapPoints(point);
+            inverse.mapPoints(startPoint);
             float x = point[0];
             float y = point[1];
-            if (x < 0 || y < 0 ||
-                x >= screenImage.getDrawable().getIntrinsicWidth() ||
-                y >= screenImage.getDrawable().getIntrinsicHeight()) return true;
+            float startX = startPoint[0];
+            float startY = startPoint[1];
+            float imageWidth = screenImage.getDrawable().getIntrinsicWidth();
+            float imageHeight = screenImage.getDrawable().getIntrinsicHeight();
+            if (x < 0 || y < 0 || x >= imageWidth || y >= imageHeight ||
+                startX < 0 || startY < 0 || startX >= imageWidth || startY >= imageHeight) return true;
 
             int targetX = Math.round(x);
             int targetY = Math.round(y);
             boolean longPress = event.getEventTime() - event.getDownTime() >= 500;
             if (pointerMoved) {
                 cancelPendingTap();
-                requestAction("mouse_move", mouseMoveArgs(targetX, targetY));
+                requestAction("mouse_drag", mouseDragArgs(
+                    Math.round(startX), Math.round(startY), targetX, targetY, "left"));
             } else if (longPress) {
                 cancelPendingTap();
                 requestAction("mouse_click", mouseClickArgs(targetX, targetY, "right", 1));
@@ -213,7 +219,7 @@ public final class MainActivity extends Activity {
             return true;
         });
 
-        controlPanel.addView(hint("Drag to move · Tap for left-click · Double-tap for double-click · Hold for right-click. Each action needs approval."));
+        controlPanel.addView(hint("Drag to move or resize · Tap for left-click · Double-tap for double-click · Hold for right-click. Each action needs approval."));
 
         LinearLayout keyRow = new LinearLayout(this);
         keyRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -396,6 +402,18 @@ public final class MainActivity extends Activity {
         try {
             args.put("x", x);
             args.put("y", y);
+        } catch (Exception ignored) {}
+        return args;
+    }
+
+    private JSONObject mouseDragArgs(int fromX, int fromY, int toX, int toY, String button) {
+        JSONObject args = new JSONObject();
+        try {
+            args.put("from_x", fromX);
+            args.put("from_y", fromY);
+            args.put("to_x", toX);
+            args.put("to_y", toY);
+            args.put("button", button);
         } catch (Exception ignored) {}
         return args;
     }

@@ -2,6 +2,7 @@ export const TOOL_ACCESS = Object.freeze({
   screenshot: 'read',
   get_window_list: 'read',
   mouse_move: 'write',
+  mouse_drag: 'write',
   mouse_click: 'write',
   type_text: 'write',
   key_press: 'write'
@@ -59,6 +60,24 @@ export function validateToolArguments(tool, args = {}) {
       coordinate(args.x, 'x');
       coordinate(args.y, 'y');
       return { x: args.x, y: args.y };
+    case 'mouse_drag': {
+      assertOnlyKeys(args, ['from_x', 'from_y', 'to_x', 'to_y', 'button']);
+      coordinate(args.from_x, 'from_x');
+      coordinate(args.from_y, 'from_y');
+      coordinate(args.to_x, 'to_x');
+      coordinate(args.to_y, 'to_y');
+      const button = args.button ?? 'left';
+      if (!['left', 'right', 'middle'].includes(button)) {
+        throw new TypeError('button must be left, right or middle');
+      }
+      return {
+        from_x: args.from_x,
+        from_y: args.from_y,
+        to_x: args.to_x,
+        to_y: args.to_y,
+        button
+      };
+    }
     case 'mouse_click': {
       assertOnlyKeys(args, ['x', 'y', 'button', 'click_count']);
       coordinate(args.x, 'x');
