@@ -1,54 +1,56 @@
-# PocketPC AI — Architecture and safety boundaries
+# PocketPC AI — Hybrid architecture
 
-## Components
+## Product goal
 
-### Windows Agent
-- Small, user-visible background application with tray icon and clear connected/disconnected state.
-- Responsible for screen capture, input forwarding, and separately permissioned local capabilities.
-- Uses a low-resource design: bounded frame rate/resolution, adaptive quality, idle throttling, cancellation, and explicit cleanup.
-- Does not host a large language model or expose a general-purpose command shell in the MVP.
+Android and Web clients control a user-authorized Windows Agent. AI Studio may later connect through a narrow, separately permissioned API. The two products keep separate code, credentials, data stores, and release workflows.
 
-### Android client
-- Device pairing, PC list, remote screen, touch-to-pointer mapping, keyboard entry, and session controls.
-- Local storage for device identity and revocable session metadata.
-- Clear disconnect and permission indicators.
+## Initial implementation
 
-### Web client
-- Responsive browser interface with the same project/device/session model as Android.
-- Browser permission limits are respected; no assumption of unrestricted local PC access.
+### Windows-local service
+- Node.js service with a loopback-only HTTP listener.
+- Reads HopToDesk's local MCP discovery file; validates that its WebSocket endpoint is loopback.
+- Uses JSON-RPC 2.0 and the documented MCP protocol version.
+- Exposes only screenshot, window-list, mouse, and keyboard tools.
+- Does not expose a shell, arbitrary process execution, file-system browsing, or hidden capture.
 
-### Connection service
-- LAN-first discovery and connection.
-- Internet relay can be added later for networks where direct connections are unavailable.
-- Device identity, short-lived pairing, encrypted transport, rate limits, replay protection, and session revocation are required design gates.
-- Do not expose an unauthenticated listening endpoint to the public internet.
+### Web panel
+- Responsive mobile-first layout.
+- Connection state, screen preview, window list, action requests, and approval controls.
+- Uses same-origin HTTP requests to the local service.
+- Does not contain or receive the HopToDesk MCP token.
 
-### AI Agent Orchestrator
-- Receives a user task, prepares a proposed plan, and identifies required capabilities.
-- A permission broker maps actions to narrow scopes such as screen view, mouse/keyboard, clipboard, or selected file access.
-- Any change-making action is shown to the user and requires explicit approval.
-- Destructive, account/security-sensitive, or broad system changes are outside the MVP.
-- Audit records should contain action metadata and outcomes, not passwords, access tokens, or unnecessary screen contents.
+### Permission broker
+- Read and write tools are classified separately.
+- Write actions require a pending proposal, explicit approval, and a single-use execution.
+- Proposals expire after two minutes.
+- Tool names and arguments are allowlisted and validated on the service, not trusted from the browser.
 
-## Suggested implementation boundaries
+## Provider strategy
 
-- Android: Kotlin/Compose or the existing Android client stack selected during implementation.
-- Web: a separate responsive client using a shared typed API contract.
-- Windows: a lightweight native Agent with the smallest viable permission surface.
-- Real-time display/input: evaluate maintained, license-compatible remote-desktop foundations; compare latency, Android/Web support, encryption, relay options, and resource use before selecting one.
-- Backend: identity, pairing, device registry, relay coordination, revocation, and audit metadata.
-- AI integration: consume AI Studio through an explicit connector/API. Do not import AI Studio internals or share credentials between products.
+| Provider | Strength adopted | Integration status |
+|---|---|---|
+| HopToDesk | Android/Windows/web coverage, direct remote desktop, local MCP tool interface | Local MCP adapter implemented |
+| RustDesk | P2P and self-hostable relay/rendezvous design | Evaluation only |
+| MeshCentral | Browser-first device management and fleet view | Evaluation only |
+| Apache Guacamole | HTML5 browser gateway for RDP/VNC/SSH | Evaluation only |
 
-## Acceptance gates
+No upstream implementation source is copied. See THIRD_PARTY_NOTICES.md before adding or packaging any component.
 
-- Pairing can be revoked from either side.
-- A session shows which PC is connected and when it is active.
-- Screen view and control permissions can be independently disabled.
-- AI cannot execute a change without a visible approval decision.
-- Disconnect immediately stops input forwarding and screen streaming.
-- Low-memory Windows machines remain responsive under adaptive quality settings.
-- Security and license reviews pass before public distribution.
+## Planned next stages
 
-## Status
+1. Android client and device identity.
+2. TLS-protected remote transport with QR pairing, short-lived credentials, revocation, and replay protection.
+3. Live screen streaming and touch/keyboard mapping.
+4. Provider adapters for selected external engines.
+5. File transfer and clipboard, each with independent permission scopes.
+6. AI task planner that produces an action plan and pauses for approval before each change.
+7. Optional AI Studio connector using a documented API and separate credentials.
 
-Architecture proposal only. These are requirements and evaluation criteria, not implemented features.
+## Non-negotiable security gates
+
+- The current local service must not be exposed directly to a LAN or the public internet.
+- Remote transport must use authenticated TLS and revocable device pairing before the service can bind beyond loopback.
+- Disconnect must immediately stop input forwarding and screen streaming.
+- Screen viewing, input control, clipboard, and file access remain separate permissions.
+- No AI-generated command may bypass the human approval path.
+- Audit records retain action metadata and outcomes, not passwords, tokens, or unnecessary screen contents.

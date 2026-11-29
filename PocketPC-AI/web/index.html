@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>PocketPC AI</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">P</div>
+      <div>
+        <strong>PocketPC AI</strong>
+        <span>Android · Web · Windows</span>
+      </div>
+    </div>
+    <div class="status-wrap">
+      <span id="status-dot" class="status-dot"></span>
+      <span id="connection-status">Bağlı değil</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="intro">
+      <p class="eyebrow">REMOTE CONTROL WORKSPACE</p>
+      <h1>Bilgisayarın, cebindeki kontrol panelinde.</h1>
+      <p class="muted">Önce güvenli bağlantı, sonra ekran ve kontrol. Her değişiklik açık onay ister.</p>
+    </section>
+
+    <section class="card connection-card">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">01 / BAĞLANTI</p>
+          <h2>Kontrol motoru</h2>
+        </div>
+        <span class="tag">Yerel MVP</span>
+      </div>
+      <div class="provider-main">
+        <div class="provider-icon">H</div>
+        <div class="provider-copy">
+          <strong>HopToDesk MCP</strong>
+          <p>Bu Windows bilgisayardaki HopToDesk'in yerel MCP servisine bağlanır.</p>
+        </div>
+        <button id="connect-button" class="primary">Bağlan</button>
+      </div>
+      <div class="button-row">
+        <button id="disconnect-button" class="secondary" disabled>Bağlantıyı kes</button>
+        <button id="refresh-button" class="ghost">Durumu yenile</button>
+      </div>
+      <p id="connection-help" class="helper">HopToDesk açık olmalı. Gerekirse HOPTODESK_MCP_CONFIG ile mcp.json yolunu belirt.</p>
+    </section>
+
+    <section class="grid-two">
+      <section class="card">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">02 / EKRAN</p>
+            <h2>Bilgisayar görünümü</h2>
+          </div>
+        </div>
+        <div class="screen-frame">
+          <div id="screen-placeholder" class="screen-placeholder">
+            <span class="screen-symbol">▣</span>
+            <strong>Ekran henüz alınmadı</strong>
+            <span>Bağlanıp “Ekranı yenile” düğmesine bas.</span>
+          </div>
+          <img id="screen-image" alt="Bağlı bilgisayarın ekran görüntüsü" hidden>
+        </div>
+        <div class="button-row">
+          <button id="screenshot-button" class="secondary" disabled>Ekranı yenile</button>
+          <button id="windows-button" class="ghost" disabled>Açık pencereler</button>
+        </div>
+        <pre id="window-output" class="output" hidden></pre>
+      </section>
+
+      <section class="card">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">03 / ONAYLI KONTROL</p>
+            <h2>İşlem isteği</h2>
+          </div>
+          <span class="tag warning">Her işlem onaylı</span>
+        </div>
+        <form id="type-form" class="control-form">
+          <label for="type-text">Bilgisayara yazılacak metin</label>
+          <textarea id="type-text" rows="3" maxlength="1200" placeholder="Metni buraya yaz..."></textarea>
+          <button class="secondary" type="submit" disabled>Yazma isteği oluştur</button>
+        </form>
+        <div class="form-divider"></div>
+        <form id="click-form" class="control-form">
+          <label>Fare tıklaması</label>
+          <div class="coordinate-row">
+            <input id="click-x" type="number" min="0" max="16384" value="500" aria-label="X koordinatı">
+            <input id="click-y" type="number" min="0" max="16384" value="350" aria-label="Y koordinatı">
+            <select id="click-button" aria-label="Fare düğmesi">
+              <option value="left">Sol</option>
+              <option value="right">Sağ</option>
+              <option value="middle">Orta</option>
+            </select>
+          </div>
+          <button class="secondary" type="submit" disabled>Tıklama isteği oluştur</button>
+        </form>
+        <div id="approval-area" class="approval-area" aria-live="polite">
+          <p class="muted">Henüz bekleyen bir işlem yok.</p>
+        </div>
+      </section>
+    </section>
+
+    <section class="card">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">04 / MOTORLAR</p>
+          <h2>Diğer açık kaynak seçenekleri</h2>
+        </div>
+      </div>
+      <div id="provider-list" class="provider-list">
+        <p class="muted">Motorlar yükleniyor...</p>
+      </div>
+      <p class="helper">Bu projelerden kod kopyalanmadı. İlk bağlantı adaptörü HopToDesk MCP; diğerleri sağlayıcı seçimi için listeleniyor.</p>
+    </section>
+
+    <section class="notice">
+      <strong>Güvenlik sınırı</strong>
+      <p>Bu ilk sürüm yalnızca Windows bilgisayarda 127.0.0.1 üzerinden çalışır. Telefon veya internet üzerinden erişim, TLS ve cihaz eşleştirme tamamlanana kadar kapalıdır.</p>
+    </section>
+  </main>
+
+  <footer>POCKETPC AI · FOUNDATION 0.1.0</footer>
+</body>
+</html>
