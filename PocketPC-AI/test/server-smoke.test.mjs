@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { request as httpRequest } from 'node:http';
 import { createServer } from 'node:net';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,6 +10,24 @@ import { fileURLToPath } from 'node:url';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+function requestWithHostHeader(url, hostHeader) {
+  const target = new URL(url);
+  return new Promise((resolve, reject) => {
+    const request = httpRequest({
+      hostname: target.hostname,
+      port: Number(target.port),
+      path: target.pathname,
+      method: 'GET',
+      headers: { Host: hostHeader }
+    }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    });
+    request.once('error', reject);
+    request.end();
+  });
+}
 
 async function reservePort() {
   const server = createServer();
@@ -99,8 +118,9 @@ test('the real local service starts, serves its UI, and keeps LAN pairing disabl
   assert.equal(pairResponse.status, 403);
   assert.match((await pairResponse.json()).error, /Enable the explicit LAN TLS mode/);
 
-  const hostileHostResponse = await fetch(baseUrl + '/api/health', {
-    headers: { Host: 'untrusted.example:' + port }
-  });
-  assert.equal(hostileHostResponse.status, 403);
+  const hostileHostStatus = await requestWithHostHeader(
+    baseUrl + '/api/health',
+    'untrusted.example:' + port
+  );
+  assert.equal(hostileHostStatus, 403);
 });
