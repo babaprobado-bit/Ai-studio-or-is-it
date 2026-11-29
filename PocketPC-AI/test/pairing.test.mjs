@@ -117,3 +117,19 @@ test('a successful pairing allows the local panel to request another one-time co
   assert.match(next.code, /^\d{6}$/);
   assert.ok(next.expiresAt > Date.now());
 });
+
+
+test('the local panel can rotate a code after the attempt limit is reached', async (t) => {
+  const { manager } = await makeManager(t, { maxAttempts: 2 });
+  const first = manager.getPairingInfo();
+  await assert.rejects(manager.pair({
+    code: '111111', deviceName: 'Bad one', remoteAddress: '192.168.1.22'
+  }));
+  await assert.rejects(manager.pair({
+    code: '222222', deviceName: 'Bad two', remoteAddress: '192.168.1.22'
+  }));
+  const refreshed = manager.getPairingInfo();
+  assert.match(refreshed.code, /^\d{6}$/);
+  assert.ok(refreshed.expiresAt > Date.now());
+  assert.equal(refreshed.attemptsRemaining, 2);
+});
