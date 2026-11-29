@@ -48,6 +48,10 @@ public final class MainActivity extends Activity {
     private float pointerDownX;
     private float pointerDownY;
     private boolean pointerMoved;
+    private Runnable pendingSingleClick;
+    private long pendingTapTime;
+    private int pendingTapX;
+    private int pendingTapY;
 
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
@@ -186,16 +190,18 @@ public final class MainActivity extends Activity {
             int targetY = Math.round(y);
             boolean longPress = event.getEventTime() - event.getDownTime() >= 500;
             if (pointerMoved) {
+                cancelPendingTap();
                 requestAction("mouse_move", mouseMoveArgs(targetX, targetY));
+            } else if (longPress) {
+                cancelPendingTap();
+                requestAction("mouse_click", mouseClickArgs(targetX, targetY, "right", 1));
             } else {
-                requestAction("mouse_click", mouseClickArgs(
-                    targetX, targetY, longPress ? "right" : "left"
-                ));
+                handleScreenTap(targetX, targetY, event.getEventTime());
             }
             return true;
         });
 
-        controlPanel.addView(hint("Drag to move the pointer · Tap for left-click · Hold for right-click. Each action needs approval."));
+        controlPanel.addView(hint("Drag to move · Tap for left-click · Double-tap for double-click · Hold for right-click. Each action needs approval."));
 
         LinearLayout keyRow = new LinearLayout(this);
         keyRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -321,15 +327,56 @@ public final class MainActivity extends Activity {
         io.execute(task);
     }
 
-    private JSONObject mouseClickArgs(int x, int y, String button) {
+    private JSONObject mouseClickArgs(int x, int y, String button, int clickCount) {
         JSONObject args = new JSONObject();
         try {
             args.put("x", x);
             args.put("y", y);
             args.put("button", button);
-            args.put("click_count", 1);
+            args.put("click_count", clickCount);
         } catch (Exception ignored) {}
         return args;
+    }
+
+    private void handleScreenTap(int x, int y, long eventTime) {
+        if (pendingSingleClick != null) {
+            long elapsed = eventTime - pendingTapTime;
+            float dx = x - pendingTapX;
+            float dy = y - pendingTapY;
+            if (elapsed >= 0 && elapsed <= 360 && Math.sqrt(dx * dx + dy * dy) <= dp(24)) {
+                mainHandler.removeCallbacks(pendingSingleClick);
+                pendingSingleClick = null;
+                pendingTapTime = 0;
+                requestAction("mouse_click", mouseClickArgs(x, y, "left", 2));
+                return;
+            }
+            flushPendingTap();
+        }
+
+        pendingTapX = x;
+        pendingTapY = y;
+        pendingTapTime = eventTime;
+        pendingSingleClick = () -> {
+            pendingSingleClick = null;
+            pendingTapTime = 0;
+            requestAction("mouse_click", mouseClickArgs(x, y, "left", 1));
+        };
+        mainHandler.postDelayed(pendingSingleClick, 360);
+    }
+
+    private void flushPendingTap() {
+        if (pendingSingleClick == null) return;
+        mainHandler.removeCallbacks(pendingSingleClick);
+        pendingSingleClick = null;
+        pendingTapTime = 0;
+        requestAction("mouse_click", mouseClickArgs(pendingTapX, pendingTapY, "left", 1));
+    }
+
+    private void cancelPendingTap() {
+        if (pendingSingleClick == null) return;
+        mainHandler.removeCallbacks(pendingSingleClick);
+        pendingSingleClick = null;
+        pendingTapTime = 0;
     }
 
     private JSONObject mouseMoveArgs(int x, int y) {
@@ -609,6 +656,7 @@ public final class MainActivity extends Activity {
     protected void onStop() {
         boolean wasLive = livePreviewRunning;
         stopLivePreview();
+        cancelPendingTap();
         if (wasLive && statusView != null) {
             setStatus("Live preview paused while the app is in the background.", false);
         }
