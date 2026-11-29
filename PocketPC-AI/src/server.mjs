@@ -15,6 +15,7 @@ import { getProviderCatalog } from './providers.mjs';
 import { WebSocketServer } from 'ws';
 import { StreamSignaling } from './stream-signaling.mjs';
 import { isLoopbackAddress, isRequestAllowed } from './network-policy.mjs';
+import { createAllowedAiStudioOrigins, isAllowedAiStudioOrigin, applyAiStudioCors } from './ai-studio-origin.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ROOT = resolve(ROOT, 'web');
@@ -24,6 +25,7 @@ const LOCAL_STATE_DIR = process.env.POCKETPC_DATA_DIR
 const PORT = Number(process.env.PORT || 8787);
 const LOCAL_PANEL_PORT = Number(process.env.LOCAL_PANEL_PORT || 8788);
 const LAN_MODE = process.argv.includes('--lan');
+const AI_STUDIO_ORIGINS = createAllowedAiStudioOrigins();
 
 if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) {
   throw new Error('PORT must be an integer between 1024 and 65535');
@@ -70,7 +72,8 @@ function requestAllowed(request, secure) {
     lanMode: LAN_MODE,
     port: PORT,
     localPanelPort: LOCAL_PANEL_PORT,
-    localIPv4Addresses: localIPv4Addresses()
+    localIPv4Addresses: localIPv4Addresses(),
+    allowedOrigins: [...AI_STUDIO_ORIGINS]
   });
 }
 
@@ -229,7 +232,7 @@ async function handleApi(request, response, url) {
   if (!localRequest && !authenticatedDevice) {
     return sendJson(response, 401, { error: 'Pair this device with the Windows agent first' });
   }
-  const actorId = localRequest ? 'local' : authenticatedDevice.id;
+  const actorId = authenticatedDevice ? authenticatedDevice.id : (localRequest ? 'local' : 'unknown');
 
   if (method === 'POST' && pathname === '/api/stream/viewer-ticket') {
     if (!LAN_MODE || localRequest || !authenticatedDevice) {
@@ -385,8 +388,24 @@ if (LAN_MODE) {
 
 function routeRequest(request, response) {
   const secure = Boolean(request.socket.encrypted);
+  const origin = request.headers?.origin || '';
+  const localPanelRequest = Number(request.socket.localPort) === LOCAL_PANEL_PORT &&
+    isLoopbackAddress(request.socket.remoteAddress);
+
+  if (request.method === 'OPTIONS') {
+    const allowed = LAN_MODE && localPanelRequest &&
+      isAllowedAiStudioOrigin(origin, AI_STUDIO_ORIGINS) &&
+      applyAiStudioCors(request, response, AI_STUDIO_ORIGINS);
+    if (!allowed) return sendJson(response, 403, { error: 'AI Studio origin is not allowed to access the local PocketPC panel' });
+    response.writeHead(204, { 'Content-Length': '0' });
+    return response.end();
+  }
+
   if (!requestAllowed(request, secure)) {
     return sendJson(response, 403, { error: 'Request rejected by local network policy' });
+  }
+  if (LAN_MODE && localPanelRequest && isAllowedAiStudioOrigin(origin, AI_STUDIO_ORIGINS)) {
+    applyAiStudioCors(request, response, AI_STUDIO_ORIGINS);
   }
 
   void (async () => {
