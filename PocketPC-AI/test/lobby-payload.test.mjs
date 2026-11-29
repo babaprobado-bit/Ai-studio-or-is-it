@@ -15,9 +15,18 @@ test('creates a versioned QR payload with the LAN endpoint, TLS pin and one-time
   assert.equal([...payload.searchParams.keys()].length, 4);
 });
 
-test('rejects public, insecure or malformed lobby data', () => {
-  for (const address of ['http://192.168.1.24:8787', 'https://example.com:8787', 'https://8.8.8.8:8787', 'https://192.168.1.24:9999']) {
-    assert.throws(() => createLobbyPayload({ address, fingerprint, code: '482915' }));
+test('rejects public, insecure, malformed and non-canonical private IPv4 lobby data', () => {
+  for (const address of [
+    'http://192.168.1.24:8787',
+    'https://example.com:8787',
+    'https://8.8.8.8:8787',
+    'https://192.168.1.24:9999',
+    'https://192.168.1.999:8787',
+    'https://10.0.0.256:8787',
+    'https://172.32.0.1:8787',
+    'https://192.168.1.1.2:8787'
+  ]) {
+    assert.throws(() => createLobbyPayload({ address, fingerprint, code: '482915' }), address);
   }
   assert.throws(() => createLobbyPayload({ address: 'https://192.168.1.24:8787', fingerprint: 'bad', code: '482915' }));
   assert.throws(() => createLobbyPayload({ address: 'https://192.168.1.24:8787', fingerprint, code: '123' }));
