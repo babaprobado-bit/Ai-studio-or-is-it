@@ -49,10 +49,10 @@ $config = [ordered]@{
 $configPath = Join-Path $stateDir "lan-config.json"
 $config | ConvertTo-Json -Depth 4 | Set-Content -Path $configPath -Encoding UTF8
 
-# Restrict the private key export and pairing registry to the current Windows user.
-$currentUser = "$env:USERDOMAIN\$env:USERNAME"
-$grant = $currentUser + ":(OI)(CI)F"
-& icacls $stateDir /inheritance:r /grant:r $grant | Out-Null
+# Restrict the private key export, passphrase, and pairing registry to this Windows user.
+$currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$grant = "*" + $currentSid + ":(OI)(CI)F"
+& icacls $stateDir /inheritance:r /grant:r $grant /T /C | Out-Null
 if ($LASTEXITCODE -ne 0) {
     throw "Could not restrict the local certificate folder permissions."
 }
