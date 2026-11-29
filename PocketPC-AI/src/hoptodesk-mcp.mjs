@@ -5,28 +5,20 @@ import WebSocket from 'ws';
 
 const PROTOCOL_VERSION = '2024-11-05';
 const SUPPORTED_TOOLS = new Set([
-  'screenshot',
-  'get_window_list',
-  'mouse_move',
-  'mouse_click',
-  'type_text',
-  'key_press'
+  'screenshot', 'get_window_list', 'mouse_move',
+  'mouse_click', 'type_text', 'key_press'
 ]);
 
 function candidateConfigPaths() {
   const paths = [];
-  if (process.env.HOPTODESK_MCP_CONFIG) {
-    paths.push(process.env.HOPTODESK_MCP_CONFIG);
-  }
+  if (process.env.HOPTODESK_MCP_CONFIG) paths.push(process.env.HOPTODESK_MCP_CONFIG);
   const appData = process.env.APPDATA;
   const localAppData = process.env.LOCALAPPDATA;
   if (appData) {
     paths.push(join(appData, 'HopToDesk', 'config', 'mcp.json'));
     paths.push(join(appData, 'HopToDesk', 'mcp.json'));
   }
-  if (localAppData) {
-    paths.push(join(localAppData, 'HopToDesk', 'config', 'mcp.json'));
-  }
+  if (localAppData) paths.push(join(localAppData, 'HopToDesk', 'config', 'mcp.json'));
   paths.push(join(homedir(), '.config', 'hoptodesk', 'mcp.json'));
   return [...new Set(paths)];
 }
@@ -34,16 +26,15 @@ function candidateConfigPaths() {
 async function readDiscoveryConfig() {
   for (const path of candidateConfigPaths()) {
     try {
-      const raw = await readFile(path, 'utf8');
-      const config = JSON.parse(raw);
-      const token = config.token;
+      const config = JSON.parse(await readFile(path, 'utf8'));
       const endpoint = new URL(config.url);
-      const loopback = ['127.0.0.1', 'localhost', '::1'].includes(endpoint.hostname);
+      const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(endpoint.hostname);
       if (!loopback || endpoint.protocol !== 'ws:' ||
-          typeof token !== 'string' || token.length < 16 || token.length > 256) {
-        throw new Error('Unsafe HopToDesk MCP discovery configuration');
+          typeof config.token !== 'string' || config.token.length < 16 ||
+          config.token.length > 256 || config.mcp_version !== PROTOCOL_VERSION) {
+        throw new Error('HopToDesk MCP discovery file has an unsupported or unsafe configuration');
       }
-      return { url: endpoint.toString(), token };
+      return { url: endpoint.toString(), token: config.token };
     } catch (error) {
       if (error?.code === 'ENOENT') continue;
       if (error instanceof SyntaxError) {
@@ -64,8 +55,7 @@ export class HopToDeskMcpClient {
 
   getStatus() {
     return {
-      connected: Boolean(this.#socket && this.#socket.readyState === WebSocket.OPEN &&
-        this.#connectedAt),
+      connected: Boolean(this.#socket && this.#socket.readyState === WebSocket.OPEN && this.#connectedAt),
       connectedAt: this.#connectedAt,
       tools: [...this.#tools]
     };
@@ -74,68 +64,60 @@ export class HopToDeskMcpClient {
   async connect() {
     if (this.getStatus().connected) return this.getStatus();
     await this.disconnect();
-    const config = await readDiscoveryConfig();
-    const socket = new WebSocket(config.url, { handshakeTimeout: 8000 });
-    this.#socket = socket;
 
-    socket.on('message', (buffer) => this.#handleMessage(buffer));
-    socket.on('close', () => {
-      this.#connectedAt = null;
-      this.#tools.clear();
-      this.#rejectPending(new Error('HopToDesk MCP connection closed'));
-    });
-    socket.on('error', () => {
-      this.#rejectPending(new Error('HopToDesk MCP connection error'));
-    });
+    try {
+      const config = await readDiscoveryConfig();
+      const socket = new WebSocket(config.url, { handshakeTimeout: 8000 });
+      this.#socket = socket;
 
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('HopToDesk MCP connection timed out')), 9000);
-      socket.once('open', () => {
-        clearTimeout(timer);
-        resolve();
+      socket.on('message', (buffer) => this.#handleMessage(buffer));
+      socket.on('close', () => {
+        this.#connectedAt = null;
+        this.#tools.clear();
+        this.#rejectPending(new Error('HopToDesk MCP connection closed'));
       });
-      socket.once('error', (error) => {
-        clearTimeout(timer);
-        reject(error);
+      socket.on('error', () => {
+        this.#rejectPending(new Error('HopToDesk MCP connection error'));
       });
-    });
 
-    socket.send(JSON.stringify({ auth: config.token }));
-    await this.#request('initialize', {
-      protocolVersion: PROTOCOL_VERSION,
-      capabilities: {},
-      clientInfo: { name: 'PocketPC AI', version: '0.1.0' }
-    });
-    socket.send(JSON.stringify({
-      jsonrpc: '2.0',
-      method: 'notifications/initialized'
-    }));
-    const result = await this.#request('tools/list', {});
-    const names = Array.isArray(result?.tools)
-      ? result.tools.map((tool) => tool?.name).filter((name) => SUPPORTED_TOOLS.has(name))
-      : [];
-    this.#tools = new Set(names);
-    this.#connectedAt = new Date().toISOString();
-    return this.getStatus();
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('HopToDesk MCP connection timed out')), 9000);
+        socket.once('open', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        socket.once('error', (error) => {
+          clearTimeout(timer);
+          reject(error);
+        });
+      });
+
+      socket.send(JSON.stringify({ auth: config.token }));
+      await this.#request('initialize', {
+        protocolVersion: PROTOCOL_VERSION,
+        capabilities: {},
+        clientInfo: { name: 'PocketPC AI', version: '0.1.0' }
+      });
+      socket.send(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }));
+      const result = await this.#request('tools/list', {});
+      const names = Array.isArray(result?.tools)
+        ? result.tools.map((tool) => tool?.name).filter((name) => SUPPORTED_TOOLS.has(name))
+        : [];
+      this.#tools = new Set(names);
+      this.#connectedAt = new Date().toISOString();
+      return this.getStatus();
+    } catch (error) {
+      await this.disconnect().catch(() => {});
+      throw error;
+    }
   }
 
   async callTool(name, args = {}) {
-    if (!SUPPORTED_TOOLS.has(name)) {
-      throw new Error('This MCP tool is not enabled in PocketPC AI');
-    }
-    if (!this.getStatus().connected) {
-      throw new Error('Connect HopToDesk MCP before calling a tool');
-    }
-    if (!this.#tools.has(name)) {
-      throw new Error('HopToDesk does not expose the required tool: ' + name);
-    }
-    const result = await this.#request('tools/call', {
-      name,
-      arguments: args
-    });
-    if (result?.isError) {
-      throw new Error('HopToDesk reported that the requested action failed');
-    }
+    if (!SUPPORTED_TOOLS.has(name)) throw new Error('This MCP tool is not enabled in PocketPC AI');
+    if (!this.getStatus().connected) throw new Error('Connect HopToDesk MCP before calling a tool');
+    if (!this.#tools.has(name)) throw new Error('HopToDesk does not expose the required tool: ' + name);
+    const result = await this.#request('tools/call', { name, arguments: args });
+    if (result?.isError) throw new Error('HopToDesk reported that the requested action failed');
     return result;
   }
 
@@ -147,9 +129,12 @@ export class HopToDeskMcpClient {
     this.#rejectPending(new Error('HopToDesk MCP disconnected'));
     if (socket && socket.readyState < WebSocket.CLOSING) {
       await new Promise((resolve) => {
-        socket.once('close', resolve);
+        const timer = setTimeout(resolve, 500);
+        socket.once('close', () => {
+          clearTimeout(timer);
+          resolve();
+        });
         socket.close();
-        setTimeout(resolve, 500);
       });
     }
   }
@@ -166,40 +151,22 @@ export class HopToDeskMcpClient {
         reject(new Error('HopToDesk MCP request timed out: ' + method));
       }, 15000);
       this.#pending.set(String(id), {
-        resolve: (value) => {
-          clearTimeout(timer);
-          resolve(value);
-        },
-        reject: (error) => {
-          clearTimeout(timer);
-          reject(error);
-        }
+        resolve: (value) => { clearTimeout(timer); resolve(value); },
+        reject: (error) => { clearTimeout(timer); reject(error); }
       });
-      socket.send(JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        method,
-        params
-      }));
+      socket.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
     });
   }
 
   #handleMessage(buffer) {
     let message;
-    try {
-      message = JSON.parse(buffer.toString('utf8'));
-    } catch {
-      return;
-    }
+    try { message = JSON.parse(buffer.toString('utf8')); } catch { return; }
     if (message?.id === undefined || message?.id === null) return;
     const pending = this.#pending.get(String(message.id));
     if (!pending) return;
     this.#pending.delete(String(message.id));
-    if (message.error) {
-      pending.reject(new Error(message.error.message || 'HopToDesk MCP request failed'));
-    } else {
-      pending.resolve(message.result);
-    }
+    if (message.error) pending.reject(new Error(message.error.message || 'HopToDesk MCP request failed'));
+    else pending.resolve(message.result);
   }
 
   #rejectPending(error) {
