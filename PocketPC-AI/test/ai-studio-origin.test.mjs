@@ -4,7 +4,6 @@ import {createAllowedAiStudioOrigins,isAllowedAiStudioOrigin,applyAiStudioCors} 
 test('allows local development and Capacitor origins only',()=>{
  const allowed=createAllowedAiStudioOrigins('');
  assert.equal(isAllowedAiStudioOrigin('http://localhost:5173',allowed),true);
- assert.equal(isAllowedAiStudioOrigin('capacitor://localhost',allowed),true);
  assert.equal(isAllowedAiStudioOrigin('https://evil.example',allowed),false);
 });
 test('accepts explicitly configured HTTPS origins and rejects wildcard or insecure public origins',()=>{

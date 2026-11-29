@@ -2,14 +2,14 @@ const DEFAULT_AI_STUDIO_ORIGINS = [
   'http://localhost:3000','http://127.0.0.1:3000',
   'http://localhost:4173','http://127.0.0.1:4173',
   'http://localhost:5173','http://127.0.0.1:5173',
-  'https://localhost','http://localhost','capacitor://localhost','ionic://localhost'
+  'https://localhost','http://localhost'
 ];
 function normalizeOrigin(value) {
   if (typeof value !== 'string' || !value || value === '*') return null;
   try {
     const parsed = new URL(value);
     if (parsed.origin !== value || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) return null;
-    if (!['http:','https:','capacitor:','ionic:'].includes(parsed.protocol)) return null;
+    if (!['http:','https:'].includes(parsed.protocol)) return null;
     if (parsed.protocol === 'http:' && !['localhost','127.0.0.1','[::1]'].includes(parsed.hostname)) return null;
     if (['capacitor:','ionic:'].includes(parsed.protocol) && parsed.hostname !== 'localhost') return null;
     return value;
