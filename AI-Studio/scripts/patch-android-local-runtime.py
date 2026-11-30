@@ -140,6 +140,11 @@ java_root = ANDROID / "app" / "src" / "main" / "java" / "com" / "aistudio" / "al
 java_root.mkdir(parents=True, exist_ok=True)
 shutil.copy2(plugin_source, java_root / "LocalLlmPlugin.kt")
 
+pocketpc_plugin_source = REPO / "android-local-runtime" / "PocketPcNativePlugin.kt"
+if not pocketpc_plugin_source.is_file():
+    raise SystemExit("android-local-runtime/PocketPcNativePlugin.kt is missing.")
+shutil.copy2(pocketpc_plugin_source, java_root / "PocketPcNativePlugin.kt")
+
 activities = list((ANDROID / "app" / "src" / "main" / "java").rglob("MainActivity.java"))
 if not activities:
     activities = list((ANDROID / "app" / "src" / "main" / "java").rglob("MainActivity.kt"))
@@ -218,6 +223,38 @@ if "LocalLlmPlugin" not in content:
     }
 """
             content = content[:class_match.end()] + method + content[class_match.end():]
+    write(activity, content)
+
+# Register the certificate-pinned PocketPC HTTPS bridge in the generated app.
+content = activity.read_text(encoding="utf-8")
+if "PocketPcNativePlugin" not in content:
+    package_match = re.search(r"^package\s+[^;\n]+;?", content, re.M)
+    if not package_match:
+        raise SystemExit("MainActivity package declaration missing for PocketPC plugin.")
+    if activity.suffix == ".java":
+        import_line = "import com.aistudio.alpha1.PocketPcNativePlugin;"
+        if import_line not in content:
+            content = content[:package_match.end()] + "\n" + import_line + content[package_match.end():]
+        if "super.onCreate(savedInstanceState);" in content:
+            content = content.replace(
+                "super.onCreate(savedInstanceState);",
+                "registerPlugin(PocketPcNativePlugin.class);\n        super.onCreate(savedInstanceState);",
+                1
+            )
+        else:
+            raise SystemExit("MainActivity Java onCreate was not prepared by the LocalLlm patch.")
+    else:
+        import_line = "import com.aistudio.alpha1.PocketPcNativePlugin"
+        if import_line not in content:
+            content = content[:package_match.end()] + "\n" + import_line + content[package_match.end():]
+        if "super.onCreate(savedInstanceState)" in content:
+            content = content.replace(
+                "super.onCreate(savedInstanceState)",
+                "registerPlugin(PocketPcNativePlugin::class.java)\n        super.onCreate(savedInstanceState)",
+                1
+            )
+        else:
+            raise SystemExit("MainActivity Kotlin onCreate was not prepared by the LocalLlm patch.")
     write(activity, content)
 
 # Include upstream license and notice files in the APK assets when present.

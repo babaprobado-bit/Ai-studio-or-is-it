@@ -38,3 +38,15 @@ Multiple exact origins can be comma-separated. Wildcards and insecure public HTT
 - Only GUI tools are offered to the model. Shell, command execution, installation, deletion and security-setting changes are excluded from the agent prompt.
 - Every action still passes through PocketPC's permission broker, with separate approval and execution clicks.
 - CI builds and tests do not replace a physical Windows end-to-end test.
+
+
+## AI Studio Android app pairing
+The native AI Studio Android APK uses a Capacitor bridge named \`PocketPcNative\` to contact the Windows lobby directly over HTTPS on port 8787. It does not use Android's own \`127.0.0.1\` address and does not rely on browser CORS.
+
+1. Put the Android phone and Windows PC on the same private Wi-Fi.
+2. In the AI Studio Android app, open **Bilgisayar kontrolü**.
+3. Enter the Windows PocketPC HTTPS address shown by the lobby (for example \`https://192.168.1.20:8787\`), the full SHA-256 TLS certificate fingerprint, and the six-digit lobby code.
+4. The native bridge accepts only private IPv4 HTTPS PocketPC endpoints on port 8787 and pins the presented certificate to the exact SHA-256 fingerprint. A mismatch stops the connection.
+5. The paired token is stored through AI Studio's existing secure-storage provider. The address and certificate fingerprint are stored as non-secret connection metadata.
+
+The native bridge exposes only the PocketPC health, pairing, session, screenshot/window-read, HopToDesk-connect, unpair, and permission-broker action endpoints. It does not expose shell access or an alternate way around the separate approval and execution steps. The Android APK must be rebuilt so the Gradle patcher copies and registers \`PocketPcNativePlugin.kt\`.

@@ -1,7 +1,11 @@
 import { describePocketPcError, parseComputerDecision } from './computer-control-contract.js';
+import { registerPlugin } from '@capacitor/core';
+
+const PocketPcNative = registerPlugin('PocketPcNative');
 
 const SECRET_ID = 'pocketpc-ai-studio';
 const SESSION_TOKEN_KEY = 'ai-studio-pocketpc-session-token';
+const NATIVE_TARGET_KEY = 'ai-studio-pocketpc-native-target-v1';
 const MAX_AUDIT_ENTRIES = 30;
 function readSessionToken(){try{return sessionStorage.getItem(SESSION_TOKEN_KEY)||'';}catch{return '';}}
 function writeSessionToken(value){try{sessionStorage.setItem(SESSION_TOKEN_KEY,value);}catch{}}
@@ -18,16 +22,43 @@ function localEndpoint(value) {
   return url.origin;
 }
 
+function validateNativeTarget(address,fingerprint){
+  const url=new URL(String(address||'').trim());
+  const octets=url.hostname.split('.');
+  const validIpv4=octets.length===4&&octets.every(part=>/^(0|[1-9][0-9]{0,2})$/.test(part)&&Number(part)<=255);
+  const values=validIpv4?octets.map(Number):[];
+  const privateIpv4=validIpv4&&(values[0]===10||(values[0]===192&&values[1]===168)||(values[0]===172&&values[1]>=16&&values[1]<=31));
+  if(url.protocol!=='https:'||!privateIpv4||url.port!=='8787'||(url.pathname!=='/'&&url.pathname!=='')||
+    url.search||url.hash||url.username||url.password)throw new TypeError('Android bağlantısı için Windows bilgisayarın özel ağ HTTPS adresini kullan. Örnek: https://192.168.1.20:8787');
+  const pin=String(fingerprint||'').replace(/[:\s]/g,'').toUpperCase();
+  if(!/^[A-F0-9]{64}$/.test(pin))throw new TypeError('Windows PocketPC ekranındaki 64 karakterlik SHA-256 sertifika parmak izini gir.');
+  return {address:url.origin,fingerprint:pin};
+}
+function readNativeTarget(){try{return JSON.parse(localStorage.getItem(NATIVE_TARGET_KEY)||'null');}catch{return null;}}
+function saveNativeTarget(target){try{localStorage.setItem(NATIVE_TARGET_KEY,JSON.stringify(target));}catch{}}
+
+
 export async function mountComputerControl({root,callProvider,getProviderId,getSecret,saveSecret,deleteSecret,scanPrompt=()=>true,logActivity=async()=>{},nativeApp=false}) {
   if (!root) return;
   const $ = id => root.querySelector('#'+id);
   const endpointInput=$('pcEndpoint'),pairCodeInput=$('pcPairCode'),statusNode=$('pcStatus');
+  const fingerprintInput=$('pcFingerprint'),nativeFields=$('pcNativeFields');
   const connectionNode=$('pcConnection'),windowsNode=$('pcWindows'),screenshotNode=$('pcScreenshot');
   const proposalPanel=$('pcProposalPanel'),proposalTitle=$('pcProposalTitle'),proposalArgs=$('pcProposalArgs');
   const approveButton=$('pcApprove'),executeButton=$('pcExecute'),denyButton=$('pcDeny'),taskInput=$('pcTask');
   let auditList=$('pcAuditList'),clearAuditButton=$('pcClearAudit');
   let token='',proposal=null,busy=false;
-  endpointInput.value=DEFAULT_ENDPOINT;
+  if(nativeApp){
+    const savedTarget=readNativeTarget();
+    endpointInput.readOnly=false;
+    endpointInput.value=savedTarget?.address||'';
+    if(fingerprintInput)fingerprintInput.value=savedTarget?.fingerprint||'';
+    nativeFields?.classList.remove('hidden');
+  }else{
+    endpointInput.readOnly=true;
+    endpointInput.value=DEFAULT_ENDPOINT;
+    nativeFields?.classList.add('hidden');
+  }
 
   function mountAuditPanel(){
     if(auditList)return;
@@ -156,12 +187,24 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   }
   function apiUrl(path){return localEndpoint(endpointInput.value)+path;}
   async function request(path,options={},authenticated=true){
+    const method=options.method||'GET';
+    if(nativeApp){
+      const target=validateNativeTarget(endpointInput.value,fingerprintInput?.value||'');
+      return PocketPcNative.request({
+        address:target.address,
+        fingerprint:target.fingerprint,
+        path,
+        method,
+        token:authenticated?token:'',
+        body:options.body||{}
+      });
+    }
     const headers={Accept:'application/json'};
     if(options.body!==undefined)headers['Content-Type']='application/json';
     if(authenticated&&token)headers.Authorization='Bearer '+token;
     let response;
     try{
-      response=await fetch(apiUrl(path),{method:options.method||'GET',mode:'cors',credentials:'omit',cache:'no-store',headers,
+      response=await fetch(apiUrl(path),{method,mode:'cors',credentials:'omit',cache:'no-store',headers,
         body:options.body===undefined?undefined:JSON.stringify(options.body)});
     }catch(error){
       const networkError=new Error('POCKETPC_NETWORK_ERROR');
@@ -225,8 +268,12 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     return {screen,windows,windowError};
   }
   async function connect(){
-    if(nativeApp)throw new Error('Bu bağlantı Windows bilgisayarındaki AI Studio web sürümünde çalışır. Android uygulamasında 127.0.0.1 telefonu gösterir.');
-    localEndpoint(endpointInput.value);
+    if(nativeApp){
+      const target=validateNativeTarget(endpointInput.value,fingerprintInput?.value||'');
+      saveNativeTarget(target);
+    }else{
+      localEndpoint(endpointInput.value);
+    }
     if(!token){
       const code=String(pairCodeInput.value||'').trim();
       if(!/^[0-9]{6}$/.test(code))throw new Error('PocketPC Windows lobisindeki 6 haneli kodu gir.');
@@ -349,7 +396,12 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   try{
     token=await getSecret(SECRET_ID)||(!nativeApp?readSessionToken():'');
     if(token){const session=await request('/api/session');showConnection(session);setStatus('Önceden eşleştirilmiş AI Studio bağlantısı bulundu.','success');addAudit('PocketPC bağlantısı','Oturum bulundu','Önceden eşleştirilmiş cihaz anahtarı bu oturumda kullanılabilir.','success');}
-    else{connectionNode.textContent='Bağlı değil';setStatus('Windows PocketPC AI uygulamasında Wi-Fi lobisini aç, ardından 6 haneli kodla AI Studio’yu eşleştir.','info');}
+    else{
+      connectionNode.textContent='Bağlı değil';
+      setStatus(nativeApp
+        ?'Android eşleştirmesi için Windows PocketPC HTTPS adresini, SHA-256 sertifika parmak izini ve 6 haneli lobi kodunu gir.'
+        :'Windows PocketPC AI uygulamasında Wi-Fi lobisini aç, ardından 6 haneli kodla AI Studio’yu eşleştir.','info');
+    }
   }catch(error){token='';connectionNode.textContent='Bağlı değil';setStatus(describePocketPcError(error),'warning');addAudit('PocketPC bağlantısı','Erişilemiyor',describePocketPcError(error),'warning');}
   renderProposal();
 }
