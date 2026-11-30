@@ -2,6 +2,11 @@ name: AI Studio PocketPC Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/pocketpc-hybrid-foundation]
+    paths:
+      - ".github/workflows/ai-studio-pocketpc-android.yml"
+      - "AI-Studio/**"
 
 permissions:
   contents: read
@@ -31,7 +36,7 @@ jobs:
 
       - name: Configure Android SDK
         run: |
-          SDK_ROOT="\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
@@ -99,7 +104,7 @@ jobs:
                       del lines[i]
               else:
                   lines.append(key + "=" + value)
-          path.write_text("\\n".join(lines) + "\\n")
+          path.write_text("\n".join(lines) + "\n")
           PY
 
       - name: Configure HTTPS Maven fallbacks
@@ -152,7 +157,7 @@ jobs:
         run: |
           chmod +x gradlew
           for attempt in 1 2 3; do
-            echo "Gradle build attempt \${attempt}/3"
+            echo "Gradle build attempt ${attempt}/3"
             if ./gradlew --no-daemon assembleDebug > gradle-build.log 2>&1; then
               cat gradle-build.log
               exit 0
