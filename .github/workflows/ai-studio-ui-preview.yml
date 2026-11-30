@@ -35,9 +35,10 @@ jobs:
 
           npm pack vosk-browser@0.0.8 --pack-destination "$TMP"
           mkdir -p "$TMP/vosk-browser"
-          tar -xzf "$TMP/vosk-browser/vosk-browser-0.0.8.tgz" -C "$TMP/vosk-browser"
+          tar -xzf "$TMP/vosk-browser-0.0.8.tgz" -C "$TMP/vosk-browser"
           cp -R "$TMP/vosk-browser/package/dist/." "$ROOT/public/vendor/vosk-browser/"
-          cp "$TMP/vosk-browser/package/LICENSE" "$ROOT/public/vendor/vosk-browser/LICENSE.txt"
+          curl -fL --retry 3 "https://www.apache.org/licenses/LICENSE-2.0.txt" -o "$ROOT/public/vendor/vosk-browser/LICENSE.txt"
+          curl -fL --retry 3 "https://raw.githubusercontent.com/ccoreilly/vosk-browser/4b8eb257503108d96819854d3984372903c2259e/NOTICE" -o "$ROOT/public/vendor/vosk-browser/NOTICE"
 
           curl -fL --retry 3 "https://huggingface.co/localstack/vosk-models/resolve/134b459/vosk-model-small-tr-0.3.zip" -o "$TMP/vosk-model.zip"
           echo "8c8d07cec1bce31add14967c16891c84152cdf76d391e33c08278119b9ea96e5  $TMP/vosk-model.zip" | sha256sum --check

@@ -54,7 +54,7 @@ export function mountPocketPcVoiceAssistant({root,taskInput}){
    processorNode.onaudioprocess=event=>{try{recognizer?.acceptWaveform(event.inputBuffer);}catch(error){setStatus(voiceStatus,'Ses işleme hatası: '+String(error?.message||error));}};
    sourceNode.connect(processorNode);processorNode.connect(silentGain);silentGain.connect(audioContext.destination);
    if(stopButton)stopButton.disabled=false;setStatus(voiceStatus,'Dinliyorum. Konuşman cihazda metne çevriliyor; ses kaydı sunucuya gönderilmiyor.');
-   if(listenButton)listenButton.disabled=false;
+   
   }catch(error){stopListening();throw error;}
  }
  function ensureTtsWorker(){
