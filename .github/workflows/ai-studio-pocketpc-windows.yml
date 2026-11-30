@@ -31,10 +31,11 @@ jobs:
           node-version: 22
 
       - name: Install PocketPC AI production dependencies
+        working-directory: PocketPC-AI
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          npm install --prefix "$env:GITHUB_WORKSPACE\PocketPC-AI" --omit=dev --no-audit --no-fund
+          npm install --omit=dev --no-audit --no-fund
 
       - name: Publish self-contained Windows desktop application
         shell: pwsh
