@@ -70,6 +70,53 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   }
   mountAuditPanel();
 
+  let screenshotStatusNode = $('pcScreenshotStatus');
+  function mountScreenshotStatus(){
+    if(screenshotStatusNode||!screenshotNode)return;
+    screenshotStatusNode=root.ownerDocument.createElement('p');
+    screenshotStatusNode.id='pcScreenshotStatus';
+    screenshotStatusNode.className='fineprint computer-control-screenshot-status';
+    screenshotStatusNode.setAttribute('role','status');
+    screenshotStatusNode.setAttribute('aria-live','polite');
+    screenshotStatusNode.textContent='Henüz ekran görüntüsü alınmadı.';
+    screenshotNode.insertAdjacentElement('afterend',screenshotStatusNode);
+  }
+  function setScreenshotStatus(message){if(screenshotStatusNode)screenshotStatusNode.textContent=String(message||'');}
+  function clearScreenshot(message='Ekran görüntüsü şu anda gösterilmiyor.'){
+    screenshotNode.removeAttribute('src');
+    screenshotNode.classList.add('hidden');
+    screenshotNode.alt='Windows masaüstü ekran görüntüsü';
+    setScreenshotStatus(message);
+  }
+  async function displayScreenshot(image){
+    const allowedMimeTypes=new Set(['image/png','image/jpeg','image/webp']);
+    if(!image||!allowedMimeTypes.has(image.mimeType)||typeof image.data!=='string'||
+      !image.data.length||image.data.length>18_000_000||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(image.data)){
+      clearScreenshot('PocketPC geçerli bir ekran görüntüsü verisi döndürmedi.');
+      throw new Error('PocketPC yanıtındaki ekran görüntüsü biçimi geçersiz.');
+    }
+    screenshotNode.alt='Windows masaüstü ekran görüntüsü yükleniyor';
+    screenshotNode.src='data:'+image.mimeType+';base64,'+image.data;
+    screenshotNode.classList.remove('hidden');
+    try{
+      if(typeof screenshotNode.decode==='function')await screenshotNode.decode();
+      else await new Promise((resolve,reject)=>{
+        screenshotNode.onload=()=>resolve();
+        screenshotNode.onerror=()=>reject(new Error('Görüntü tarayıcıda çözümlenemedi.'));
+      });
+      if(!screenshotNode.naturalWidth||!screenshotNode.naturalHeight)throw new Error('Görüntü boyutları okunamadı.');
+    }catch(error){
+      clearScreenshot('Ekran görüntüsü alındı ancak AI Studio içinde görüntülenemedi. Yeniden yenilemeyi dene.');
+      throw new Error('Ekran görüntüsü AI Studio içinde görüntülenemedi: '+String(error?.message||error));
+    }
+    screenshotNode.alt='Windows masaüstü ekran görüntüsü';
+    const time=new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    setScreenshotStatus('Ekran görüntüsü ekranda gösteriliyor · '+screenshotNode.naturalWidth+' × '+screenshotNode.naturalHeight+' · '+time);
+    return {width:screenshotNode.naturalWidth,height:screenshotNode.naturalHeight};
+  }
+  mountScreenshotStatus();
+
   function setStatus(message,tone='info'){statusNode.textContent=String(message||'');statusNode.dataset.tone=tone;}
   function addAudit(label,state,detail='',tone='info'){
     if(!auditList)return;
@@ -142,17 +189,40 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   }
   async function refreshComputer(){
     if(!token)throw new Error('Önce AI Studio’yu PocketPC lobisine eşleştir.');
-    const [screen,windows]=await Promise.all([
+    const [screenResult,windowsResult]=await Promise.allSettled([
       request('/api/read/screenshot',{method:'POST'}),
       request('/api/read/windows',{method:'POST'})
     ]);
-    windowsNode.textContent=String(windows.text||'Açık pencere bilgisi alınamadı.').slice(0,10000);
-    if(screen.image){
-      screenshotNode.src='data:'+screen.image.mimeType+';base64,'+screen.image.data;
-      screenshotNode.classList.remove('hidden');
-    }else{screenshotNode.removeAttribute('src');screenshotNode.classList.add('hidden');}
-    addAudit('Bilgisayar görünümü',screen.image?'Güncellendi':'Kısmen güncellendi',screen.image?'Ekran görüntüsü ve açık pencere listesi yenilendi.':'Açık pencere listesi yenilendi ancak ekran görüntüsü alınamadı.',screen.image?'success':'warning');
-    return {screen,windows};
+    let windows={text:''};
+    let windowError=null;
+    if(windowsResult.status==='fulfilled'){
+      windows=windowsResult.value;
+      windowsNode.textContent=String(windows.text||'Açık pencere bilgisi alınamadı.').slice(0,10000);
+    }else{
+      windowError=windowsResult.reason;
+      windowsNode.textContent='Açık pencere listesi alınamadı: '+describePocketPcError(windowError);
+    }
+    if(windowError)addAudit('Açık pencere listesi','Alınamadı',describePocketPcError(windowError),'warning');
+
+    if(screenResult.status!=='fulfilled'){
+      const screenError=screenResult.reason;
+      clearScreenshot('Ekran görüntüsü alınamadı. PocketPC ekran paylaşım iznini ve HopToDesk bağlantısını kontrol et.');
+      addAudit('Ekran görüntüsü','Alınamadı',describePocketPcError(screenError),'error');
+      throw screenError;
+    }
+    const screen=screenResult.value;
+    if(!screen?.image){
+      clearScreenshot('PocketPC bağlı ancak ekran görüntüsü verisi gelmedi. Windows ekran paylaşım iznini kontrol et.');
+      throw new Error('Ekran görüntüsü alınamadı; HopToDesk ekran iznini kontrol et.');
+    }
+    const dimensions=await displayScreenshot(screen.image);
+    addAudit('Ekran görüntüsü','Ekranda gösteriliyor',dimensions.width+' × '+dimensions.height,'success');
+    if(windowError){
+      setStatus('Ekran görüntüsü gösteriliyor; ancak açık pencere listesi alınamadı. '+describePocketPcError(windowError),'warning');
+    }else{
+      addAudit('Bilgisayar görünümü','Güncellendi','Ekran görüntüsü ve açık pencere listesi yenilendi.','success');
+    }
+    return {screen,windows,windowError};
   }
   async function connect(){
     if(nativeApp)throw new Error('Bu bağlantı Windows bilgisayarındaki AI Studio web sürümünde çalışır. Android uygulamasında 127.0.0.1 telefonu gösterir.');
@@ -227,8 +297,10 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     setBusy(true);try{await unpair();}catch(error){reportError('Eşleşmeyi kaldırma',error);}finally{setBusy(false);renderProposal();}
   });
   $('pcRefresh').addEventListener('click',async()=>{
-    setBusy(true);try{await refreshComputer();setStatus('Ekran ve pencere listesi güncellendi.','success');}
-    catch(error){reportError('Ekran yenileme',error);}finally{setBusy(false);renderProposal();}
+    setBusy(true);try{
+      const snapshot=await refreshComputer();
+      if(!snapshot.windowError)setStatus('Ekran görüntüsü ekranda gösteriliyor; açık pencereler güncellendi.','success');
+    }catch(error){reportError('Ekran yenileme',error);}finally{setBusy(false);renderProposal();}
   });
   $('pcNextAction').addEventListener('click',async()=>{
     setBusy(true);try{await proposeNextAction();}catch(error){reportError('AI sonraki adım önerisi',error);}
