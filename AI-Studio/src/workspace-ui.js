@@ -1,0 +1,64 @@
+import './workspace-ui.css';
+const sections=[
+ ['chat','Ana Sohbet','✳',true],['agents','Agent Center','◈'],['models','AI Modelleri','◎',true],
+ ['plugins','Plugin Market','▦'],['coding','Coding Studio','⌘'],['computerControl','PocketPC','▣',true],
+ ['memory','Memory Center','◉'],['automation','Automation Center','⟳'],['shield','AgentShield','⬡']
+];
+const pages={
+ agents:['AI WORKFORCE','Agent Center','Görevleri uzmanlara dağıt, paralel veya sıralı çalıştır, sonuçları tek yerde takip et.',[
+ ['◈','Görev orkestrasyonu','Görevleri alt adımlara ayır ve uygun ajanları seç.','tools','agentSystemsPanel','Ajan ayarlarını aç'],
+ ['⇄','Parallel AI Team','Birden fazla sağlayıcıdan paralel yanıt al.','chat','','Sohbete geç'],
+ ['↳','Sıralı ajan zinciri','Planlama, üretim ve inceleme aşamalarını sırala.','chat','pipelineRun','Zinciri aç'],
+ ['✳','Skills kütüphanesi','Ajanların görevlerine uygun becerileri seç.','tools','skillLibraryPanel','Skills yönetimi'],
+ ['◷','Ajan geçmişi','Çalışma kayıtlarını ve sonuçları incele.','tools','agentActivityPanel','Geçmişi görüntüle']]],
+ plugins:['EXTENSIONS','Plugin Market','AI Studio eklentilerini tek bir merkezden keşfet, etkinleştir ve yönet.',[
+ ['▦','Eklenti kataloğu','Depo tabanlı eklentileri ve mevcut kataloğu görüntüle.','tools','pluginMarketplacePanel','Kataloğu aç'],
+ ['✧','Prompt eklentileri','Kendi prompt eklentilerini düzenle ve sakla.','tools','pluginMarketplacePanel','Eklentilerim'],
+ ['⛓','Bağlantılar','Eklentilerin ihtiyaç duyduğu bağlantıları yönet.','models','','Model bağlantıları']]],
+ coding:['DEVELOPMENT WORKSPACE','Coding Studio','Projelerini, kod dosyalarını ve yerel kodlama araçlarını ayrı bir çalışma alanında kullan.',[
+ ['⌘','Kod dosyaları','Dosyaları düzenle ve cihazda sakla.','tools','codeWorkspacePanel','Editörü aç'],
+ ['⚡','Local Coder','Yerel model ve kodlama iş akışlarını yönet.','tools','localCoderPanel','Local Coder'],
+ ['◇','Kaynak kataloğu','Yeniden kullanılabilir kod ve proje kaynakları.','tools','reuseCatalogPanel','Kataloğu aç'],
+ ['▤','Snippet kasası','Kod parçalarını kaydet ve tekrar kullan.','tools','snippetVaultPanel','Kasayı aç']]],
+ memory:['PROJECT CONTEXT','Memory Center','Proje kararlarını ve bağlamı kontrollü biçimde sakla. Model paylaşımı varsayılan olarak kapalı kalır.',[
+ ['◉','Proje hafızası','Kayıt ekleme, etiketleme ve etkin projeye göre bağlam.','tools','agentSystemsPanel','Hafızayı yönet'],
+ ['🔐','Cihaz kasası','Şifreli yedek ve cihaz kasası alanlarını aç.','tools','nativeVaultPanel','Cihaz kasası'],
+ ['⇄','Paylaşılan kasa','Paylaşılan bağlam ve erişim ayarları.','tools','sharedVaultPanel','Paylaşılan kasa']]],
+ automation:['WORKFLOW ENGINE','Automation Center','Ajan zincirleri ve içerik iş akışları için kontrol merkezi.',[
+ ['↳','Ajan zinciri','Sıralı planlama, üretim ve inceleme adımlarını çalıştır.','chat','pipelineRun','Ajan zincirini aç'],
+ ['▶','OpenShorts','Video içerik iş akışını ve mevcut MCP bağlantısını yönet.','tools','openShortsPanel','OpenShorts paneli'],
+ ['⚙','Ajan otomasyonu','Otomatik görevlendirme ve yaşam döngüsü ayarları.','tools','agentSystemsPanel','Otomasyon ayarları'],
+ ['◷','Çalışma geçmişi','Önceki ajan etkinliklerini incele.','tools','agentActivityPanel','Geçmişi aç']]],
+ shield:['SAFETY & POLICY','AgentShield','Ajan içeriklerini ve görevlerini uygulama içi güvenlik ön kontrolünden geçir.',[
+ ['⬡','Güvenlik ön kontrolü','Mevcut AgentShield anahtarını ve ajan güvenlik ayarlarını yönet.','tools','agentSystemsPanel','Güvenlik ayarları'],
+ ['✓','Görev öncesi tarama','Ajan sistemlerinde ön kontrolü etkin tut.','tools','agentSystemsPanel','Kontrolleri görüntüle'],
+ ['◷','Güvenlik kayıtları','Ajan etkinlik geçmişinden yapılan işlemleri incele.','tools','agentActivityPanel','Kayıtları aç']]]
+};
+function makePage(id,p){
+ const el=document.createElement('section');el.className='screen workspace-page';el.id=id;
+ let cards=p[3].map(c=>'<article class="workspace-card"><div class="workspace-card-icon">'+c[0]+'</div><h2>'+c[1]+'</h2><p>'+c[2]+'</p><button type="button" class="workspace-action" data-open-screen="'+c[3]+'" '+(c[4]?'data-open-target="'+c[4]+'"':'')+'>'+c[5]+' <span>↗</span></button></article>').join('');
+ el.innerHTML='<div class="workspace-page-head"><div class="workspace-eyebrow">'+p[0]+'</div><h1>'+p[1]+'</h1><p>'+p[2]+'</p></div><div class="workspace-card-grid">'+cards+'</div>';return el;
+}
+function activate(id){
+ const target=document.getElementById(id);if(!target||!target.classList.contains('screen'))return;
+ document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('active',x===target));
+ document.querySelectorAll('[data-workspace-nav]').forEach(b=>{let on=b.dataset.workspaceNav===id;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+function openTarget(screenId,targetId){
+ activate(screenId);if(!targetId)return;
+ if(targetId==='pipelineRun'){let b=document.getElementById(targetId);if(b)setTimeout(()=>b.click(),80);return;}
+ setTimeout(()=>{let t=document.getElementById(targetId);if(!t&&targetId==='nativeVaultPanel')t=document.getElementById('sharedVaultPanel')||document.getElementById('nativeVaultPanel');if(!t&&targetId==='sharedVaultPanel')t=document.getElementById('nativeVaultPanel')||document.getElementById('sharedVaultPanel');if(t){t.scrollIntoView({behavior:'smooth',block:'start'});t.classList.add('workspace-focus');setTimeout(()=>t.classList.remove('workspace-focus'),1200);}},90);
+}
+function mount(){
+ const app=document.getElementById('app'),main=app&&app.querySelector('main'),topbar=app&&app.querySelector('.topbar');
+ if(!app||!main||!topbar||document.getElementById('workspaceNav'))return;
+ Object.keys(pages).forEach(id=>main.appendChild(makePage(id,pages[id])));
+ const nav=document.createElement('nav');nav.id='workspaceNav';nav.className='workspace-nav';nav.setAttribute('aria-label','AI Studio bölümleri');
+ nav.innerHTML=sections.map(s=>'<button type="button" data-workspace-nav="'+s[0]+'" class="'+(s[0]==='chat'?'active':'')+'" aria-label="'+s[1]+'" '+(s[0]==='chat'?'aria-current="page"':'')+'><span class="workspace-nav-icon">'+s[2]+'</span><span>'+s[1]+'</span></button>').join('');
+ topbar.insertAdjacentElement('afterend',nav);
+ nav.addEventListener('click',e=>{let b=e.target.closest('[data-workspace-nav]');if(b)activate(b.dataset.workspaceNav);});
+ document.body.addEventListener('click',e=>{let b=e.target.closest('[data-open-screen]');if(b)openTarget(b.dataset.openScreen,b.dataset.openTarget||'');});
+ document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));document.getElementById('chat')?.classList.add('active');
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
