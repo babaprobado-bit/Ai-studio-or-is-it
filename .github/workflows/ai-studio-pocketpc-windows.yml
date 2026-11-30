@@ -1,0 +1,110 @@
+name: AI Studio PocketPC Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/pocketpc-hybrid-foundation]
+    paths:
+      - ".github/workflows/ai-studio-pocketpc-windows.yml"
+      - "PocketPC-AI/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build-pocketpc-windows:
+    name: Build portable PocketPC AI Windows x64 EXE
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up Node.js runtime for packaging
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install PocketPC AI production dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          npm install --prefix "$env:GITHUB_WORKSPACE\PocketPC-AI" --omit=dev --no-audit --no-fund
+
+      - name: Publish self-contained Windows desktop application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $project = Join-Path $env:GITHUB_WORKSPACE "PocketPC-AI\windows\PocketPCAI.Windows\PocketPCAI.Windows.csproj"
+          $publishRoot = Join-Path $env:RUNNER_TEMP "pocketpc-win-x64"
+          if (Test-Path $publishRoot) { Remove-Item $publishRoot -Recurse -Force }
+          New-Item -ItemType Directory -Path $publishRoot -Force | Out-Null
+          dotnet publish $project -c Release -r win-x64 --self-contained true -o $publishRoot
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path (Join-Path $publishRoot "PocketPC AI.exe"))) {
+            throw "Published PocketPC AI.exe was not found."
+          }
+
+      - name: Bundle Node.js and PocketPC service files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sourceRoot = Join-Path $env:GITHUB_WORKSPACE "PocketPC-AI"
+          $publishRoot = Join-Path $env:RUNNER_TEMP "pocketpc-win-x64"
+          $packageRoot = Join-Path $publishRoot "PocketPC-AI"
+          $runtimeRoot = Join-Path $publishRoot "Runtime"
+          New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
+          New-Item -ItemType Directory -Path $runtimeRoot -Force | Out-Null
+
+          foreach ($name in @("src", "web", "tools", "node_modules")) {
+            $source = Join-Path $sourceRoot $name
+            if (-not (Test-Path $source)) { throw "Required PocketPC package folder is missing: $name" }
+            Copy-Item -LiteralPath $source -Destination $packageRoot -Recurse -Force
+          }
+
+          foreach ($name in @("package.json", "README.md", "THIRD_PARTY_NOTICES.md")) {
+            $source = Join-Path $sourceRoot $name
+            if (Test-Path $source) { Copy-Item -LiteralPath $source -Destination $packageRoot -Force }
+          }
+
+          $nodeVersion = (node -p "process.versions.node").Trim()
+          if (-not $nodeVersion.StartsWith("22.")) { throw "Unexpected bundled Node.js version: $nodeVersion" }
+          $archiveName = "node-v$nodeVersion-win-x64.zip"
+          $archivePath = Join-Path $env:RUNNER_TEMP $archiveName
+          $extractRoot = Join-Path $env:RUNNER_TEMP "pocketpc-node-runtime"
+          $downloadUrl = "https://nodejs.org/dist/v$nodeVersion/$archiveName"
+          Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath
+          if (Test-Path $extractRoot) { Remove-Item $extractRoot -Recurse -Force }
+          Expand-Archive -LiteralPath $archivePath -DestinationPath $extractRoot -Force
+          $nodeRoot = Join-Path $extractRoot "node-v$nodeVersion-win-x64"
+          Copy-Item -LiteralPath (Join-Path $nodeRoot "node.exe") -Destination (Join-Path $runtimeRoot "node.exe") -Force
+          Copy-Item -LiteralPath (Join-Path $nodeRoot "LICENSE") -Destination (Join-Path $runtimeRoot "NODE-LICENSE.txt") -Force
+
+          $windowsReadme = Join-Path $sourceRoot "windows\README.md"
+          Copy-Item -LiteralPath $windowsReadme -Destination (Join-Path $publishRoot "README-Windows.txt") -Force
+          @(
+            "PocketPC AI Windows portable package",
+            "Commit: $env:GITHUB_SHA",
+            "Architecture: win-x64",
+            "Node.js: $nodeVersion",
+            "",
+            "Run: PocketPC AI.exe",
+            "The Microsoft Edge WebView2 Evergreen Runtime must be installed."
+          ) | Set-Content -LiteralPath (Join-Path $publishRoot "BUILD-INFO.txt") -Encoding utf8
+
+          if (-not (Test-Path (Join-Path $runtimeRoot "node.exe"))) { throw "Bundled Node.js executable is missing." }
+          if (-not (Test-Path (Join-Path $packageRoot "src\server.mjs"))) { throw "PocketPC AI server entry point is missing." }
+          if (-not (Test-Path (Join-Path $packageRoot "node_modules\ws"))) { throw "Production Node.js dependencies were not packaged." }
+
+      - name: Upload PocketPC AI Windows EXE package
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketPC-AI-Windows-EXE-Portable-win-x64
+          path: ${{ runner.temp }}/pocketpc-win-x64/
+          if-no-files-found: error
+          retention-days: 14
