@@ -133,12 +133,43 @@ public partial class MainWindow : Window
         core.Settings.AreBrowserAcceleratorKeysEnabled = false;
         core.Settings.IsBuiltInErrorPageEnabled = false;
 
+        if (!File.Exists(Path.Combine(_backend.AiStudioWebDirectory, "index.html")))
+            throw new FileNotFoundException("AI Studio web application files are missing from the Windows package.", _backend.AiStudioWebDirectory);
+        core.SetVirtualHostNameToFolderMapping(
+            "aistudio.local",
+            _backend.AiStudioWebDirectory,
+            CoreWebView2HostResourceAccessKind.Allow);
+
+        core.PermissionRequested += (_, args) =>
+        {
+            if (args.PermissionKind != CoreWebView2PermissionKind.Microphone) return;
+            var isAiStudioOrigin =
+                Uri.TryCreate(args.Uri, UriKind.Absolute, out var permissionUri) &&
+                permissionUri.Scheme == Uri.UriSchemeHttps &&
+                permissionUri.Host.Equals("aistudio.local", StringComparison.OrdinalIgnoreCase);
+            var allowMicrophone = false;
+            if (isAiStudioOrigin && args.IsUserInitiated)
+            {
+                var answer = WpfMessageBox.Show(this,
+                    "AI Studio wants to use the microphone for local Turkish voice commands. " +
+                    "Audio is processed on this device. Allow microphone access?",
+                    "Allow AI Studio microphone", WpfMessageBoxButton.YesNo,
+                    WpfMessageBoxImage.Question, WpfMessageBoxResult.No);
+                allowMicrophone = answer == WpfMessageBoxResult.Yes;
+            }
+            args.State = allowMicrophone
+                ? CoreWebView2PermissionState.Allow
+                : CoreWebView2PermissionState.Deny;
+            args.SavesInProfile = false;
+            args.Handled = true;
+        };
+
         core.NavigationStarting += (_, args) =>
         {
             if (!IsAllowedLocalNavigation(args.Uri))
             {
                 args.Cancel = true;
-                StatusText.Text = "Blocked navigation outside the local PocketPC panel";
+                StatusText.Text = "Blocked navigation outside AI Studio and its local PocketPC service";
             }
         };
         core.NewWindowRequested += (_, args) =>
@@ -159,13 +190,16 @@ public partial class MainWindow : Window
             Dispatcher.Invoke(() => StatusText.Text = "The embedded web view stopped unexpectedly");
         };
 
-        AppWebView.Source = new Uri(_backend.GetLocalUrl(lanMode: false));
+        AppWebView.Source = new Uri("https://aistudio.local/index.html");
         _webViewReady = true;
     }
 
     private static bool IsAllowedLocalNavigation(string value)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)) return false;
+        if (uri.Scheme == Uri.UriSchemeHttps &&
+            uri.Host.Equals("aistudio.local", StringComparison.OrdinalIgnoreCase) &&
+            uri.Port == 443) return true;
         if (uri.Scheme != Uri.UriSchemeHttp || uri.Port is not (8787 or 8788)) return false;
         return uri.IsLoopback &&
             (uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
@@ -290,7 +324,10 @@ public partial class MainWindow : Window
 
     private void NavigateToLocalPanel(bool lanMode)
     {
-        if (_webViewReady) AppWebView.Source = new Uri(_backend.GetLocalUrl(lanMode));
+        if (!_webViewReady) return;
+        StatusText.Text = lanMode
+            ? "AI Studio is running · secure Wi-Fi lobby is enabled"
+            : "AI Studio is running · phone access is local-only";
     }
 
     private async void Window_Closing(object? sender, CancelEventArgs e)

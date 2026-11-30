@@ -1,36 +1,33 @@
-# PocketPC AI Windows desktop
+# AI Studio Windows desktop
 
-The Windows companion is a native WPF desktop shell around the existing PocketPC AI local web interface and Node.js service.
+This portable Windows package runs the complete AI Studio application inside a native WPF/WebView2 desktop window and starts the local PocketPC service beside it.
 
 ## Package contents
 
-- PocketPC AI.exe and the self-contained .NET desktop runtime.
-- Runtime/node.exe plus the Node.js license.
-- PocketPC-AI source, web panel, LAN setup script and the ws runtime dependency.
-- Persistent private state and WebView2 profile under the current user's LocalAppData folder.
-
-Node.js is bundled; users do not need to install Node separately. The Microsoft Edge WebView2 Evergreen Runtime must be present on Windows. It is commonly installed with Microsoft Edge.
+- **AI Studio.exe**: full AI Studio UI, all nine workspaces, chat, PocketPC computer control, and Local Coder.
+- `AI-Studio/dist`: the built web application and speech inference runtime code. Speech model weights are not bundled.
+- `PocketPC-AI`: local PocketPC service, Wi-Fi lobby, TLS setup script and production dependencies.
+- `Runtime/node.exe`: bundled Node.js runtime.
+- Self-contained .NET desktop runtime.
 
 ## First run
 
-1. Extract the complete PocketPC AI Windows package to a folder.
-2. Run PocketPC AI.exe.
-3. The app starts the Node service in loopback-only mode and displays the existing PocketPC AI panel inside its own window.
-4. To connect an Android phone, press Enable phone access and approve the confirmation. The app creates a local TLS certificate, restarts the service in HTTPS LAN mode, and keeps the desktop panel on a separate loopback-only port.
-5. Use the address, fingerprint and one-time pairing code shown in the Windows panel to pair the Android app.
+1. Extract the complete package to a folder.
+2. Run **AI Studio.exe**.
+3. AI Studio starts its local PocketPC service and opens the full application.
+4. The computer-control panel connects to the loopback service. To connect an Android phone, use **Create Wi-Fi lobby** and pair from the Android app using the QR code and six-digit code.
+5. Allow microphone access when Windows prompts you. Turkish speech models are downloaded only after pressing their in-app download buttons.
 
-## Notification area
+## Local Coder
 
-- Minimize the window to move PocketPC AI into the Windows notification area (system tray).
-- Double-click the tray icon or choose Open PocketPC AI to restore the window.
-- The tray menu shows whether phone access is enabled and provides a Disable phone access action.
-- Choose Exit and stop service to close the app and its local Node.js service. Merely minimizing does not stop the service.
+- Windows provides the Local Coder workflow through a configured Ollama service or a configured API provider.
+- Android includes the native llama.kt/GGUF Local Coder engine with model downloads managed inside AI Studio.
+- GGUF and speech model weights are not bundled into the Windows EXE or Android APK.
 
-## Important
+## Privacy and requirements
 
-- The LAN endpoint is opt-in and accepts private IPv4 network clients only.
-- The desktop panel remains bound to 127.0.0.1; its separate HTTP port is not exposed to the LAN.
-- Screen capture requires a fresh confirmation inside the Windows app and then the WebView2 screen/window picker.
-- Mouse and keyboard actions continue through the existing proposal, approval and single-use execution flow.
-- Closing the Windows app stops its child Node.js service.
-- The first build is a portable ZIP package, not an MSI installer yet.
+- Microsoft Edge WebView2 Evergreen Runtime must be installed on Windows.
+- The local PocketPC API stays on loopback port 8788. Android phone access is opt-in and uses the separate HTTPS LAN endpoint on port 8787.
+- Microphone access is requested only when a user starts voice input. Recognition and TTS run on-device after the user downloads the selected model.
+- Remote GUI actions keep separate proposal, approval and execute steps.
+- The Windows app uses a local virtual HTTPS origin for microphone access and persistent on-device model cache.

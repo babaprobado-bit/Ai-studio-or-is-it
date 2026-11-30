@@ -30,11 +30,14 @@ export function isRequestAllowed(request, secure, {
     return false;
   }
 
-  const expectedPort = !secure && lanMode ? localPanelPort : port;
   let host;
   try {
     const parsed = new URL((secure ? 'https://' : 'http://') + (request.headers?.host || ''));
-    if (Number(parsed.port || (secure ? 443 : 80)) !== expectedPort) return false;
+    const requestPort = Number(parsed.port || (secure ? 443 : 80));
+    const localPanelRequest = !secure && requestPort === localPanelPort;
+    const expectedPort = localPanelRequest ? localPanelPort : port;
+    if (requestPort !== expectedPort) return false;
+    if (localPanelRequest && !loopback) return false;
     host = parsed.hostname;
   } catch {
     return false;

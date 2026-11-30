@@ -6,6 +6,7 @@ test('allows local AI Studio development origins only', () => {
   const allowed = createAllowedAiStudioOrigins('');
   assert.equal(isAllowedAiStudioOrigin('http://localhost:5173', allowed), true);
   assert.equal(isAllowedAiStudioOrigin('http://127.0.0.1:3000', allowed), true);
+  assert.equal(isAllowedAiStudioOrigin('https://aistudio.local', allowed), true);
   assert.equal(isAllowedAiStudioOrigin('https://evil.example', allowed), false);
 });
 

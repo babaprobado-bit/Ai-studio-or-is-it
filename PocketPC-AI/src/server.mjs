@@ -356,7 +356,7 @@ async function serveStatic(request, response, url) {
 await pairing.initialize();
 
 let server;
-let localPanelServer = null;
+const localPanelServer = createHttpServer(routeRequest);
 if (LAN_MODE) {
   const configPath = resolve(LOCAL_STATE_DIR, 'lan-config.json');
   try {
@@ -380,8 +380,6 @@ if (LAN_MODE) {
     minVersion: 'TLSv1.2'
   };
   server = createHttpsServer(options, routeRequest);
-  // The desktop UI stays on a loopback-only HTTP listener while phones use HTTPS.
-  localPanelServer = createHttpServer(routeRequest);
 } else {
   server = createHttpServer(routeRequest);
 }
@@ -393,7 +391,7 @@ function routeRequest(request, response) {
     isLoopbackAddress(request.socket.remoteAddress);
 
   if (request.method === 'OPTIONS') {
-    const allowed = LAN_MODE && localPanelRequest &&
+    const allowed = localPanelRequest &&
       isAllowedAiStudioOrigin(origin, AI_STUDIO_ORIGINS) &&
       applyAiStudioCors(request, response, AI_STUDIO_ORIGINS);
     if (!allowed) return sendJson(response, 403, { error: 'AI Studio origin is not allowed to access the local PocketPC panel' });
@@ -404,7 +402,7 @@ function routeRequest(request, response) {
   if (!requestAllowed(request, secure)) {
     return sendJson(response, 403, { error: 'Request rejected by local network policy' });
   }
-  if (LAN_MODE && localPanelRequest && isAllowedAiStudioOrigin(origin, AI_STUDIO_ORIGINS)) {
+  if (localPanelRequest && isAllowedAiStudioOrigin(origin, AI_STUDIO_ORIGINS)) {
     applyAiStudioCors(request, response, AI_STUDIO_ORIGINS);
   }
 

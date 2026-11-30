@@ -269,6 +269,15 @@ manifest_path = ANDROID / "app" / "src" / "main" / "AndroidManifest.xml"
 if not manifest_path.is_file():
     raise SystemExit("Generated AndroidManifest.xml was not found.")
 manifest_text = manifest_path.read_text(encoding="utf-8")
+record_audio_permission = '<uses-permission android:name="android.permission.RECORD_AUDIO" />'
+if record_audio_permission not in manifest_text:
+    if "<application" not in manifest_text:
+        raise SystemExit("AndroidManifest application tag was not found for microphone permission.")
+    manifest_text = manifest_text.replace(
+        "<application",
+        "    " + record_audio_permission + "\\n    <application",
+        1
+    )
 scanner_metadata = '<meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />'
 if "com.google.mlkit.vision.DEPENDENCIES" not in manifest_text:
     if "</application>" not in manifest_text:

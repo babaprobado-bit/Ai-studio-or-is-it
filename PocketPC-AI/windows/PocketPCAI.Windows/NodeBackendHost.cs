@@ -18,6 +18,7 @@ internal sealed class NodeBackendHost : IAsyncDisposable
     public string WebViewDataDirectory { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PocketPC AI", "webview");
     public string ProjectRoot { get; private set; } = string.Empty;
+    public string AiStudioWebDirectory => Path.Combine(_baseDirectory, "AI-Studio", "dist");
     public bool IsRunning => _process is { HasExited: false };
 
     public string GetLocalUrl(bool lanMode)
@@ -33,6 +34,8 @@ internal sealed class NodeBackendHost : IAsyncDisposable
         var serverEntry = Path.Combine(ProjectRoot, "src", "server.mjs");
         if (!File.Exists(serverEntry))
             throw new FileNotFoundException("PocketPC AI server files are missing.", serverEntry);
+        if (!File.Exists(Path.Combine(AiStudioWebDirectory, "index.html")))
+            throw new FileNotFoundException("AI Studio web UI is missing. Re-download the complete AI Studio Windows package.", AiStudioWebDirectory);
 
         Directory.CreateDirectory(DataDirectory);
         Directory.CreateDirectory(WebViewDataDirectory);
@@ -69,7 +72,7 @@ internal sealed class NodeBackendHost : IAsyncDisposable
         process.BeginErrorReadLine();
         _process = process;
 
-        var healthPort = lanMode ? LanLocalPanelPort : LocalPort;
+        var healthPort = LanLocalPanelPort;
         var healthUri = new Uri("http://127.0.0.1:" + healthPort + "/api/health");
         var deadline = DateTime.UtcNow.AddSeconds(18);
         while (DateTime.UtcNow < deadline)
