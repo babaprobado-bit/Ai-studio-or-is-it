@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseComputerDecision} from '../src/computer-control-contract.js';
+import {describePocketPcError,parseComputerDecision} from '../src/computer-control-contract.js';
+
 test('parses a supported GUI action',()=>{
  const value=parseComputerDecision('{"done":false,"explanation":"Open the menu","action":{"tool":"mouse_click","args":{"x":20,"y":40}}}');
  assert.equal(value.action.tool,'mouse_click');
@@ -12,4 +13,20 @@ test('accepts a completed task without an action',()=>{
 test('rejects unsupported actions and malformed JSON',()=>{
  assert.throws(()=>parseComputerDecision('{"action":{"tool":"run_command","args":{"command":"whoami"}}}'));
  assert.throws(()=>parseComputerDecision('not json'));
+});
+test('explains local network failures with practical checks',()=>{
+ const message=describePocketPcError(new Error('POCKETPC_NETWORK_ERROR'));
+ assert.match(message,/Windows lobisinin açık/);
+ assert.match(message,/POCKETPC_AI_STUDIO_ORIGINS/);
+});
+test('explains expired pairing and blocked origins',()=>{
+ assert.match(describePocketPcError(new Error('PocketPC HTTP 401: Device authorization is not valid')),/yeniden eşleştir/);
+ assert.match(describePocketPcError(new Error('PocketPC HTTP 403: AI Studio origin is not allowed')),/izin listesinde/);
+});
+test('explains outdated endpoint and HopToDesk server failures',()=>{
+ assert.match(describePocketPcError(new Error('PocketPC HTTP 404')),/güncel sürüm/);
+ assert.match(describePocketPcError(new Error('PocketPC HTTP 500: Request failed safely')),/HopToDesk bağlantısını/);
+});
+test('preserves actionable validation messages',()=>{
+ assert.equal(describePocketPcError(new Error('Önce PocketPC lobisine bağlan.')),'Önce PocketPC lobisine bağlan.');
 });

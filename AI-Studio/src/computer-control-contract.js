@@ -1,4 +1,29 @@
 const WRITE_TOOLS = new Set(['mouse_move','mouse_drag','mouse_click','type_text','key_press']);
+
+export function describePocketPcError(error) {
+ const message=String(error?.message||error||'').trim();
+ const lower=message.toLowerCase();
+ if(message==='POCKETPC_NETWORK_ERROR'||/failed to fetch|networkerror|load failed|fetch failed/.test(lower)) {
+  return 'PocketPC’ye ulaşılamadı. Windows lobisinin açık olduğunu ve AI Studio’nun aynı bilgisayarda çalıştığını kontrol et. Tarayıcı yerel ağ erişimini sorarsa izin ver; barındırılan AI Studio kullanıyorsan tam HTTPS origin’ini POCKETPC_AI_STUDIO_ORIGINS listesine ekle.';
+ }
+ if(/pocketpc http 401/.test(lower)) {
+  return 'PocketPC eşleştirme yetkisi geçersiz veya kaldırılmış. Windows lobisindeki güncel 6 haneli kodla yeniden eşleştir.';
+ }
+ if(/pocketpc http 403/.test(lower)||/origin is not allowed|request rejected by local network policy/.test(lower)) {
+  return 'PocketPC isteği güvenlik/ağ politikası tarafından engellendi. Wi-Fi lobisinin açık olduğunu ve gerekiyorsa AI Studio’nun tam HTTPS origin’inin izin listesinde bulunduğunu kontrol et.';
+ }
+ if(/pocketpc http 404/.test(lower)) {
+  return 'PocketPC uç noktası bulunamadı. Windows uygulamasının güncel sürümünü başlatıp AI Studio’yu tekrar bağla.';
+ }
+ if(/pocketpc http 413/.test(lower)) {
+  return 'PocketPC isteği izin verilen boyutu aştı. Ekran görüntüsünü yenile ve yeniden dene.';
+ }
+ if(/pocketpc http 5\d\d|request failed safely/.test(lower)) {
+  return 'PocketPC isteği tamamlayamadı. HopToDesk bağlantısını, ekran paylaşım iznini ve Windows uygulamasının durumunu kontrol et.';
+ }
+ return message||'PocketPC işlemi tamamlanamadı. Bağlantıyı ve Windows uygulamasını kontrol et.';
+}
+
 export function parseComputerDecision(raw) {
  const text=String(raw||'').trim();
  if(!text||text.length>12000) throw new TypeError('AI yanıtı boş veya çok uzun.');

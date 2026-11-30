@@ -1,7 +1,8 @@
-import { parseComputerDecision } from './computer-control-contract.js';
+import { describePocketPcError, parseComputerDecision } from './computer-control-contract.js';
 
 const SECRET_ID = 'pocketpc-ai-studio';
 const SESSION_TOKEN_KEY = 'ai-studio-pocketpc-session-token';
+const MAX_AUDIT_ENTRIES = 30;
 function readSessionToken(){try{return sessionStorage.getItem(SESSION_TOKEN_KEY)||'';}catch{return '';}}
 function writeSessionToken(value){try{sessionStorage.setItem(SESSION_TOKEN_KEY,value);}catch{}}
 function clearSessionToken(){try{sessionStorage.removeItem(SESSION_TOKEN_KEY);}catch{}}
@@ -24,10 +25,81 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   const connectionNode=$('pcConnection'),windowsNode=$('pcWindows'),screenshotNode=$('pcScreenshot');
   const proposalPanel=$('pcProposalPanel'),proposalTitle=$('pcProposalTitle'),proposalArgs=$('pcProposalArgs');
   const approveButton=$('pcApprove'),executeButton=$('pcExecute'),denyButton=$('pcDeny'),taskInput=$('pcTask');
+  let auditList=$('pcAuditList'),clearAuditButton=$('pcClearAudit');
   let token='',proposal=null,busy=false;
   endpointInput.value=DEFAULT_ENDPOINT;
 
+  function mountAuditPanel(){
+    if(auditList)return;
+    const doc=root.ownerDocument;
+    const panel=doc.createElement('section');
+    panel.className='panel';
+    panel.id='pcAuditPanel';
+    panel.setAttribute('aria-labelledby','pcAuditTitle');
+    const header=doc.createElement('div');
+    header.className='section-head';
+    const heading=doc.createElement('div');
+    const eyebrow=doc.createElement('div');
+    eyebrow.className='eyebrow';
+    eyebrow.textContent='SESSION AUDIT';
+    const title=doc.createElement('h2');
+    title.id='pcAuditTitle';
+    title.textContent='İşlem geçmişi';
+    const clear=doc.createElement('button');
+    clear.type='button';
+    clear.className='btn ghost';
+    clear.id='pcClearAudit';
+    clear.textContent='Geçmişi temizle';
+    heading.append(eyebrow,title);
+    header.append(heading,clear);
+    const note=doc.createElement('p');
+    note.className='fineprint';
+    note.textContent='Bu liste yalnızca açık AI Studio oturumu boyunca tutulur. Ekran görüntüleri, yazılan metinler ve eylem parametreleri geçmişe kaydedilmez.';
+    const list=doc.createElement('ol');
+    list.id='pcAuditList';
+    list.className='computer-control-audit';
+    list.setAttribute('aria-live','polite');
+    const empty=doc.createElement('li');
+    empty.className='computer-control-audit-empty';
+    empty.textContent='Henüz bilgisayar kontrolü işlemi yok.';
+    list.append(empty);
+    panel.append(header,note,list);
+    root.append(panel);
+    auditList=list;
+    clearAuditButton=clear;
+  }
+  mountAuditPanel();
+
   function setStatus(message,tone='info'){statusNode.textContent=String(message||'');statusNode.dataset.tone=tone;}
+  function addAudit(label,state,detail='',tone='info'){
+    if(!auditList)return;
+    const doc=root.ownerDocument;
+    const item=doc.createElement('li');
+    const heading=doc.createElement('div');
+    const title=doc.createElement('strong');
+    const stateNode=doc.createElement('span');
+    const detailNode=doc.createElement('p');
+    const timeNode=doc.createElement('time');
+    const now=new Date();
+    item.dataset.tone=tone;
+    heading.className='computer-control-audit-heading';
+    title.textContent=String(label||'PocketPC');
+    stateNode.textContent=String(state||'Bilgi');
+    stateNode.className='computer-control-audit-state';
+    timeNode.dateTime=now.toISOString();
+    timeNode.textContent=now.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    detailNode.textContent=String(detail||'');
+    if(!detail)detailNode.hidden=true;
+    heading.append(title,stateNode);
+    item.append(heading,detailNode,timeNode);
+    auditList.prepend(item);
+    while(auditList.children.length>MAX_AUDIT_ENTRIES)auditList.lastElementChild.remove();
+  }
+  function reportError(label,error){
+    const message=describePocketPcError(error);
+    setStatus(message,'error');
+    addAudit(label,'Hata',message,'error');
+  }
   function setBusy(value){
     busy=value;
     for(const id of ['pcPairConnect','pcUnpair','pcRefresh','pcNextAction','pcApprove','pcExecute','pcDeny']){
@@ -40,10 +112,17 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     const headers={Accept:'application/json'};
     if(options.body!==undefined)headers['Content-Type']='application/json';
     if(authenticated&&token)headers.Authorization='Bearer '+token;
-    const response=await fetch(apiUrl(path),{method:options.method||'GET',mode:'cors',credentials:'omit',cache:'no-store',headers,
-      body:options.body===undefined?undefined:JSON.stringify(options.body)});
+    let response;
+    try{
+      response=await fetch(apiUrl(path),{method:options.method||'GET',mode:'cors',credentials:'omit',cache:'no-store',headers,
+        body:options.body===undefined?undefined:JSON.stringify(options.body)});
+    }catch(error){
+      const networkError=new Error('POCKETPC_NETWORK_ERROR');
+      networkError.cause=error;
+      throw networkError;
+    }
     const text=await response.text();let data={};try{data=text?JSON.parse(text):{};}catch{}
-    if(!response.ok)throw new Error(data.error||('PocketPC HTTP '+response.status));
+    if(!response.ok)throw new Error('PocketPC HTTP '+response.status+(data.error?': '+data.error:''));
     return data;
   }
   function renderProposal(){
@@ -59,6 +138,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     const state=session?.connection;
     connectionNode.textContent=state?.connected?'AI Studio eşleşti · HopToDesk bağlı · '+(state.tools||[]).length+' araç':'AI Studio eşleşti · HopToDesk bağlantısı bekleniyor';
     connectionNode.dataset.connected=String(Boolean(state?.connected));
+    return Boolean(state?.connected);
   }
   async function refreshComputer(){
     if(!token)throw new Error('Önce AI Studio’yu PocketPC lobisine eşleştir.');
@@ -71,6 +151,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       screenshotNode.src='data:'+screen.image.mimeType+';base64,'+screen.image.data;
       screenshotNode.classList.remove('hidden');
     }else{screenshotNode.removeAttribute('src');screenshotNode.classList.add('hidden');}
+    addAudit('Bilgisayar görünümü',screen.image?'Güncellendi':'Kısmen güncellendi',screen.image?'Ekran görüntüsü ve açık pencere listesi yenilendi.':'Açık pencere listesi yenilendi ancak ekran görüntüsü alınamadı.',screen.image?'success':'warning');
     return {screen,windows};
   }
   async function connect(){
@@ -87,8 +168,11 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     }
     const session=await request('/api/session');showConnection(session);
     const connected=await request('/api/connect/hoptodesk',{method:'POST'});
-    showConnection({connection:connected.connection||connected});
-    setStatus('AI Studio PocketPC lobisine bağlandı. Her bilgisayar eylemi ayrı kullanıcı onayı ister.','success');
+    const hoptodeskConnected=showConnection({connection:connected.connection||connected});
+    addAudit('PocketPC bağlantısı','Eşleşti','AI Studio yerel PocketPC köprüsüne bağlandı.','success');
+    if(hoptodeskConnected)addAudit('HopToDesk','Bağlı','Masaüstü araçları kullanılabilir.','success');
+    else addAudit('HopToDesk','Bağlantı bekleniyor','PocketPC eşleşti; ekran ve fare/klavye işlemleri için HopToDesk bağlantısını kontrol et.','warning');
+    setStatus('AI Studio PocketPC lobisine bağlandı. Her bilgisayar eylemi ayrı kullanıcı onayı ister.',hoptodeskConnected?'success':'warning');
     await logActivity('PocketPC AI Studio bağlantısı','Bağlandı','AI Studio Windows yerel kontrol köprüsüne eşleşti.');
     await refreshComputer();
   }
@@ -97,12 +181,14 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     token='';proposal=null;clearSessionToken();await deleteSecret(SECRET_ID);renderProposal();
     connectionNode.textContent='Bağlı değil';connectionNode.dataset.connected='false';
     setStatus('AI Studio eşleşmesi kaldırıldı.','info');
+    addAudit('PocketPC bağlantısı','Eşleşme kaldırıldı','Bu oturumun eşleştirme anahtarı silindi.','info');
   }
   async function proposeNextAction(){
     const task=String(taskInput.value||'').trim();
     if(!task)throw new Error('Önce bilgisayarda yapılacak görevi yaz.');
     if(!token)throw new Error('Önce PocketPC lobisine bağlan.');
     if(!await scanPrompt(task,'computer-control-task'))throw new Error('AgentShield görevi engelledi.');
+    addAudit('AgentShield','İzin verildi','Görev güvenlik kontrolünden geçti.','success');
     const providerId=getProviderId();
     const {screen}=await refreshComputer();
     if(!screen.image)throw new Error('Ekran görüntüsü alınamadı; HopToDesk ekran iznini kontrol et.');
@@ -123,25 +209,29 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     const decision=parseComputerDecision(answer);
     if(decision.done){
       proposal=null;renderProposal();setStatus(decision.explanation,'success');
+      addAudit('AI ajanı','Görev tamamlandı veya durduruldu','AI başka bir GUI eylemi önermedi.','success');
       await logActivity('PocketPC AI ajanı','Görev tamamlandı / durdu',decision.explanation);return;
     }
     const created=await request('/api/actions/propose',{method:'POST',body:{tool:decision.action.tool,args:decision.action.args}});
     proposal={...created.proposal,explanation:decision.explanation,status:'pending'};
     renderProposal();setStatus('AI bir sonraki adımı önerdi. Henüz bilgisayarda işlem yapılmadı.','warning');
+    addAudit('AI eylem önerisi','Onay bekliyor',TOOL_LABELS[decision.action.tool]||decision.action.tool,'warning');
     await logActivity('PocketPC AI eylem önerisi','Onay bekliyor',decision.action.tool+' · '+decision.explanation);
   }
 
   $('pcPairConnect').addEventListener('click',async()=>{
-    setBusy(true);try{await connect();}catch(error){setStatus(error.message+' AI Studio web sürümünü aynı Windows bilgisayarında aç ve origin izinlerini kontrol et.','error');}
+    setBusy(true);try{await connect();}catch(error){reportError('PocketPC bağlantısı',error);}
     finally{setBusy(false);renderProposal();}
   });
-  $('pcUnpair').addEventListener('click',async()=>{setBusy(true);try{await unpair();}finally{setBusy(false);}});
+  $('pcUnpair').addEventListener('click',async()=>{
+    setBusy(true);try{await unpair();}catch(error){reportError('Eşleşmeyi kaldırma',error);}finally{setBusy(false);renderProposal();}
+  });
   $('pcRefresh').addEventListener('click',async()=>{
     setBusy(true);try{await refreshComputer();setStatus('Ekran ve pencere listesi güncellendi.','success');}
-    catch(error){setStatus(error.message,'error');}finally{setBusy(false);renderProposal();}
+    catch(error){reportError('Ekran yenileme',error);}finally{setBusy(false);renderProposal();}
   });
   $('pcNextAction').addEventListener('click',async()=>{
-    setBusy(true);try{await proposeNextAction();}catch(error){setStatus(error.message,'error');}
+    setBusy(true);try{await proposeNextAction();}catch(error){reportError('AI sonraki adım önerisi',error);}
     finally{setBusy(false);renderProposal();}
   });
   approveButton.addEventListener('click',async()=>{
@@ -149,29 +239,45 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     setBusy(true);try{
       const result=await request('/api/actions/'+encodeURIComponent(proposal.id)+'/approve',{method:'POST',body:{confirm:true}});
       proposal.status=result.proposal.status;setStatus('Eylem onaylandı. Uygulamak için ayrıca “Uygula” düğmesine bas.','warning');
-    }catch(error){setStatus(error.message,'error');}finally{setBusy(false);renderProposal();}
+      addAudit('AI eylemi','Onaylandı','Eylem henüz çalıştırılmadı. Uygulama için ayrı tıklama gerekir.','warning');
+    }catch(error){reportError('Eylem onayı',error);}finally{setBusy(false);renderProposal();}
   });
   executeButton.addEventListener('click',async()=>{
     if(!proposal?.id||proposal.status!=='approved')return;
-    setBusy(true);try{
+    setBusy(true);
+    try{
+      const tool=proposal.tool;
       const result=await request('/api/actions/'+encodeURIComponent(proposal.id)+'/execute',{method:'POST'});
       setStatus('Onaylanan eylem uygulandı. '+String(result.result?.text||'').slice(0,500),'success');
-      proposal=null;renderProposal();await refreshComputer();
-      await logActivity('PocketPC AI eylemi','Uygulandı',String(result.action?.tool||'GUI eylemi'));
-    }catch(error){setStatus(error.message,'error');}finally{setBusy(false);renderProposal();}
+      proposal=null;renderProposal();
+      addAudit('AI eylemi','Uygulandı',TOOL_LABELS[result.action?.tool||tool]||tool,'success');
+      await logActivity('PocketPC AI eylemi','Uygulandı',String(result.action?.tool||tool));
+      try{await refreshComputer();}
+      catch(refreshError){
+        const message=describePocketPcError(refreshError);
+        setStatus('Eylem uygulandı; ancak ekran yenilenemedi. '+message,'warning');
+        addAudit('İşlem sonrası ekran','Yenilenemedi',message,'warning');
+      }
+    }catch(error){reportError('Eylem uygulama',error);}
+    finally{setBusy(false);renderProposal();}
   });
   denyButton.addEventListener('click',async()=>{
     if(!proposal?.id||proposal.status!=='pending')return;
     setBusy(true);try{
       await request('/api/actions/'+encodeURIComponent(proposal.id)+'/deny',{method:'POST'});
       proposal=null;renderProposal();setStatus('AI eylemi reddedildi; bilgisayarda uygulanmadı.','info');
-    }catch(error){setStatus(error.message,'error');}finally{setBusy(false);renderProposal();}
+      addAudit('AI eylemi','Reddedildi','Öneri uygulanmadan kapatıldı.','info');
+    }catch(error){reportError('Eylemi reddetme',error);}finally{setBusy(false);renderProposal();}
+  });
+  clearAuditButton?.addEventListener('click',()=>{
+    if(auditList)auditList.replaceChildren();
+    addAudit('İşlem geçmişi','Temizlendi','Bu oturumdaki görünür geçmiş silindi.','info');
   });
 
   try{
     token=await getSecret(SECRET_ID)||(!nativeApp?readSessionToken():'');
-    if(token){const session=await request('/api/session');showConnection(session);setStatus('Önceden eşleştirilmiş AI Studio bağlantısı bulundu.','success');}
+    if(token){const session=await request('/api/session');showConnection(session);setStatus('Önceden eşleştirilmiş AI Studio bağlantısı bulundu.','success');addAudit('PocketPC bağlantısı','Oturum bulundu','Önceden eşleştirilmiş cihaz anahtarı bu oturumda kullanılabilir.','success');}
     else{connectionNode.textContent='Bağlı değil';setStatus('Windows PocketPC AI uygulamasında Wi-Fi lobisini aç, ardından 6 haneli kodla AI Studio’yu eşleştir.','info');}
-  }catch{token='';connectionNode.textContent='Bağlı değil';setStatus('PocketPC henüz erişilebilir değil. Windows uygulamasında Wi-Fi lobisini aç ve AI Studio’yu aynı bilgisayarda çalıştır.','info');}
+  }catch(error){token='';connectionNode.textContent='Bağlı değil';setStatus(describePocketPcError(error),'warning');addAudit('PocketPC bağlantısı','Erişilemiyor',describePocketPcError(error),'warning');}
   renderProposal();
 }
