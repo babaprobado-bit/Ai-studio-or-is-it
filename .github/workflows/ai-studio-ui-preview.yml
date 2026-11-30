@@ -25,6 +25,53 @@ jobs:
       - name: Install AI Studio dependencies
         working-directory: AI-Studio
         run: npm install --no-audit --no-fund
+      - name: Prepare offline Turkish voice models
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$GITHUB_WORKSPACE/AI-Studio"
+          TMP="$RUNNER_TEMP/ai-studio-voice"
+          mkdir -p "$TMP" "$ROOT/public/vendor/vosk-browser" "$ROOT/public/voice/models" "$ROOT/public/voice/tts/ort"
+
+          npm pack vosk-browser@0.0.8 --pack-destination "$TMP"
+          mkdir -p "$TMP/vosk-browser"
+          tar -xzf "$TMP/vosk-browser/vosk-browser-0.0.8.tgz" -C "$TMP/vosk-browser"
+          cp -R "$TMP/vosk-browser/package/dist/." "$ROOT/public/vendor/vosk-browser/"
+          cp "$TMP/vosk-browser/package/LICENSE" "$ROOT/public/vendor/vosk-browser/LICENSE.txt"
+
+          curl -fL --retry 3 "https://huggingface.co/localstack/vosk-models/resolve/134b459/vosk-model-small-tr-0.3.zip" -o "$TMP/vosk-model.zip"
+          echo "8c8d07cec1bce31add14967c16891c84152cdf76d391e33c08278119b9ea96e5  $TMP/vosk-model.zip" | sha256sum --check
+          mkdir -p "$TMP/vosk-model"
+          unzip -q "$TMP/vosk-model.zip" -d "$TMP/vosk-model"
+          tar -czf "$ROOT/public/voice/models/vosk-model-small-tr-0.3.tar.gz" -C "$TMP/vosk-model/vosk-model-small-tr-0.3" .
+
+          TTS_BASE="https://raw.githubusercontent.com/erkinemreta1/zerre-tts/cf3cdfaaa54a9e8ec541081bb5c2e97c3d563db4/web/public"
+          for file in worker.js phonemize-tr.js model.json lexicon-tr.json; do
+            curl -fL --retry 3 "$TTS_BASE/$file" -o "$ROOT/public/voice/tts/$file"
+          done
+          curl -fL --retry 3 "https://raw.githubusercontent.com/erkinemreta1/zerre-tts/cf3cdfaaa54a9e8ec541081bb5c2e97c3d563db4/LICENSE" -o "$ROOT/public/voice/tts/LICENSE"
+          curl -fL --retry 3 "https://raw.githubusercontent.com/erkinemreta1/zerre-tts/cf3cdfaaa54a9e8ec541081bb5c2e97c3d563db4/NOTICE" -o "$ROOT/public/voice/tts/NOTICE"
+
+          npm pack onnxruntime-web@1.20.1 --pack-destination "$TMP"
+          mkdir -p "$TMP/onnxruntime-web"
+          tar -xzf "$TMP/onnxruntime-web-1.20.1.tgz" -C "$TMP/onnxruntime-web"
+          cp -R "$TMP/onnxruntime-web/package/dist/." "$ROOT/public/voice/tts/ort/"
+
+          curl -fL --retry 3 "https://huggingface.co/erkint/zerre-tts/resolve/8931db3/onnx/model-int8.onnx" -o "$ROOT/public/voice/tts/model.onnx"
+          python - <<'PY'
+          from pathlib import Path
+          worker = Path("AI-Studio/public/voice/tts/worker.js")
+          source = worker.read_text()
+          start = source.index("const CDNS = [")
+          end = source.index("];", start) + 2
+          source = source[:start] + 'const CDNS = ["./ort/"];' + source[end:]
+          worker.write_text(source)
+          PY
+          test -s "$ROOT/public/vendor/vosk-browser/vosk.js"
+          test -s "$ROOT/public/voice/models/vosk-model-small-tr-0.3.tar.gz"
+          test -s "$ROOT/public/voice/tts/model.onnx"
+          test -s "$ROOT/public/voice/tts/ort/ort.wasm.min.js"
+
       - name: Build web UI
         working-directory: AI-Studio
         run: npm run build

@@ -420,9 +420,26 @@
             <p class="fineprint" id="pcStatus" role="status">Windows PocketPC AI uygulamasında Wi-Fi lobisini aç.</p>
             <p class="fineprint">Web sürümü Windows bilgisayarında localhost üzerinden bağlanır. Android uygulamasında aynı Wi-Fi ağındaki Windows HTTPS adresini ve lobinin SHA-256 sertifika parmak izini kullanabilirsin.</p>
           </section>
-          <section class="panel"><div class="eyebrow">AI AGENT TASK</div><h2>Bilgisayarda ne yapılsın?</h2><label class="field-label" for="pcTask">Görev</label><textarea class="input" id="pcTask" rows="3" maxlength="1200" placeholder="Örn. açık ayarlar penceresinde ekran parlaklığı bölümünü bul."></textarea>
-            <div class="row-actions"><button class="btn primary" type="button" id="pcNextAction">AI ile sonraki adımı öner</button></div><p class="fineprint">Model: Sohbet ekranında seçili AI sağlayıcısı. Görüntü analizi için görüntü destekleyen bir model gerekir. Ajan yalnızca bir sonraki adımı önerir; otomatik işlem döngüsü yoktur.</p></section>
-          <section class="panel"><div class="section-head"><div><div class="eyebrow">LIVE DESKTOP CONTEXT</div><h2>Ekran ve açık pencereler</h2></div></div><img id="pcScreenshot" class="computer-control-screenshot hidden" alt="Windows masaüstü ekran görüntüsü"><pre id="pcWindows" class="computer-control-windows">Bağlantı kurulduktan sonra açık pencereler burada görünür.</pre></section>
+          <div class="pc-live-assist-grid">
+            <section class="panel pc-desktop-panel"><div class="section-head"><div><div class="eyebrow">LIVE DESKTOP CONTEXT</div><h2>Kontrol edilen bilgisayar</h2></div><span class="pill">Canlı görünüm</span></div><img id="pcScreenshot" class="computer-control-screenshot hidden" alt="Windows masaüstü ekran görüntüsü"><pre id="pcWindows" class="computer-control-windows">Bağlantı kurulduktan sonra açık pencereler burada görünür.</pre></section>
+            <section class="panel pc-assistant-panel">
+              <div class="eyebrow">POCKETPC AI COMPANION</div><h2>Bilgisayarının yanındaki AI</h2><p class="muted">Ekranı inceleyen seçili AI modelinle görev hazırla. Sesli komutlar önce metne çevrilir; bilgisayarda işlem başlatmaz.</p>
+              <label class="field-label" for="pcTask">Görev</label><textarea class="input" id="pcTask" rows="3" maxlength="1200" placeholder="Örn. açık pencerelerde ayarlar bölümünü bul."></textarea>
+              <div class="row-actions"><button class="btn primary" type="button" id="pcNextAction">AI ile sonraki adımı öner</button></div>
+              <div class="pc-voice-card"><div class="eyebrow">OFFLINE VOICE INPUT</div><strong>Türkçe sesli komut</strong>
+                <div class="pc-voice-tools"><button class="btn secondary small" type="button" id="pcVoiceListen">🎙 Dinlemeyi başlat</button><button class="btn ghost small" type="button" id="pcVoiceStop" disabled>Dinlemeyi durdur</button></div>
+                <p class="fineprint" id="pcVoiceStatus" role="status" aria-live="polite">İlk kullanımda yaklaşık 35 MB Türkçe ses tanıma modeli indirilir. Mikrofon yalnızca başlat düğmesine bastığında açılır.</p>
+                <p class="pc-voice-transcript" id="pcVoiceTranscript" aria-live="polite">Söylediğin metin burada görünecek.</p>
+              </div>
+              <div class="pc-voice-card pc-tts-card"><div class="eyebrow">LOCAL TURKISH TEXT TO SPEECH</div><strong>AI yanıtını seslendir</strong>
+                <p class="pc-assistant-reply" id="pcAssistantReply" aria-live="polite">AI yanıtı burada görünecek.</p>
+                <div class="pc-tts-controls"><label class="field-label" for="pcVoiceTtsVoice">Ses</label><select class="input" id="pcVoiceTtsVoice"><option value="0">SES-A</option><option value="1">SES-B</option></select></div>
+                <div class="row-actions"><button class="btn secondary small" type="button" id="pcVoiceTtsSpeak" disabled>Yanıtı seslendir / modeli yükle</button><button class="btn ghost small" type="button" id="pcVoiceTtsStop" disabled>Sesi durdur</button></div>
+                <p class="fineprint" id="pcVoiceTtsStatus" role="status" aria-live="polite">Seslendirme modeli yaklaşık 8,5 MB. İki Türkçe ses seçeneği cihazında çalışır.</p>
+              </div>
+              <p class="fineprint">Dinleme ve seslendirme yerel modellerle yapılır. Mikrofon metni görev alanına aktarılır; AI önerisi için ayrıca düğmeye basman gerekir. Her bilgisayar eyleminde Onayla ve Uygula ayrı kalır.</p>
+            </section>
+          </div>
           <section class="panel" id="pcProposalPanel" hidden><div class="eyebrow">HUMAN APPROVAL REQUIRED</div><h2>AI eylem önerisi</h2><p id="pcProposalTitle"></p><pre id="pcProposalArgs" class="computer-control-windows"></pre><div class="row-actions"><button class="btn primary" type="button" id="pcApprove">Onayla</button><button class="btn secondary" type="button" id="pcExecute" disabled>Uygula</button><button class="btn ghost" type="button" id="pcDeny">Reddet</button></div><p class="fineprint">Onayla ve Uygula iki ayrı işlemdir. Eylem, Uygula düğmesine basılmadan bilgisayarda çalıştırılmaz.</p></section>
         </div>
       </section>

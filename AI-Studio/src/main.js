@@ -137,7 +137,27 @@ const builtinTools = [
 function clone(x){ return JSON.parse(JSON.stringify(x)); }
 function esc(x){ return String(x ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function showToast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),3200); }
-function go(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===id)); document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===id)); if(id==='tools'&&typeof renderAgentSystems==='function')renderAgentSystems(); window.scrollTo({top:0,behavior:'smooth'}); }
+const STUDIO_ROUTE_ALIASES=Object.freeze({agentCenter:'agents',pluginCenter:'plugins',codingCenter:'coding',memoryCenter:'memory',automationCenter:'automation',shieldCenter:'shield'});
+function go(id){
+ const screenId=STUDIO_ROUTE_ALIASES[id]||id;
+ const target=document.getElementById(screenId);
+ if(!target||!target.classList.contains('screen')){showToast('Bu çalışma alanı bulunamadı: '+String(id||''));return;}
+ document.querySelectorAll('.screen').forEach(screen=>screen.classList.toggle('active',screen===target));
+ document.querySelectorAll('.nav-btn').forEach(button=>button.classList.toggle('active',button.dataset.tab===screenId));
+ document.querySelectorAll('[data-workspace-nav]').forEach(button=>{
+  const active=button.dataset.workspaceNav===screenId;button.classList.toggle('active',active);
+  if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+ });
+ document.querySelectorAll('.studio-nav-item,.studio-nav-extra').forEach(button=>{
+  const active=(STUDIO_ROUTE_ALIASES[button.dataset.go]||button.dataset.go)===screenId;button.classList.toggle('active',active);
+  if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+ });
+ if(screenId==='tools'&&typeof renderAgentSystems==='function')renderAgentSystems();
+ window.dispatchEvent(new CustomEvent('aistudio:navigated',{detail:{id:screenId}}));
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+window.addEventListener('aistudio:navigate-request',event=>{const id=event.detail?.id;if(typeof id==='string'&&id)go(id);});
+window.addEventListener('aistudio:open-plugin-store',event=>{openComposerPluginDialog();if(event.detail?.tab==='saved')setPluginLibraryTab('saved');});
 function downloadText(name,content,type='text/plain;charset=utf-8'){ const blob=new Blob([content],{type}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1500); }
 async function getPref(key,fallback){try{const r=await Preferences.get({key}); return r.value==null?fallback:JSON.parse(r.value);}catch(_){return fallback;}}
 async function setPref(key,value){await Preferences.set({key,value:JSON.stringify(value)});}

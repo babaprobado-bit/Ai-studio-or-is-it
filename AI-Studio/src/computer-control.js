@@ -1,5 +1,6 @@
 import { describePocketPcError, parseComputerDecision, parsePocketPcLobbyQr } from './computer-control-contract.js';
 import { registerPlugin } from '@capacitor/core';
+import { mountPocketPcVoiceAssistant } from './pocketpc-voice-assistant.js';
 
 const PocketPcNative = registerPlugin('PocketPcNative');
 
@@ -46,6 +47,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   const connectionNode=$('pcConnection'),windowsNode=$('pcWindows'),screenshotNode=$('pcScreenshot');
   const proposalPanel=$('pcProposalPanel'),proposalTitle=$('pcProposalTitle'),proposalArgs=$('pcProposalArgs');
   const approveButton=$('pcApprove'),executeButton=$('pcExecute'),denyButton=$('pcDeny'),taskInput=$('pcTask');
+  const voiceAssistant=mountPocketPcVoiceAssistant({root,taskInput});
   let auditList=$('pcAuditList'),clearAuditButton=$('pcClearAudit');
   let token='',proposal=null,busy=false;
   if(nativeApp){
@@ -325,12 +327,13 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     const answer=await callProvider(providerId,prompt,[],{image:screen.image});
     const decision=parseComputerDecision(answer);
     if(decision.done){
-      proposal=null;renderProposal();setStatus(decision.explanation,'success');
+      proposal=null;renderProposal();setStatus(decision.explanation,'success');voiceAssistant.setReply(decision.explanation);
       addAudit('AI ajanı','Görev tamamlandı veya durduruldu','AI başka bir GUI eylemi önermedi.','success');
       await logActivity('PocketPC AI ajanı','Görev tamamlandı / durdu',decision.explanation);return;
     }
     const created=await request('/api/actions/propose',{method:'POST',body:{tool:decision.action.tool,args:decision.action.args}});
     proposal={...created.proposal,explanation:decision.explanation,status:'pending'};
+    voiceAssistant.setReply('Önerilen adım: '+decision.explanation+'. Bilgisayarda henüz işlem yapılmadı.');
     renderProposal();setStatus('AI bir sonraki adımı önerdi. Henüz bilgisayarda işlem yapılmadı.','warning');
     addAudit('AI eylem önerisi','Onay bekliyor',TOOL_LABELS[decision.action.tool]||decision.action.tool,'warning');
     await logActivity('PocketPC AI eylem önerisi','Onay bekliyor',decision.action.tool+' · '+decision.explanation);

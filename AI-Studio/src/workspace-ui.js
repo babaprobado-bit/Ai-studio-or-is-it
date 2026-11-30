@@ -12,8 +12,8 @@ const pages={
  ['✳','Skills kütüphanesi','Ajanların görevlerine uygun becerileri seç.','tools','skillLibraryPanel','Skills yönetimi'],
  ['◷','Ajan geçmişi','Çalışma kayıtlarını ve sonuçları incele.','tools','agentActivityPanel','Geçmişi görüntüle']]],
  plugins:['EXTENSIONS','Plugin Market','AI Studio eklentilerini tek bir merkezden keşfet, etkinleştir ve yönet.',[
- ['▦','Eklenti kataloğu','Depo tabanlı eklentileri ve mevcut kataloğu görüntüle.','tools','pluginMarketplacePanel','Kataloğu aç'],
- ['✧','Prompt eklentileri','Kendi prompt eklentilerini düzenle ve sakla.','tools','pluginMarketplacePanel','Eklentilerim'],
+ ['▦','Eklenti kataloğu','Depo tabanlı eklentileri ve mevcut kataloğu görüntüle.','plugins','pluginMarketplacePanel','Kataloğu aç'],
+ ['✧','Prompt eklentileri','Kendi prompt eklentilerini düzenle ve sakla.','plugins','promptPluginPanel','Eklentilerim'],
  ['⛓','Bağlantılar','Eklentilerin ihtiyaç duyduğu bağlantıları yönet.','models','','Model bağlantıları']]],
  coding:['DEVELOPMENT WORKSPACE','Coding Studio','Projelerini, kod dosyalarını ve yerel kodlama araçlarını ayrı bir çalışma alanında kullan.',[
  ['⌘','Kod dosyaları','Dosyaları düzenle ve cihazda sakla.','tools','codeWorkspacePanel','Editörü aç'],
@@ -41,14 +41,30 @@ function makePage(id,p){
 }
 function activate(id){
  const target=document.getElementById(id);if(!target||!target.classList.contains('screen'))return;
- document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('active',x===target));
- document.querySelectorAll('[data-workspace-nav]').forEach(b=>{let on=b.dataset.workspaceNav===id;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
- window.scrollTo({top:0,behavior:'smooth'});
+ window.dispatchEvent(new CustomEvent('aistudio:navigate-request',{detail:{id}}));
 }
+window.addEventListener('aistudio:navigated',event=>{
+ const id=event.detail?.id;if(!id)return;
+ document.querySelectorAll('[data-workspace-nav]').forEach(button=>{
+  const active=button.dataset.workspaceNav===id;button.classList.toggle('active',active);
+  if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+ });
+});
 function openTarget(screenId,targetId){
  activate(screenId);if(!targetId)return;
- if(targetId==='pipelineRun'){let b=document.getElementById(targetId);if(b)setTimeout(()=>b.click(),80);return;}
- setTimeout(()=>{let t=document.getElementById(targetId);if(!t&&targetId==='nativeVaultPanel')t=document.getElementById('sharedVaultPanel')||document.getElementById('nativeVaultPanel');if(!t&&targetId==='sharedVaultPanel')t=document.getElementById('nativeVaultPanel')||document.getElementById('sharedVaultPanel');if(t){t.scrollIntoView({behavior:'smooth',block:'start'});t.classList.add('workspace-focus');setTimeout(()=>t.classList.remove('workspace-focus'),1200);}},90);
+ if(targetId==='pluginMarketplacePanel'||targetId==='promptPluginPanel'){
+  window.dispatchEvent(new CustomEvent('aistudio:open-plugin-store',{detail:{tab:targetId==='promptPluginPanel'?'saved':'store'}}));return;
+ }
+ if(targetId==='pipelineRun'){setTimeout(()=>document.getElementById(targetId)?.click(),100);return;}
+ setTimeout(()=>{
+  let target=document.getElementById(targetId);
+  if(targetId==='nativeVaultPanel'&&(!target||target.hidden||target.classList.contains('hidden')))target=document.getElementById('sharedVaultPanel');
+  if(targetId==='sharedVaultPanel'&&(!target||target.hidden||target.classList.contains('hidden')))target=document.getElementById('nativeVaultPanel');
+  if(!target)return;
+  target.scrollIntoView({behavior:'smooth',block:'center'});target.classList.add('workspace-focus');
+  setTimeout(()=>target.classList.remove('workspace-focus'),1200);
+  if(target.matches('input,textarea,select,button'))target.focus({preventScroll:true});
+ },100);
 }
 function mount(){
  const app=document.getElementById('app'),main=app&&app.querySelector('main'),topbar=app&&app.querySelector('.topbar');
