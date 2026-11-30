@@ -269,7 +269,7 @@ manifest_path = ANDROID / "app" / "src" / "main" / "AndroidManifest.xml"
 if not manifest_path.is_file():
     raise SystemExit("Generated AndroidManifest.xml was not found.")
 manifest_text = manifest_path.read_text(encoding="utf-8")
-scanner_metadata = '<meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode" />'
+scanner_metadata = '<meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />'
 if "com.google.mlkit.vision.DEPENDENCIES" not in manifest_text:
     if "</application>" not in manifest_text:
         raise SystemExit("AndroidManifest application closing tag was not found.")
