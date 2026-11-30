@@ -427,15 +427,17 @@
               <label class="field-label" for="pcTask">Görev</label><textarea class="input" id="pcTask" rows="3" maxlength="1200" placeholder="Örn. açık pencerelerde ayarlar bölümünü bul."></textarea>
               <div class="row-actions"><button class="btn primary" type="button" id="pcNextAction">AI ile sonraki adımı öner</button></div>
               <div class="pc-voice-card"><div class="eyebrow">OFFLINE VOICE INPUT</div><strong>Türkçe sesli komut</strong>
-                <div class="pc-voice-tools"><button class="btn secondary small" type="button" id="pcVoiceListen">🎙 Dinlemeyi başlat</button><button class="btn ghost small" type="button" id="pcVoiceStop" disabled>Dinlemeyi durdur</button></div>
-                <p class="fineprint" id="pcVoiceStatus" role="status" aria-live="polite">İlk kullanımda yaklaşık 35 MB Türkçe ses tanıma modeli indirilir. Mikrofon yalnızca başlat düğmesine bastığında açılır.</p>
+                <div class="pc-voice-tools"><button class="btn secondary small" type="button" id="pcVoiceModelDownload">Türkçe modeli indir · ~37 MB</button><button class="btn ghost small" type="button" id="pcVoiceModelDelete" disabled>Modeli kaldır</button></div>
+                <div class="pc-voice-tools"><button class="btn secondary small" type="button" id="pcVoiceListen" disabled>🎙 Dinlemeyi başlat</button><button class="btn ghost small" type="button" id="pcVoiceStop" disabled>Dinlemeyi durdur</button></div>
+                <p class="fineprint" id="pcVoiceStatus" role="status" aria-live="polite">Model uygulamaya yüklenmiş gelmez. İndir düğmesine bastığında bu cihaza kaydedilir. Mikrofon yalnızca dinlemeyi başlattığında açılır.</p>
                 <p class="pc-voice-transcript" id="pcVoiceTranscript" aria-live="polite">Söylediğin metin burada görünecek.</p>
               </div>
               <div class="pc-voice-card pc-tts-card"><div class="eyebrow">LOCAL TURKISH TEXT TO SPEECH</div><strong>AI yanıtını seslendir</strong>
                 <p class="pc-assistant-reply" id="pcAssistantReply" aria-live="polite">AI yanıtı burada görünecek.</p>
                 <div class="pc-tts-controls"><label class="field-label" for="pcVoiceTtsVoice">Ses</label><select class="input" id="pcVoiceTtsVoice"><option value="0">SES-A</option><option value="1">SES-B</option></select></div>
-                <div class="row-actions"><button class="btn secondary small" type="button" id="pcVoiceTtsSpeak" disabled>Yanıtı seslendir / modeli yükle</button><button class="btn ghost small" type="button" id="pcVoiceTtsStop" disabled>Sesi durdur</button></div>
-                <p class="fineprint" id="pcVoiceTtsStatus" role="status" aria-live="polite">Seslendirme modeli yaklaşık 8,5 MB. İki Türkçe ses seçeneği cihazında çalışır.</p>
+                <div class="row-actions"><button class="btn secondary small" type="button" id="pcVoiceTtsDownload">Ses modelini indir · ~8,5 MB</button><button class="btn ghost small" type="button" id="pcVoiceTtsDelete" disabled>Modeli kaldır</button></div>
+                <div class="row-actions"><button class="btn secondary small" type="button" id="pcVoiceTtsSpeak" disabled>Yanıtı seslendir</button><button class="btn ghost small" type="button" id="pcVoiceTtsStop" disabled>Sesi durdur</button></div>
+                <p class="fineprint" id="pcVoiceTtsStatus" role="status" aria-live="polite">Model uygulamaya yüklenmiş gelmez. İndir düğmesiyle bu cihaza alınır; SES-A ve SES-B seçilebilir.</p>
               </div>
               <p class="fineprint">Dinleme ve seslendirme yerel modellerle yapılır. Mikrofon metni görev alanına aktarılır; AI önerisi için ayrıca düğmeye basman gerekir. Her bilgisayar eyleminde Onayla ve Uygula ayrı kalır.</p>
             </section>

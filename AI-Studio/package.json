@@ -27,7 +27,8 @@
     "test:no-demo-mode": "node scripts/test-no-demo-mode.mjs",
     "test:model-context": "node scripts/test-model-context.mjs",
     "test:agent-systems": "node scripts/test-agent-systems.mjs",
-    "test:computer-control": "node scripts/test-computer-control.mjs"
+    "test:computer-control": "node scripts/test-computer-control.mjs",
+    "prebuild": "node scripts/prepare-voice-runtime.mjs"
   },
   "dependencies": {
     "express": "^5.1.0",
@@ -36,11 +37,14 @@
     "@capacitor/core": "7.4.0",
     "@capacitor/preferences": "^7.0.0",
     "capacitor-secure-storage-plugin": "0.12.0",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "fflate": "^0.8.2"
   },
   "devDependencies": {
     "@capacitor/cli": "7.4.0",
-    "vite": "^6.4.1"
+    "vite": "^6.4.1",
+    "vosk-browser": "0.0.8",
+    "onnxruntime-web": "1.20.1"
   },
   "overrides": {
     "rollup": "4.68.4"
