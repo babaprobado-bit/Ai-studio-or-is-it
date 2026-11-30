@@ -1,0 +1,37 @@
+name: AI Studio UI Preview
+
+on:
+  push:
+    branches:
+      - feature/pocketpc-hybrid-foundation
+    paths:
+      - 'AI-Studio/**'
+      - '.github/workflows/ai-studio-ui-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install AI Studio dependencies
+        working-directory: AI-Studio
+        run: npm install --no-audit --no-fund
+      - name: Build web UI
+        working-directory: AI-Studio
+        run: npm run build
+      - name: Upload UI preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Studio-UI-Preview
+          path: AI-Studio/dist/
+          if-no-files-found: error
+          retention-days: 14
