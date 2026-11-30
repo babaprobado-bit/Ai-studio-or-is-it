@@ -275,7 +275,7 @@ if record_audio_permission not in manifest_text:
         raise SystemExit("AndroidManifest application tag was not found for microphone permission.")
     manifest_text = manifest_text.replace(
         "<application",
-        "    " + record_audio_permission + "\\n    <application",
+        "    " + record_audio_permission + "\n    <application",
         1
     )
 scanner_metadata = '<meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />'
