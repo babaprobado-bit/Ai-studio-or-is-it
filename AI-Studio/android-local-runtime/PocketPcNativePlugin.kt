@@ -79,7 +79,13 @@ class PocketPcNativePlugin : Plugin() {
         executor.execute {
             try {
                 val response = executePinnedRequest(target, path, method, token, bodyBytes)
-                call.resolve(JSObject(response.toString()))
+                val payload = JSObject()
+                val keys = response.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    payload.put(key, response.get(key))
+                }
+                call.resolve(payload)
             } catch (error: Exception) {
                 call.reject(error.message ?: "PocketPC secure request failed.")
             }

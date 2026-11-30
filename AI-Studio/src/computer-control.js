@@ -395,8 +395,16 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
 
   try{
     token=await getSecret(SECRET_ID)||(!nativeApp?readSessionToken():'');
-    if(token){const session=await request('/api/session');showConnection(session);setStatus('Önceden eşleştirilmiş AI Studio bağlantısı bulundu.','success');addAudit('PocketPC bağlantısı','Oturum bulundu','Önceden eşleştirilmiş cihaz anahtarı bu oturumda kullanılabilir.','success');}
-    else{
+    if(token&&nativeApp&&!endpointInput.value.trim()){
+      connectionNode.textContent='Eşleştirme kaydı bulundu · Windows adresi gerekli';
+      setStatus('Önceden eşleştirme anahtarı bulundu. Windows PocketPC HTTPS adresini ve SHA-256 sertifika parmak izini girip bağlan.','info');
+      addAudit('PocketPC bağlantısı','Adres bekleniyor','Kayıtlı eşleştirme anahtarı mevcut; Windows ağ adresi yeniden girilmeli.','info');
+    }else if(token){
+      const session=await request('/api/session');
+      showConnection(session);
+      setStatus('Önceden eşleştirilmiş AI Studio bağlantısı bulundu.','success');
+      addAudit('PocketPC bağlantısı','Oturum bulundu','Önceden eşleştirilmiş cihaz anahtarı bu oturumda kullanılabilir.','success');
+    }else{
       connectionNode.textContent='Bağlı değil';
       setStatus(nativeApp
         ?'Android eşleştirmesi için Windows PocketPC HTTPS adresini, SHA-256 sertifika parmak izini ve 6 haneli lobi kodunu gir.'
