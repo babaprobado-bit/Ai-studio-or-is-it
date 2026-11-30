@@ -11,6 +11,8 @@ import { DeviceLocalCoder, DEVICE_MODEL_CATALOG, assessDeviceModel, chooseRecomm
 import { Preferences } from '@capacitor/preferences';
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin';
 import './style.css';
+import { mountStudioNavigation } from './studio-navigation.js';
+import './studio-navigation.css';
 import { reuseCatalog, buildLocalCoderStages, extractCodeArtifact, normalizeSnippet } from './workshop-data.js';
 import { buildSharedProjectContext } from './project-context.js';
 import { buildSharedVaultContext } from './shared-vault-context.js';
@@ -2136,6 +2138,7 @@ async function prepareBrowserFeatures(){
   }catch(_){}
 }
 async function init(){
+  mountStudioNavigation({go});
   try{settings={...clone(defaultSettings),...(await getPref(DB.settings,{}))};settings.demoMode=false;settings.models={...clone(defaultSettings.models),...(settings.models||{})};
     normalizeSharedSettingRules(settings);
     if(settings.models.openrouter==='openai/gpt-5-mini')settings.models.openrouter='openrouter/free';if(!isFreeApinexModelId(settings.models.apinex))settings.models.apinex=APINEX_DEFAULT_FREE_MODEL;const savedTeam=Array.isArray(settings.team)?settings.team:null;settings.team=normalizeTeamSelection(settings.team||defaultSettings.team,Object.keys(providers));if(savedTeam&&LEGACY_FULL_TEAM.every(id=>settings.team.includes(id))&&!settings.team.includes('device'))settings.team.push('device');settings.vaultBaseUrl=typeof settings.vaultBaseUrl==='string'?settings.vaultBaseUrl.slice(0,500):'';settings.localCoderEngine=['device','api'].includes(settings.localCoderEngine)?settings.localCoderEngine:'ollama';settings.localCoderApiProvider=providers[settings.localCoderApiProvider]&&settings.localCoderApiProvider!=='ollama'?settings.localCoderApiProvider:'openai';if(settings.ollamaUrl==='http://192.168.1.100:11434')settings.ollamaUrl='';}catch(_){}
