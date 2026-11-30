@@ -1,0 +1,188 @@
+name: AI Studio PocketPC Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-pocketpc-android-apk:
+    name: Build AI Studio Android APK with PocketPC QR pairing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    defaults:
+      run:
+        working-directory: AI-Studio
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configure Android SDK
+        run: |
+          SDK_ROOT="\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          test -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build glslc patch python3
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: AgentShield repository security scan
+        run: npx --yes ecc-agentshield@1.6.0 scan --path . --format json --output agentshield-report.json
+
+      - name: Fetch pinned llama.kt engine
+        run: |
+          mkdir -p libs
+          git clone https://github.com/tensai-app/llama.kt libs/llama.kt
+          git -C libs/llama.kt checkout 1cbaffa1986b5a339482b33da4f7cd91db94e7e8
+          git -C libs/llama.kt submodule update --init --recursive
+
+      - name: Prepare llama.cpp Android sources
+        run: |
+          bash libs/llama.kt/scripts/bootstrap.sh
+          bash libs/llama.kt/scripts/build-opencl.sh
+
+      - name: Install AI Studio dependencies and build web assets
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Generate Capacitor Android project
+        run: npx cap add android
+
+      - name: Pin Gradle wrapper distribution
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("android/gradle/wrapper/gradle-wrapper.properties")
+          if not path.is_file():
+              raise SystemExit("Generated Gradle wrapper properties were not found.")
+          lines = path.read_text().splitlines()
+          index = next((i for i, line in enumerate(lines) if line.startswith("distributionUrl=")), -1)
+          if index < 0:
+              raise SystemExit("Gradle distribution URL was not found.")
+          current_url = lines[index].split("=", 1)[1].replace("\\:", ":")
+          if not current_url.startswith("https://services.gradle.org/distributions/"):
+              raise SystemExit("Unexpected Gradle distribution host.")
+          archive = current_url.rsplit("/", 1)[-1]
+          if archive.endswith("-all.zip"):
+              archive = archive[:-len("-all.zip")] + "-bin.zip"
+          if archive != "gradle-8.11.1-bin.zip":
+              raise SystemExit("Unexpected generated Gradle version: " + archive)
+          mirror_url = "https://mirrors.aliyun.com/gradle/distributions/v8.11.1/gradle-8.11.1-bin.zip"
+          values = {
+              "distributionUrl": mirror_url.replace(":", "\\:"),
+              "distributionSha256Sum": "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6",
+              "networkTimeout": "120000",
+          }
+          for key, value in values.items():
+              found = [i for i, line in enumerate(lines) if line.startswith(key + "=")]
+              if found:
+                  lines[found[0]] = key + "=" + value
+                  for i in reversed(found[1:]):
+                      del lines[i]
+              else:
+                  lines.append(key + "=" + value)
+          path.write_text("\\n".join(lines) + "\\n")
+          PY
+
+      - name: Configure HTTPS Maven fallbacks
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/ai-studio-maven-mirrors.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+            settings.pluginManagement.repositories {
+              maven { name = 'aiStudioPluginMirror'; url = uri('https://maven.aliyun.com/repository/gradle-plugin') }
+              maven { name = 'aiStudioGoogleMirror'; url = uri('https://maven.aliyun.com/repository/google') }
+              maven { name = 'aiStudioCentralMirror'; url = uri('https://maven.aliyun.com/repository/public') }
+            }
+            try {
+              settings.dependencyResolutionManagement.repositories {
+                maven { name = 'aiStudioGoogleMirror'; url = uri('https://maven.aliyun.com/repository/google') }
+                maven { name = 'aiStudioCentralMirror'; url = uri('https://maven.aliyun.com/repository/public') }
+              }
+            } catch (MissingPropertyException ignored) {
+              // Some generated Android templates do not use centralized repositories.
+            }
+          }
+          gradle.beforeProject { project ->
+            project.buildscript.repositories {
+              maven { name = 'aiStudioPluginMirror'; url = uri('https://maven.aliyun.com/repository/gradle-plugin') }
+              maven { name = 'aiStudioGoogleMirror'; url = uri('https://maven.aliyun.com/repository/google') }
+              maven { name = 'aiStudioCentralMirror'; url = uri('https://maven.aliyun.com/repository/public') }
+            }
+          }
+          GRADLE
+
+      - name: Enable trusted-LAN Ollama and install native Capacitor bridges
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text(encoding="utf-8")
+          if 'android:usesCleartextTraffic="true"' not in source:
+              source = source.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+          manifest.write_text(source, encoding="utf-8")
+          PY
+          python3 scripts/patch-android-local-runtime.py "$PWD"
+
+      - name: Sync Capacitor plugins
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: AI-Studio/android
+        shell: bash
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt \${attempt}/3"
+            if ./gradlew --no-daemon assembleDebug > gradle-build.log 2>&1; then
+              cat gradle-build.log
+              exit 0
+            else
+              build_status=$?
+            fi
+            cat gradle-build.log
+            if ! grep -Eqi 'Could not find|Could not resolve all artifacts|Received status code 5(02|03|04) from server|HTTP 5(02|03|04)|Gateway Time-out|timed out|UnknownHostException|Temporary failure in name resolution|Connection reset' gradle-build.log; then
+              exit "$build_status"
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit "$build_status"
+            fi
+            sleep $((attempt * 20))
+          done
+          exit 1
+
+      - name: Upload AI Studio PocketPC Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Studio-PocketPC-QR-Native-APK
+          path: AI-Studio/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload AgentShield report
+        uses: actions/upload-artifact@v4
+        if: always() && hashFiles('AI-Studio/agentshield-report.json') != ''
+        with:
+          name: AI-Studio-PocketPC-AgentShield-Report
+          path: AI-Studio/agentshield-report.json
+          if-no-files-found: ignore
+          retention-days: 14
