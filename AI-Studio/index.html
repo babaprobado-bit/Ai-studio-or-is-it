@@ -411,8 +411,9 @@
           <section class="panel"><div class="section-head"><div><div class="eyebrow">SECURE LOBBY PAIRING</div><h2>PocketPC bağlantısı</h2></div><span class="pill" id="pcConnection">Bağlı değil</span></div>
             <label class="field-label" for="pcEndpoint">Windows PocketPC bağlantı adresi</label><input class="input" id="pcEndpoint" value="http://127.0.0.1:8788" readonly placeholder="https://192.168.1.20:8787">
             <div id="pcNativeFields" class="hidden">
+              <div class="row-actions"><button class="btn primary" type="button" id="pcScanQr">QR kodu okut</button><span class="fineprint">Windows PocketPC ekranındaki QR kodunu tara.</span></div>
               <label class="field-label" for="pcFingerprint">Windows TLS SHA-256 sertifika parmak izi</label><input class="input" id="pcFingerprint" type="text" maxlength="95" autocomplete="off" placeholder="AA:BB:... veya 64 karakterlik SHA-256">
-              <p class="fineprint">Android doğrudan HTTPS ile bağlanır. Sertifika parmak izi eşleşmezse bağlantı reddedilir.</p>
+              <p class="fineprint">Android doğrudan HTTPS ile bağlanır. Sertifika parmak izi eşleşmezse bağlantı reddedilir. QR kullanmak istemezsen bilgileri elle de girebilirsin.</p>
             </div>
             <label class="field-label" for="pcPairCode">PocketPC lobisindeki 6 haneli kod</label><input class="input" id="pcPairCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 haneli kod">
             <div class="row-actions"><button class="btn primary" type="button" id="pcPairConnect">AI Studio’yu bağla</button><button class="btn ghost" type="button" id="pcUnpair">Eşleşmeyi kaldır</button><button class="btn secondary" type="button" id="pcRefresh">Ekranı yenile</button></div>

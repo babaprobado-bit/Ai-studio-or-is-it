@@ -126,6 +126,13 @@ if "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0" not in app_text:
         "dependencies {",
         '\n    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0"\n'
     )
+
+if "com.google.android.gms:play-services-code-scanner" not in app_text:
+    app_text = insert_before_matching_brace(
+        app_text,
+        "dependencies {",
+        '\n    implementation "com.google.android.gms:play-services-code-scanner:16.1.0"\n'
+    )
 app_text, code_count = re.subn(r"versionCode\s+\d+", "versionCode 2", app_text, count=1)
 app_text, name_count = re.subn(r'versionName\s+["\'][^"\']+["\']', 'versionName "1.1.0"', app_text, count=1)
 if code_count != 1 or name_count != 1:
@@ -256,6 +263,22 @@ if "PocketPcNativePlugin" not in content:
         else:
             raise SystemExit("MainActivity Kotlin onCreate was not prepared by the LocalLlm patch.")
     write(activity, content)
+
+# Enable Google's privacy-preserving on-device QR scanner module download.
+manifest_path = ANDROID / "app" / "src" / "main" / "AndroidManifest.xml"
+if not manifest_path.is_file():
+    raise SystemExit("Generated AndroidManifest.xml was not found.")
+manifest_text = manifest_path.read_text(encoding="utf-8")
+scanner_metadata = '<meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode" />'
+if "com.google.mlkit.vision.DEPENDENCIES" not in manifest_text:
+    if "</application>" not in manifest_text:
+        raise SystemExit("AndroidManifest application closing tag was not found.")
+    manifest_text = manifest_text.replace(
+        "</application>",
+        "        " + scanner_metadata + "\\n    </application>",
+        1
+    )
+manifest_path.write_text(manifest_text, encoding="utf-8", newline="\\n")
 
 # Include upstream license and notice files in the APK assets when present.
 notices = ANDROID / "app" / "src" / "main" / "assets" / "third-party-notices"

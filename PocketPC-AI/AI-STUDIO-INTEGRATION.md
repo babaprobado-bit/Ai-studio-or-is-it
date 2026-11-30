@@ -50,3 +50,7 @@ The native AI Studio Android APK uses a Capacitor bridge named \`PocketPcNative\
 5. The paired token is stored through AI Studio's existing secure-storage provider. The address and certificate fingerprint are stored as non-secret connection metadata.
 
 The native bridge exposes only the PocketPC health, pairing, session, screenshot/window-read, HopToDesk-connect, unpair, and permission-broker action endpoints. It does not expose shell access or an alternate way around the separate approval and execution steps. The Android APK must be rebuilt so the Gradle patcher copies and registers \`PocketPcNativePlugin.kt\`.
+
+
+### QR pairing in AI Studio Android
+On the Android build, open **Bilgisayar kontrolü** and select **QR kodu okut**. Scan the QR shown in the Windows PocketPC pairing panel. AI Studio accepts only the existing version-1 \`pocketpc://join\` payload and checks that it contains one private-LAN HTTPS address, one SHA-256 certificate fingerprint, and one six-digit code. The scan fills the existing pairing form; the user still presses **AI Studio’yu bağla** to pair. Manual entry remains available if Google Play Services QR scanning is unavailable.

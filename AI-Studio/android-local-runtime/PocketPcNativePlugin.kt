@@ -5,6 +5,9 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.Proxy
@@ -38,6 +41,31 @@ class PocketPcNativePlugin : Plugin() {
     private val executor = Executors.newCachedThreadPool()
 
     private data class PinnedTarget(val baseUrl: String, val fingerprint: String)
+
+    @PluginMethod
+    fun scanLobbyQr(call: PluginCall) {
+        val options = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+            .build()
+        val scanner = GmsBarcodeScanning.getClient(activity, options)
+        scanner.startScan()
+            .addOnSuccessListener { barcode ->
+                val rawValue = barcode.rawValue?.trim()
+                if (rawValue.isNullOrEmpty()) {
+                    call.reject("The QR code did not contain a pairing payload.")
+                } else {
+                    val result = JSObject()
+                    result.put("rawValue", rawValue)
+                    call.resolve(result)
+                }
+            }
+            .addOnCanceledListener {
+                call.reject("QR scan cancelled.")
+            }
+            .addOnFailureListener { error ->
+                call.reject("QR scanner unavailable: " + (error.message ?: "Google Play Services could not start the scanner."))
+            }
+    }
 
     @PluginMethod
     fun request(call: PluginCall) {

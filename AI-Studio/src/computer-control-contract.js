@@ -37,3 +37,31 @@ export function parseComputerDecision(raw) {
  if(!action||typeof action!=='object'||Array.isArray(action)||!WRITE_TOOLS.has(action.tool)||!action.args||typeof action.args!=='object'||Array.isArray(action.args)) throw new TypeError('AI yalnızca desteklenen tek bir GUI eylemi önerebilir.');
  return {done:false,explanation:String(value.explanation||'AI bir sonraki bilgisayar eylemini önerdi.').slice(0,500),action:{tool:action.tool,args:action.args}};
 }
+
+
+export function parsePocketPcLobbyQr(raw) {
+ const value=String(raw||'').trim();
+ if(!value||value.length>1024)throw new TypeError('QR kodu boş veya izin verilen boyuttan büyük.');
+ let uri;
+ try{uri=new URL(value);}catch{throw new TypeError('QR kodu geçerli bir PocketPC lobisi bağlantısı değil.');}
+ const required=['v','address','fingerprint','code'];
+ const keys=[...uri.searchParams.keys()];
+ if(uri.protocol!=='pocketpc:'||uri.hostname!=='join'||(uri.pathname!==''&&uri.pathname!=='/')||
+   uri.username||uri.password||keys.length!==required.length||required.some(key=>uri.searchParams.getAll(key).length!==1)||
+   keys.some(key=>!required.includes(key)))throw new TypeError('Desteklenmeyen PocketPC lobi QR biçimi.');
+ if(uri.searchParams.get('v')!=='1')throw new TypeError('PocketPC QR sürümü desteklenmiyor.');
+ const address=uri.searchParams.get('address');
+ let endpoint;
+ try{endpoint=new URL(address);}catch{throw new TypeError('QR kodundaki Windows adresi geçersiz.');}
+ const octets=endpoint.hostname.split('.');
+ const validIpv4=octets.length===4&&octets.every(part=>/^(0|[1-9][0-9]{0,2})$/.test(part)&&Number(part)<=255);
+ const ip=validIpv4?octets.map(Number):[];
+ const privateIpv4=validIpv4&&(ip[0]===10||(ip[0]===192&&ip[1]===168)||(ip[0]===172&&ip[1]>=16&&ip[1]<=31));
+ if(endpoint.protocol!=='https:'||!privateIpv4||endpoint.port!=='8787'||
+   (endpoint.pathname!==''&&endpoint.pathname!=='/')||endpoint.username||endpoint.password||
+   endpoint.search||endpoint.hash)throw new TypeError('QR kodundaki adres özel ağdaki HTTPS PocketPC adresi değil.');
+ const fingerprint=String(uri.searchParams.get('fingerprint')||'').replace(/[:\s]/g,'').toUpperCase();
+ const code=uri.searchParams.get('code');
+ if(!/^[A-F0-9]{64}$/.test(fingerprint)||!/^[0-9]{6}$/.test(code||''))throw new TypeError('QR kodundaki sertifika parmak izi veya lobi kodu geçersiz.');
+ return {address:endpoint.origin,fingerprint,code};
+}

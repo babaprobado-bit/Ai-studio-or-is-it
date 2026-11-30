@@ -1,4 +1,4 @@
-import { describePocketPcError, parseComputerDecision } from './computer-control-contract.js';
+import { describePocketPcError, parseComputerDecision, parsePocketPcLobbyQr } from './computer-control-contract.js';
 import { registerPlugin } from '@capacitor/core';
 
 const PocketPcNative = registerPlugin('PocketPcNative');
@@ -336,6 +336,32 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     await logActivity('PocketPC AI eylem önerisi','Onay bekliyor',decision.action.tool+' · '+decision.explanation);
   }
 
+  $('pcScanQr')?.addEventListener('click',async()=>{
+    if(!nativeApp)return;
+    const button=$('pcScanQr');
+    button.disabled=true;
+    try{
+      const scanned=await PocketPcNative.scanLobbyQr();
+      const lobby=parsePocketPcLobbyQr(scanned?.rawValue);
+      endpointInput.value=lobby.address;
+      if(fingerprintInput)fingerprintInput.value=lobby.fingerprint;
+      pairCodeInput.value=lobby.code;
+      saveNativeTarget({address:lobby.address,fingerprint:lobby.fingerprint});
+      setStatus('PocketPC QR kodu okundu. HTTPS adresi ve sertifika parmak izi hazır; eşleşmek için bağlan düğmesine bas.','success');
+      addAudit('PocketPC QR','Okundu','Windows adresi, sertifika parmak izi ve tek kullanımlık lobi kodu forma aktarıldı.','success');
+      pairCodeInput.focus();
+    }catch(error){
+      const message=String(error?.message||error);
+      if(/cancel/i.test(message)){
+        setStatus('QR okutma iptal edildi.','info');
+        addAudit('PocketPC QR','İptal edildi','Eşleştirme bilgileri değiştirilmedi.','info');
+      }else{
+        reportError('PocketPC QR okutma',error);
+      }
+    }finally{
+      button.disabled=false;
+    }
+  });
   $('pcPairConnect').addEventListener('click',async()=>{
     setBusy(true);try{await connect();}catch(error){reportError('PocketPC bağlantısı',error);}
     finally{setBusy(false);renderProposal();}
