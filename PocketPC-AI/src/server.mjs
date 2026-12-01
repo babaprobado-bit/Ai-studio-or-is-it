@@ -475,6 +475,7 @@ function handleStreamUpgrade(request, socket, head) {
   let url;
   try { url = new URL(request.url || '/', (secure ? 'https' : 'http') + '://localhost'); }
   catch { return rejectUpgrade(socket, 400, 'Bad Request'); }
+  if (url.pathname === '/api/phone-control/signal') return;
   if (url.pathname !== '/api/stream/signal') return rejectUpgrade(socket, 404, 'Not Found');
   const identity = streamSignaling.consumeTicket(url.searchParams.get('ticket'));
   if (!identity) return rejectUpgrade(socket, 401, 'Invalid or expired stream ticket');
@@ -493,6 +494,7 @@ function handlePhoneControlUpgrade(request, socket, head) {
   let url;
   try { url = new URL(request.url || '/', (secure ? 'https' : 'http') + '://localhost'); }
   catch { return rejectUpgrade(socket, 400, 'Bad Request'); }
+  if (url.pathname === '/api/stream/signal') return;
   if (url.pathname !== '/api/phone-control/signal') return rejectUpgrade(socket, 404, 'Not Found');
   const identity = phoneControlSignaling.consumeTicket(url.searchParams.get('ticket'));
   if (!identity) return rejectUpgrade(socket, 401, 'Invalid or expired phone-control ticket');

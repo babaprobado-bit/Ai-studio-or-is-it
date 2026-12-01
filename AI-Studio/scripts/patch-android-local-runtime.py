@@ -133,8 +133,8 @@ if "com.google.android.gms:play-services-code-scanner" not in app_text:
         "dependencies {",
         '\n    implementation "com.google.android.gms:play-services-code-scanner:16.1.0"\n'
     )
-app_text, code_count = re.subn(r"versionCode\s+\d+", "versionCode 2", app_text, count=1)
-app_text, name_count = re.subn(r'versionName\s+["\'][^"\']+["\']', 'versionName "1.1.0"', app_text, count=1)
+app_text, code_count = re.subn(r"versionCode\s+\d+", "versionCode 3", app_text, count=1)
+app_text, name_count = re.subn(r'versionName\s+["\'][^"\']+["\']', 'versionName "1.2.0"', app_text, count=1)
 if code_count != 1 or name_count != 1:
     raise SystemExit("Android versionCode/versionName were not found.")
 write(app_gradle, app_text)
@@ -330,7 +330,7 @@ manifest_text = manifest_path.read_text(encoding="utf-8")
 service_block = """        <service
             android:name="com.aistudio.alpha1.PhoneControlAccessibilityService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:exported="false">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
