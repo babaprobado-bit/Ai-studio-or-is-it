@@ -14,6 +14,7 @@ import { validateToolArguments } from './protocol.mjs';
 import { getProviderCatalog } from './providers.mjs';
 import { WebSocketServer } from 'ws';
 import { StreamSignaling } from './stream-signaling.mjs';
+import { PhoneControlSignaling } from './phone-control-signaling.mjs';
 import { isLoopbackAddress, isRequestAllowed } from './network-policy.mjs';
 import { createAllowedAiStudioOrigins, isAllowedAiStudioOrigin, applyAiStudioCors } from './ai-studio-origin.mjs';
 
@@ -42,7 +43,9 @@ const pairing = new PairingManager({
   storageFile: resolve(LOCAL_STATE_DIR, 'paired-devices.json')
 });
 const streamSignaling = new StreamSignaling();
+const phoneControlSignaling = new PhoneControlSignaling();
 const streamWss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false });
+const phoneControlWss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024, perMessageDeflate: false });
 const bonjour = LAN_MODE ? new Bonjour({}, (error) => process.stderr.write('PocketPC discovery unavailable: ' + error.message + '\n')) : null;
 let lobbyService = null;
 
@@ -199,8 +202,25 @@ async function handleApi(request, response, url) {
       return sendJson(response, 400, { error: 'A device ID is required' });
     }
     const revoked = await pairing.revoke(body.deviceId);
-    if (revoked) streamSignaling.closeDevice(body.deviceId);
+    if (revoked) {
+      streamSignaling.closeDevice(body.deviceId);
+      phoneControlSignaling.closeDevice(body.deviceId);
+    }
     return sendJson(response, 200, { revoked });
+  }
+
+  if (method === 'POST' && pathname === '/api/stream/phone-viewer-ticket') {
+    requireLocal(request);
+    if (!LAN_MODE) return sendJson(response, 403, { error: 'Enable HTTPS LAN mode first' });
+    const body = await readJsonBody(request);
+    if (typeof body.deviceId !== 'string' ||
+        !pairing.listDevices().some((device) => device.id === body.deviceId)) {
+      return sendJson(response, 404, { error: 'Choose a paired phone first' });
+    }
+    return sendJson(response, 201, {
+      ticket: phoneControlSignaling.issueTicket({ role: 'pc', deviceId: body.deviceId }),
+      expiresInMs: 30_000
+    });
   }
 
   if (method === 'POST' && pathname === '/api/stream/host-ticket') {
@@ -224,6 +244,7 @@ async function handleApi(request, response, url) {
       return sendJson(response, 401, { error: 'Device authorization is not valid' });
     }
     streamSignaling.closeDevice(device.id);
+    phoneControlSignaling.closeDevice(device.id);
     return sendJson(response, 200, { revoked: true });
   }
 
@@ -233,6 +254,16 @@ async function handleApi(request, response, url) {
     return sendJson(response, 401, { error: 'Pair this device with the Windows agent first' });
   }
   const actorId = authenticatedDevice ? authenticatedDevice.id : (localRequest ? 'local' : 'unknown');
+
+  if (method === 'POST' && pathname === '/api/stream/phone-host-ticket') {
+    if (!LAN_MODE || localRequest || !authenticatedDevice) {
+      return sendJson(response, 403, { error: 'A paired Android phone is required for phone control' });
+    }
+    return sendJson(response, 201, {
+      ticket: phoneControlSignaling.issueTicket({ role: 'phone', deviceId: authenticatedDevice.id }),
+      expiresInMs: 30_000
+    });
+  }
 
   if (method === 'POST' && pathname === '/api/stream/viewer-ticket') {
     if (!LAN_MODE || localRequest || !authenticatedDevice) {
@@ -453,7 +484,26 @@ function handleStreamUpgrade(request, socket, head) {
 }
 
 server.on('upgrade', handleStreamUpgrade);
+
+function handlePhoneControlUpgrade(request, socket, head) {
+  const secure = Boolean(request.socket.encrypted);
+  if (!LAN_MODE || !requestAllowed(request, secure)) {
+    return rejectUpgrade(socket, 403, 'Forbidden');
+  }
+  let url;
+  try { url = new URL(request.url || '/', (secure ? 'https' : 'http') + '://localhost'); }
+  catch { return rejectUpgrade(socket, 400, 'Bad Request'); }
+  if (url.pathname !== '/api/phone-control/signal') return rejectUpgrade(socket, 404, 'Not Found');
+  const identity = phoneControlSignaling.consumeTicket(url.searchParams.get('ticket'));
+  if (!identity) return rejectUpgrade(socket, 401, 'Invalid or expired phone-control ticket');
+  phoneControlWss.handleUpgrade(request, socket, head, (webSocket) => {
+    phoneControlSignaling.attach(webSocket, identity);
+  });
+}
+
+server.on('upgrade', handlePhoneControlUpgrade);
 localPanelServer?.on('upgrade', handleStreamUpgrade);
+localPanelServer?.on('upgrade', handlePhoneControlUpgrade);
 
 const host = LAN_MODE ? '0.0.0.0' : '127.0.0.1';
 server.listen(PORT, host, () => {
@@ -485,6 +535,8 @@ if (localPanelServer) {
 
 async function shutdown() {
   streamSignaling.close();
+  phoneControlSignaling.close();
+  phoneControlWss.close();
   try { lobbyService?.stop(); } catch {}
   try { bonjour?.destroy(); } catch {}
   streamWss.close();

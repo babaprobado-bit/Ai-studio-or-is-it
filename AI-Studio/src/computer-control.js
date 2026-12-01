@@ -3,6 +3,7 @@ import { registerPlugin } from '@capacitor/core';
 import { mountPocketPcVoiceAssistant } from './pocketpc-voice-assistant.js';
 
 const PocketPcNative = registerPlugin('PocketPcNative');
+const PhoneControl = registerPlugin('PhoneControl');
 
 const SECRET_ID = 'pocketpc-ai-studio';
 const SESSION_TOKEN_KEY = 'ai-studio-pocketpc-session-token';
@@ -421,6 +422,180 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     if(auditList)auditList.replaceChildren();
     addAudit('İşlem geçmişi','Temizlendi','Bu oturumdaki görünür geçmiş silindi.','info');
   });
+
+
+  function mountReversePhoneControlPanel(){
+    const doc=root.ownerDocument;
+    const panel=doc.createElement('section');
+    panel.className='panel pc-phone-control-panel';
+    panel.setAttribute('aria-labelledby','pcPhoneControlTitle');
+    panel.innerHTML='<div class="eyebrow">REVERSE POCKETPC CONTROL</div><h2 id="pcPhoneControlTitle">Android telefonunu bilgisayardan kontrol et</h2><p class="fineprint">Telefon ekranı yalnızca telefonda erişilebilirlik izni ve açık paylaşım onayı verildikten sonra görünür. Oturumu iki cihazdan da durdurabilirsin.</p><div class="pc-phone-control-toolbar"><select id="pcPhoneDevice" class="input" aria-label="Eşleştirilmiş Android telefonu"><option value="">Telefon listesi yükleniyor</option></select><button id="pcPhoneRefresh" type="button" class="btn secondary small">Yenile</button><button id="pcPhoneConnect" type="button" class="btn primary small">Bağlan</button><button id="pcPhoneStop" type="button" class="btn ghost small" disabled>Durdur</button></div><p id="pcPhoneStatus" class="pc-phone-control-status" role="status">Önce Windows Wi-Fi lobisini aç ve Android telefonunu eşleştir.</p><img id="pcPhoneScreen" class="pc-phone-control-screen hidden" alt="Paylaşılan Android telefon ekranı"><div class="pc-phone-control-toolbar"><button id="pcPhoneBack" type="button" class="btn ghost small" disabled>Geri</button><form id="pcPhoneTypeForm" class="pc-phone-control-input"><input id="pcPhoneTypeText" class="input" type="text" maxlength="500" placeholder="Telefonda normal bir metin alanına yaz"><button type="submit" class="btn secondary small" disabled>Metni yaz</button></form></div>';
+    root.append(panel);
+    const deviceSelect=panel.querySelector('#pcPhoneDevice');
+    const status=panel.querySelector('#pcPhoneStatus');
+    const image=panel.querySelector('#pcPhoneScreen');
+    const connectButton=panel.querySelector('#pcPhoneConnect');
+    const stopButton=panel.querySelector('#pcPhoneStop');
+    const backButton=panel.querySelector('#pcPhoneBack');
+    const typeForm=panel.querySelector('#pcPhoneTypeForm');
+    const typeInput=panel.querySelector('#pcPhoneTypeText');
+    const refreshButton=panel.querySelector('#pcPhoneRefresh');
+    let socket=null;
+    let pointerStart=null;
+    let pointerMoved=false;
+    const setStatus=(value)=>{status.textContent=String(value||'');};
+    const setConnected=(connected)=>{
+      connectButton.disabled=connected;
+      stopButton.disabled=!connected;
+      backButton.disabled=!connected;
+      typeForm.querySelector('button').disabled=!connected;
+      refreshButton.disabled=connected;
+    };
+    const sendAction=(action)=>{
+      if(!socket||socket.readyState!==WebSocket.OPEN)throw new Error('Telefon kontrol oturumu bağlı değil.');
+      socket.send(JSON.stringify({type:'phone-input',action}));
+    };
+    const refreshDevices=async()=>{
+      try{
+        const result=await request('/api/lan-info',{},false);
+        deviceSelect.replaceChildren();
+        const devices=Array.isArray(result.devices)?result.devices:[];
+        const option=doc.createElement('option');
+        option.value='';
+        option.textContent=devices.length?'Telefon seç':'Eşleştirilmiş telefon yok';
+        deviceSelect.append(option);
+        for(const device of devices){
+          const item=doc.createElement('option');
+          item.value=device.id;
+          item.textContent=device.name||'Android telefon';
+          deviceSelect.append(item);
+        }
+        if(!result.enabled)setStatus('Windows Wi-Fi lobisi kapalı. Windows uygulamasında telefon erişimini etkinleştir.');
+        else if(!devices.length)setStatus('Önce Android AI Studio uygulamasını QR koduyla eşleştir.');
+        else setStatus('Telefon hazır. Seçip Bağlan düğmesine bas; telefonda paylaşım onayı istenecek.');
+      }catch(error){
+        deviceSelect.replaceChildren(new Option('Lobi kullanılamıyor',''));
+        setStatus('Telefon listesi alınamadı: '+describePocketPcError(error));
+      }
+    };
+    const stop=()=>{
+      if(socket){
+        try{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'stop'}));}catch{}
+        try{socket.close(1000,'Windows user stopped phone control');}catch{}
+      }
+      socket=null;
+      image.removeAttribute('src');
+      image.classList.add('hidden');
+      setConnected(false);
+      setStatus('Telefon kontrolü durduruldu.');
+    };
+    connectButton.addEventListener('click',async()=>{
+      if(socket)return;
+      if(!deviceSelect.value){setStatus('Önce eşleştirilmiş bir telefon seç.');return;}
+      connectButton.disabled=true;
+      setStatus('Tek kullanımlık güvenli bağlantı hazırlanıyor…');
+      try{
+        const ticket=await request('/api/stream/phone-viewer-ticket',{method:'POST',body:{deviceId:deviceSelect.value}},false);
+        const ws=new WebSocket('ws://127.0.0.1:8788/api/phone-control/signal?ticket='+encodeURIComponent(ticket.ticket));
+        socket=ws;
+        ws.addEventListener('open',()=>{setConnected(true);setStatus('Bağlandı. Telefon paylaşımı başlatıldığında ekran burada görünecek.');});
+        ws.addEventListener('message',(event)=>{
+          try{
+            const message=JSON.parse(event.data);
+            if(message.type==='phone-frame'&&typeof message.data==='string'&&message.data.length<=380000&&
+              Number.isInteger(message.width)&&Number.isInteger(message.height)){
+              image.src='data:image/jpeg;base64,'+message.data;
+              image.classList.remove('hidden');
+              setStatus('Telefon ekranı canlı · '+message.width+' × '+message.height+' · Dokunmak için görüntüye tıkla veya sürükle.');
+            }else if(message.type==='peer-ready')setStatus('Telefon hazır. Telefon uygulamasında paylaşımı başlat.');
+            else if(message.type==='peer-disconnected'||message.type==='stop')stop();
+          }catch{setStatus('Telefon görüntüsü okunamadı.');}
+        });
+        ws.addEventListener('close',()=>{if(socket===ws){socket=null;image.removeAttribute('src');image.classList.add('hidden');setConnected(false);setStatus('Telefon bağlantısı kapandı.');}});
+        ws.addEventListener('error',()=>setStatus('Telefon kontrol bağlantısı kurulamadı. Windows yerel servisini ve Wi-Fi lobisini kontrol et.'));
+      }catch(error){
+        socket=null;setConnected(false);setStatus('Telefon bağlantısı başlatılamadı: '+describePocketPcError(error));
+      }finally{
+        if(!socket)connectButton.disabled=false;
+      }
+    });
+    stopButton.addEventListener('click',stop);
+    refreshButton.addEventListener('click',refreshDevices);
+    backButton.addEventListener('click',()=>{try{sendAction({action:'back'});}catch(error){setStatus(error.message);}});
+    typeForm.addEventListener('submit',(event)=>{
+      event.preventDefault();
+      const value=typeInput.value;
+      if(!value.trim())return;
+      try{sendAction({action:'type_text',text:value});typeInput.value='';}
+      catch(error){setStatus(error.message);}
+    });
+    image.addEventListener('pointerdown',(event)=>{
+      if(image.classList.contains('hidden'))return;
+      const rect=image.getBoundingClientRect();
+      if(!rect.width||!rect.height)return;
+      pointerStart={x:Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),y:Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))};
+      pointerMoved=false;
+      try{image.setPointerCapture(event.pointerId);}catch{}
+    });
+    image.addEventListener('pointermove',(event)=>{
+      if(!pointerStart)return;
+      const dx=event.clientX-(image.getBoundingClientRect().left+pointerStart.x*image.getBoundingClientRect().width);
+      const dy=event.clientY-(image.getBoundingClientRect().top+pointerStart.y*image.getBoundingClientRect().height);
+      if(Math.hypot(dx,dy)>8)pointerMoved=true;
+    });
+    image.addEventListener('pointerup',(event)=>{
+      if(!pointerStart)return;
+      const rect=image.getBoundingClientRect();
+      const end={x:Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),y:Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))};
+      const start=pointerStart;pointerStart=null;
+      try{
+        if(pointerMoved&&Math.hypot(end.x-start.x,end.y-start.y)>0.01){
+          sendAction({action:'swipe',x1:start.x,y1:start.y,x2:end.x,y2:end.y,durationMs:320});
+        }else sendAction({action:'tap',x:end.x,y:end.y});
+      }catch(error){setStatus(error.message);}
+    });
+    image.addEventListener('pointercancel',()=>{pointerStart=null;});
+    refreshDevices();
+  }
+
+  function mountPhoneSharingPanel(){
+    const doc=root.ownerDocument;
+    const panel=doc.createElement('section');
+    panel.className='panel pc-phone-control-panel';
+    panel.innerHTML='<div class="eyebrow">PHONE SHARING</div><h2>Bilgisayardan telefon kontrolüne izin ver</h2><p class="fineprint">Telefon ekranı bu oturum boyunca eşleştirilmiş Windows bilgisayara görünür. Dokunma, kaydırma, geri ve normal metin girişi gönderilebilir. Parola alanlarına metin yazılmaz. Paylaşım varsayılan olarak kapalıdır.</p><div class="pc-phone-control-toolbar"><button id="pcPhoneAccessibility" type="button" class="btn secondary">Erişilebilirlik ayarlarını aç</button><button id="pcPhoneStart" type="button" class="btn primary">Telefonu paylaş</button><button id="pcPhoneStop" type="button" class="btn ghost" disabled>Paylaşımı durdur</button></div><p id="pcPhoneStatus" class="pc-phone-control-status" role="status">Önce erişilebilirlik hizmetini Android ayarlarından elle etkinleştir.</p>';
+    root.append(panel);
+    const accessibility=panel.querySelector('#pcPhoneAccessibility');
+    const start=panel.querySelector('#pcPhoneStart');
+    const stop=panel.querySelector('#pcPhoneStop');
+    const status=panel.querySelector('#pcPhoneStatus');
+    accessibility.addEventListener('click',async()=>{
+      try{await PhoneControl.openAccessibilitySettings();setStatus('Android Erişilebilirlik ayarları açıldı. AI Studio hizmetini sen etkinleştir.');}
+      catch(error){status.textContent=String(error?.message||error);}
+    });
+    start.addEventListener('click',async()=>{
+      start.disabled=true;
+      try{
+        const target=validateNativeTarget(endpointInput.value,fingerprintInput?.value||'');
+        if(!token)throw new Error('Önce Windows bilgisayarla QR/lobi eşleştirmesini tamamla.');
+        await PhoneControl.startSession({address:target.address,fingerprint:target.fingerprint,token});
+        stop.disabled=false;
+        accessibility.disabled=true;
+        status.textContent='Telefon ekranı paylaşılıyor. Oturumu bu ekrandan istediğin zaman durdurabilirsin.';
+        addAudit('Telefon paylaşımı','Başlatıldı','Android ekranı, kullanıcı onayıyla eşleştirilmiş PC’ye aktarılıyor.','success');
+      }catch(error){
+        status.textContent=String(error?.message||error);
+        start.disabled=false;
+      }
+    });
+    stop.addEventListener('click',async()=>{
+      stop.disabled=true;
+      try{await PhoneControl.stopSession();status.textContent='Telefon paylaşımı durduruldu.';start.disabled=false;accessibility.disabled=false;addAudit('Telefon paylaşımı','Durduruldu','Telefon ekran akışı ve uzaktan giriş kapatıldı.','info');}
+      catch(error){status.textContent=String(error?.message||error);stop.disabled=false;}
+    });
+  }
+
+  if(nativeApp)mountPhoneSharingPanel();
+  else mountReversePhoneControlPanel();
 
   try{
     token=await getSecret(SECRET_ID)||(!nativeApp?readSessionToken():'');

@@ -300,3 +300,65 @@ for source, target in [
         shutil.copy2(source, target)
 
 print(f"Android LocalLlm bridge configured (AGP {agp_version}, Kotlin 2.0.21, Android 10+, arm64-v8a).")
+
+
+# Install the opt-in Android -> Windows phone-control service and bridge.
+phone_control_plugin = REPO / "android-local-runtime" / "PhoneControlPlugin.kt"
+phone_accessibility_service = REPO / "android-local-runtime" / "PhoneControlAccessibilityService.kt"
+accessibility_config = REPO / "android-local-runtime" / "aistudio_phone_control_accessibility.xml"
+for source in [phone_control_plugin, phone_accessibility_service, accessibility_config]:
+    if not source.is_file():
+        raise SystemExit(f"Phone-control Android source is missing: {source.name}")
+
+shutil.copy2(phone_control_plugin, java_root / "PhoneControlPlugin.kt")
+shutil.copy2(phone_accessibility_service, java_root / "PhoneControlAccessibilityService.kt")
+
+xml_root = ANDROID / "app" / "src" / "main" / "res" / "xml"
+xml_root.mkdir(parents=True, exist_ok=True)
+shutil.copy2(accessibility_config, xml_root / "aistudio_phone_control_accessibility.xml")
+
+app_text = app_gradle.read_text(encoding="utf-8")
+if "com.squareup.okhttp3:okhttp:4.12.0" not in app_text:
+    app_text = insert_before_matching_brace(
+        app_text,
+        "dependencies {",
+        '\n    implementation "com.squareup.okhttp3:okhttp:4.12.0"\n'
+    )
+write(app_gradle, app_text)
+
+manifest_text = manifest_path.read_text(encoding="utf-8")
+service_block = """        <service
+            android:name="com.aistudio.alpha1.PhoneControlAccessibilityService"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/aistudio_phone_control_accessibility" />
+        </service>
+"""
+if "PhoneControlAccessibilityService" not in manifest_text:
+    if "</application>" not in manifest_text:
+        raise SystemExit("AndroidManifest application closing tag was not found for phone control.")
+    manifest_text = manifest_text.replace("</application>", service_block + "    </application>", 1)
+manifest_path.write_text(manifest_text, encoding="utf-8", newline="\n")
+
+activity_content = activity.read_text(encoding="utf-8")
+if "PhoneControlPlugin" not in activity_content:
+    package_match = re.search(r"^package\s+[^;\n]+;?", activity_content, re.M)
+    if not package_match:
+        raise SystemExit("MainActivity package declaration missing for PhoneControl plugin.")
+    import_line = "import com.aistudio.alpha1.PhoneControlPlugin;"
+    activity_content = activity_content[:package_match.end()] + "\n" + import_line + activity_content[package_match.end():]
+    if "super.onCreate(savedInstanceState);" not in activity_content:
+        raise SystemExit("MainActivity could not register PhoneControl plugin.")
+    activity_content = activity_content.replace(
+        "super.onCreate(savedInstanceState);",
+        "registerPlugin(PhoneControlPlugin.class);\n        super.onCreate(savedInstanceState);",
+        1
+    )
+write(activity, activity_content)
+
+print("Android phone-control bridge configured (explicit Accessibility consent, pinned HTTPS, paired WSS).")
