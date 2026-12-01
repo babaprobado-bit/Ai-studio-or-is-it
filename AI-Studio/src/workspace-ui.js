@@ -1,6 +1,6 @@
 import './workspace-ui.css';
 const sections=[
- ['chat','Ana Sohbet','✳',true],['codeMode','Code Mode','⌘',true],['gameEmulator','Game Emulator','🎮',true],
+ ['chat','Ana Sohbet','✳',true],['routeLLM','Route LLM','⇢',true],['social','Creator Studio','✦',true],['codeMode','Code Mode','⌘',true],
  ['computerControl','Computer View','▣',true],['agents','Agent Center','◈'],['models','AI Modelleri','◎',true],
  ['plugins','Plugin Market','▦'],['coding','Coding Studio','⌘'],
  ['memory','Memory Center','◉'],['automation','Automation Center','⟳'],['shield','AgentShield','⬡']

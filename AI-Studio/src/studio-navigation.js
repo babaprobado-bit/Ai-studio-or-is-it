@@ -1,5 +1,7 @@
 const MAIN_ITEMS=[
  ['chat','Sohbet','Gerçek model sohbeti','◉'],
+ ['routeLLM','Route LLM','Göreve göre model yönlendirme','⇢'],
+ ['social','Creator Studio','What If, In My Town ve Social Media','✦'],
  ['codeMode','Code Mode','Çok dosyalı AI kod ajanı','⌘'],
  ['gameEmulator','Game Emulator','HTML5 ve retro oyun alanı','🎮'],
  ['computerControl','Computer View','Windows masaüstü görünümü','▣'],

@@ -73,6 +73,7 @@
           <button class="quick-card" data-go="codeMode"><span class="quick-icon">⌘</span><strong>Code Mode</strong><small>Çok dosyalı AI kod ajanı</small></button>
           <button class="quick-card" data-go="gameEmulator"><span class="quick-icon">🎮</span><strong>Game Emulator</strong><small>Oyunlarını önizle ve dene</small></button>
           <button class="quick-card" data-go="computerControl"><span class="quick-icon">▣</span><strong>Computer View</strong><small>Bağlı bilgisayarın ekranını gör</small></button>
+          <button class="quick-card" data-go="routeLLM"><span class="quick-icon">⇢</span><strong>Route LLM</strong><small>Göreve göre doğru hazır modeli seç</small></button>
         </div>
         <div class="notice"><strong>Başlangıç:</strong> Bir ücretsiz çevrimiçi model bağlayabilir veya Android’de GGUF modelini telefona indirip çevrimdışı kullanabilirsin. Ollama ise ağdaki bilgisayarda çalışır.</div>
         <div class="section-head"><div><div class="eyebrow">SON DURUM</div><h2>Çalışma panosu</h2></div></div>
@@ -106,7 +107,7 @@
             <textarea id="chatInput" class="input compose-input" rows="1" maxlength="12000" placeholder="AI Studio'ya mesaj gönder..." autocomplete="off" required></textarea>
             <div class="compose-actions">
               <div class="composer-controls"><button id="plusMenuToggle" type="button" class="composer-plus" aria-label="Dosya ve eklenti ekle" aria-expanded="false">＋</button>
-                <div class="model-picker"><span class="model-picker-label">Model</span><label class="sr-only" for="chatProvider">Yanıt modeli</label><select class="input" id="chatProvider" aria-label="Yanıt modeli"></select><span id="providerState" class="status-dot" aria-live="polite">Bağlantı gerekli</span></div>
+                <div class="model-picker"><span class="model-picker-label">Model</span><label class="sr-only" for="chatProvider">Yanıt modeli</label><select class="input" id="chatProvider" aria-label="Yanıt modeli"></select><span id="providerState" class="status-dot" aria-live="polite">Bağlantı gerekli</span><label class="route-chat-toggle" for="routeLlmChatToggle"><input id="routeLlmChatToggle" type="checkbox" disabled><span>Route LLM ile otomatik model seç</span></label></div>
               </div>
               <button type="submit" class="chat-send" aria-label="Mesajı gönder" title="Gönder">↑</button>
             </div>
@@ -156,6 +157,35 @@
           <div class="row-actions"><button class="btn secondary" id="saveOllama">Ayarları kaydet</button><button class="btn ghost" id="testOllama">Bağlantıyı test et</button></div>
           <p class="fineprint">Yerel HTTP trafiği yalnızca güvendiğin ağda kullanılmalı. Bu ayar telefonuna model indirmez ve Ollama kurmaz.</p>
         </div>
+      </section>
+
+      <section class="screen route-llm-screen" id="routeLLM">
+        <div class="route-llm-hero">
+          <div class="eyebrow">AI STUDIO · INTELLIGENT ROUTING</div>
+          <h1>Route LLM</h1>
+          <p>Bir yönlendirici model görevin türünü değerlendirir ve yalnızca bağlı, ücretsiz-kuralı veya yerel erişimi hazır hedeflerden birini seçer. Son yanıtı seçilen hedef model üretir.</p>
+          <div class="route-llm-hero-meta"><span>15 sağlayıcı kaydı</span><span>Hazır modellerle sınırlı</span><span>Kullanıcı onayı açık</span></div>
+        </div>
+        <div class="route-llm-layout">
+          <section class="route-llm-card">
+            <div class="eyebrow">ROUTER SETTINGS</div><h2>Yönlendiriciyi seç</h2>
+            <p>Görev metnini analiz edecek AI. Varsayılan Gemini 3.8 Flash; ücretsiz katman kotaya tabidir.</p>
+            <div class="route-llm-field"><label for="routeLlmProvider">Yönlendirici AI modeli</label><select id="routeLlmProvider" class="input"></select></div>
+            <label class="route-llm-switch" for="routeLlmEnabled"><input id="routeLlmEnabled" type="checkbox" disabled><span><strong>Route LLM'yi etkinleştir</strong><small>Normal sohbet mesajlarını önce yönlendiriciye, sonra seçilen hedefe gönder.</small></span></label>
+            <div id="routeLlmStatus" class="route-llm-status" role="status">Sağlayıcılar kontrol ediliyor…</div>
+            <div class="row-actions"><button class="btn primary" type="button" data-go="models">AI bağlantılarını yönet</button><button class="btn ghost" type="button" data-go="chat">Sohbete dön</button></div>
+          </section>
+          <section class="route-llm-card">
+            <div class="eyebrow">AVAILABLE DESTINATIONS</div><h2>Hazır hedef modeller</h2>
+            <p>Yalnızca bağlantısı hazır olan modeller listelenir. Yönlendirici kendisini hedef olarak seçemez.</p>
+            <div id="routeLlmCandidateList" class="route-llm-candidates"><p class="fineprint">Hazır hedefler yükleniyor…</p></div>
+          </section>
+        </div>
+        <section class="route-llm-card">
+          <div class="eyebrow">LAST ROUTE</div><h2>Son yönlendirme kararı</h2>
+          <div class="route-llm-result"><strong id="routeLlmLastDecision">Henüz yönlendirme yapılmadı</strong><p id="routeLlmLastMeta">İlk yönlendirme kararı burada görünür.</p></div>
+          <p>Yönlendiriciye yalnızca yeni görev metni ve hazır model listesi gider. Sohbet geçmişi, proje notları ve hafıza gönderilmez. Bu özellik bir ekstra model çağrısıdır. Router hata verirse yerel kural kullanılabilir ve arayüz bunu açıkça belirtir.</p>
+        </section>
       </section>
 
       <section class="screen" id="projects">

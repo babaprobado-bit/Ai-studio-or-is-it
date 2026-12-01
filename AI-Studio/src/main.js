@@ -30,6 +30,8 @@ import { mountComputerControl } from './computer-control.js';
 import './computer-control.css';
 import { mountCodeMode, mountGameEmulator } from './workspace-modes.js';
 import './workspace-modes.css';
+import { buildRoutePrompt, parseRouteDecision, fallbackRouteDecision } from './route-llm.js';
+import './route-llm.css';
 
 const $ = (id) => document.getElementById(id);
 const setChecked = (id, value) => { const el = $(id); if (el) el.checked = value; };
@@ -76,6 +78,8 @@ const providers = {
 };
 const defaultSettings = {
   demoMode: false,
+  routeLlmEnabled: false,
+  routeLlmProvider: 'gemini',
   models: Object.fromEntries(Object.entries(providers).map(([id,p]) => [id,p.model])),
   team: ['openai','anthropic','gemini','deepseek','groq','openrouter','huggingface','custom','ollama','device'],
   customEndpoint: '',
@@ -122,6 +126,8 @@ let skillImportFailures = [];
 let codeFileSaveTimer = null;
 let codeFileLoadLock = false;
 let busy = false;
+let routeLlmResolving = false;
+let routeLlmLastDecisionData = null;
 let toastTimer;
 const runtimeKeys = Object.create(null);
 const agentHooks = createAgentHookBus({ isEnabled: () => settings.agentHooksEnabled !== false });
@@ -310,6 +316,35 @@ function providerIsReady(id){
   return Boolean(runtimeKeys[id]);
 }
 function configuredTeam(){return selectConfiguredTeam(selectedTeam(),Object.keys(providers),providerIsReady).selected;}
+function getReadyRouteTargets(routerId=settings.routeLlmProvider){return Object.keys(providers).filter(id=>id!==routerId&&providerIsReady(id));}
+function routeLlmCanRoute(){return providerIsReady(settings.routeLlmProvider)&&getReadyRouteTargets(settings.routeLlmProvider).length>0;}
+function routeCapabilityHint(id){const hints={gemini:'Akıl yürütme ve çok adımlı görevler',groq:'Hızlı metin ve kod görevleri',ollama:'Bilgisayardaki yerel model',device:'Telefondaki yerel GGUF modeli',nvidia:'Teknik ve geliştirici görevleri',zai:'Genel ve kod görevleri',merkium:'Genel metin görevleri',requesty:'Model geçidi',openrouter:'Ücretsiz model havuzu',apinex:'Free model geçidi',huggingface:'Inference Providers',deepseek:'Kod ve akıl yürütme',custom:'Kullanıcı tanımlı uyumlu model'};return hints[id]||'Genel amaçlı metin görevleri';}
+function renderRouteLlmUI(){
+ const select=$('routeLlmProvider'),ready=Object.keys(providers).filter(providerIsReady);
+ if(!providers[settings.routeLlmProvider])settings.routeLlmProvider='gemini';
+ if(!providerIsReady(settings.routeLlmProvider)&&ready.length)settings.routeLlmProvider=ready.includes('gemini')?'gemini':ready[0];
+ const router=settings.routeLlmProvider,targets=getReadyRouteTargets(router);
+ if(select){select.replaceChildren();Object.entries(providers).forEach(([id,p])=>{const o=document.createElement('option');o.value=id;o.disabled=!providerIsReady(id);o.textContent=p.name+' · '+(providerIsReady(id)?providerModel(id):'bağlı değil');select.append(o);});select.value=router;}
+ const can=providerIsReady(router)&&targets.length>0;
+ const toggle=$('routeLlmEnabled'),chatToggle=$('routeLlmChatToggle');
+ if(toggle){toggle.checked=settings.routeLlmEnabled===true;toggle.disabled=!can;}
+ if(chatToggle){chatToggle.checked=settings.routeLlmEnabled===true;chatToggle.disabled=!can;}
+ const status=$('routeLlmStatus');
+ if(status){status.dataset.tone=can?'success':'warning';status.textContent=can?providers[router].name+' yönlendirici olarak hazır. '+targets.length+' hazır hedef var; her normal sohbette bir ek model çağrısı yapılır.':(!providerIsReady(router)?'Önce yönlendirici modelini bağla.':'Yönlendiriciden farklı en az bir hazır hedef model daha bağla.');}
+ const list=$('routeLlmCandidateList');
+ if(list){list.replaceChildren();if(!targets.length){const p=document.createElement('p');p.className='fineprint';p.textContent='Yönlendirilecek hazır hedef yok. Farklı bir sağlayıcı bağla.';list.append(p);}else targets.forEach(id=>{const row=document.createElement('div'),info=document.createElement('span'),name=document.createElement('strong'),meta=document.createElement('small'),tag=document.createElement('span');row.className='route-llm-candidate';name.textContent=providers[id].name;meta.textContent=providerModel(id)+' · '+routeCapabilityHint(id);tag.className='route-llm-candidate-tag';tag.textContent=(id==='device'||id==='ollama')?'YEREL':'HAZIR';info.append(name,meta);row.append(info,tag);list.append(row);});}
+ const last=$('routeLlmLastDecision'),lastMeta=$('routeLlmLastMeta');
+ if(last&&lastMeta){if(routeLlmLastDecisionData){const d=routeLlmLastDecisionData;last.textContent=providers[d.providerId]?.name||d.providerId;lastMeta.textContent=(d.method==='llm'?'LLM yönlendirmesi':'Yerel kural yedeği')+' · '+String(d.reason||'').slice(0,220)+(d.routerError?' · Hata: '+d.routerError.slice(0,140):'');}else{last.textContent='Henüz yönlendirme yapılmadı';lastMeta.textContent='İlk yönlendirme kararı burada görünür.';}}
+}
+async function resolveRouteLlmProvider(task,preferredProviderId){
+ const routerId=settings.routeLlmProvider,targetIds=getReadyRouteTargets(routerId);
+ if(!providerIsReady(routerId)||!targetIds.length)throw new Error('Yönlendirici ve farklı bir hazır hedef model gerekli.');
+ const candidates=targetIds.map(id=>({id,name:providers[id].name,model:providerModel(id),kind:providers[id].kind,capabilities:routeCapabilityHint(id)}));
+ const prompt=buildRoutePrompt({task,candidates,preferredProviderId});
+ try{const raw=await callProvider(routerId,prompt,[],{includeGeneralSkills:false,includeTaskSkills:false,includeProjectContext:false,includeVaultContext:false,includeMemoryContext:false});return {...parseRouteDecision(raw,targetIds),routerId,method:'llm'};}
+ catch(error){return {...fallbackRouteDecision(task,candidates,preferredProviderId),routerId,method:'heuristic-fallback',routerError:String(error?.message||error).slice(0,180)};}
+}
+
 function syncModeUI(){
   settings.demoMode=false;
   $('modePill').textContent='GERÇEK MODEL';
@@ -324,6 +359,7 @@ function syncModeUI(){
   $('firstRunSetup')?.classList.toggle('hidden',ready);
   const setupStatus=$('firstRunSetupStatus');
   if(setupStatus)setupStatus.textContent=ready?'AI bağlantısı hazır. Sohbette modelini seçebilirsin.':'Başlamak için bir model sağlayıcısı veya yerel motor bağla.';
+  renderRouteLlmUI();
 }
 async function getSecret(id){ if(!nativeApp)return runtimeKeys[id]||''; try{const r=await SecureStoragePlugin.get({key:'ai-studio-provider-'+id}); return r?.value||'';}catch(_){return '';} }
 async function saveSecret(id,key){ if(!key.trim())return; if(!nativeApp){runtimeKeys[id]=key.trim(); showToast('Önizleme: anahtar yalnızca bu açık oturumda tutulur, güvenli şekilde kaydedilmez.');return;} await SecureStoragePlugin.set({key:'ai-studio-provider-'+id,value:key.trim()}); runtimeKeys[id]=key.trim(); }
@@ -698,11 +734,11 @@ function currentGeneralSkillContext(maxChars=6000){
   return buildStageSkillContext(generalSkills,'all',{maxSkills:MAX_SELECTED_SKILLS,maxChars});
 }
 function systemFor(id,task='',options={}){
-  const context=getSharedProjectContext();
-  const vaultContext=buildSharedVaultContext({items:sharedVaultItems,task,enabled:settings.shareVaultContext===true});
+  const context=options.includeProjectContext===false?'':getSharedProjectContext();
+  const vaultContext=options.includeVaultContext===false?'':buildSharedVaultContext({items:sharedVaultItems,task,enabled:settings.shareVaultContext===true});
   const skillContext=options.includeGeneralSkills===false?'':currentGeneralSkillContext(6000).promptText;
   const taskSkillContext=options.includeTaskSkills===false?'':buildTaskSkillContext({task,role:options.skillRole||'general',stage:options.skillStage||'',skills:skillLibrary,preferredSkillIds:selectedSkillIds,maxSkills:4,maxChars:8000}).promptText;
-  const memoryContext=settings.agentMemoryEnabled!==false&&settings.shareAgentMemory===true?buildProjectMemoryContext(agentMemoryRecords,activeProjectId,task,{maxRecords:3,maxChars:2600}):'';
+  const memoryContext=options.includeMemoryContext===false?'':(settings.agentMemoryEnabled!==false&&settings.shareAgentMemory===true?buildProjectMemoryContext(agentMemoryRecords,activeProjectId,task,{maxRecords:3,maxChars:2600}):'');
   return settings.systemPrompt+'\nSağlayıcı rolü: '+providers[id].name+'. Yanıtları Türkçe ve uygulanabilir yaz; var olmayan test sonuçlarını iddia etme.'
     +(context?'\n\n'+context:'')
     +(vaultContext?'\n\n'+vaultContext:'')
@@ -787,6 +823,21 @@ async function submitChat(prompt,providerId){
   const text=String(prompt||'').trim();
   if(!text)return;
   if(!scanPromptBeforeSend(text,'user-prompt'))return;
+  if(settings.routeLlmEnabled===true){
+    const routerId=settings.routeLlmProvider,targets=getReadyRouteTargets(routerId);
+    if(!providerIsReady(routerId)||!targets.length){showToast('Route LLM için bir yönlendirici ve farklı hazır hedef model gerekli.');go('routeLLM');return;}
+    if(!confirm('Route LLM önce '+providers[routerId].name+' modeline yalnızca bu görev metnini göndererek hedefi seçecek, ardından seçilen sağlayıcı yanıtlayacak. Bu bir ek model isteği ve ek kota kullanır. Sohbet geçmişi ve proje hafızası yönlendiriciye gönderilmez. Devam edilsin mi?'))return;
+    if(routeLlmResolving)return;
+    routeLlmResolving=true;
+    try{
+      showToast('Route LLM uygun modeli seçiyor…');
+      const routed=await resolveRouteLlmProvider(text,providerId);
+      providerId=routed.providerId;routeLlmLastDecisionData=routed;renderRouteLlmUI();
+      await logAgentActivity('Route LLM',routed.method==='llm'?'LLM yönlendirdi':'Yerel kural yedeği',providers[routerId].name+' → '+providers[providerId].name+' · '+routed.reason);
+      showToast(routed.method==='llm'?'Route LLM seçti: '+providers[providerId].name:'Yönlendirici yanıt vermedi; yerel kural seçti: '+providers[providerId].name);
+    }catch(error){showToast('Route LLM yönlendiremedi: '+(error?.message||'hata'));return;}
+    finally{routeLlmResolving=false;}
+  }
   if(!providerIsReady(providerId)){
     showToast(providers[providerId].name+' bağlantısı hazır değil. Önce kurulumunu tamamla; mesaj gönderilmedi.');
     openFirstRunSetup(providerId);
@@ -2025,7 +2076,7 @@ $('chatFileInput').addEventListener('change',async e=>{
   catch(_){showToast('Dosya okunamadı. Metin tabanlı bir dosya seç.');}
   e.target.value='';
 });
-$('chatForm').addEventListener('submit',e=>{e.preventDefault();const p=$('chatInput').value.trim();if(!p)return;const providerId=$('chatProvider').value;if(!providerIsReady(providerId)){showToast(providers[providerId].name+' hazır değil. Önce sohbet üstündeki kurulum kartını kullan.');openFirstRunSetup(providerId);return;}$('chatInput').value='';fitChatInput();if(deepThinkNext){deepThinkNext=false;$('deepThinkLabel').textContent='Daha çok düşün';runPipeline(p);}else submitChat(p,providerId);});
+$('chatForm').addEventListener('submit',e=>{e.preventDefault();const p=$('chatInput').value.trim();if(!p)return;const providerId=$('chatProvider').value;if(settings.routeLlmEnabled!==true&&!providerIsReady(providerId)){showToast(providers[providerId].name+' hazır değil. Önce sohbet üstündeki kurulum kartını kullan.');openFirstRunSetup(providerId);return;}$('chatInput').value='';fitChatInput();if(deepThinkNext){deepThinkNext=false;$('deepThinkLabel').textContent='Daha çok düşün';runPipeline(p);}else submitChat(p,providerId);});
 $('chatInput').addEventListener('input',fitChatInput);
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('chatForm').requestSubmit();}});
 $('teamRun').addEventListener('click',()=>{const p=takeChatPrompt('Önce takımın görevini yaz.');if(p)runTeam(p);});
@@ -2033,6 +2084,18 @@ $('pipelineRun').addEventListener('click',()=>{const p=takeChatPrompt('Önce zin
 $('compareRun').addEventListener('click',runCompare);
 $('selectAllTeam').addEventListener('click',async()=>{settings.team=Object.keys(providers);await setPref(DB.settings,settings);renderProviderCards();$('compareSelectionCount').textContent=settings.team.length+' ajan seçili';showToast('Tüm AI sağlayıcıları takıma eklendi.');});
 $('chatProvider').addEventListener('change',syncModeUI);
+$('routeLlmProvider')?.addEventListener('change',async e=>{
+ if(!providers[e.target.value]||!providerIsReady(e.target.value))return;
+ settings.routeLlmProvider=e.target.value;await setPref(DB.settings,settings);renderRouteLlmUI();
+ showToast('Route LLM yönlendiricisi '+providers[e.target.value].name+' olarak seçildi.');
+});
+async function saveRouteLlmEnabled(value){
+ if(value&&!routeLlmCanRoute()){showToast('Yönlendirici ve farklı bir hedef sağlayıcı bağlamalısın.');renderRouteLlmUI();go('routeLLM');return;}
+ settings.routeLlmEnabled=Boolean(value);await setPref(DB.settings,settings);renderRouteLlmUI();
+ showToast(settings.routeLlmEnabled?'Route LLM açık; her normal sohbette bir ek yönlendirme isteği yapılır.':'Route LLM kapalı.');
+}
+$('routeLlmEnabled')?.addEventListener('change',e=>saveRouteLlmEnabled(e.target.checked));
+$('routeLlmChatToggle')?.addEventListener('change',e=>saveRouteLlmEnabled(e.target.checked));
 $('projectForm').addEventListener('submit',saveProject);
 $('sharedVaultForm').addEventListener('submit',saveSharedVaultItem);
 $('nativeVaultConnect').addEventListener('click',connectNativeVault);
