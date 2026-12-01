@@ -70,6 +70,9 @@
           <button class="quick-card" data-go="projects"><span class="quick-icon">▤</span><strong>Projeler</strong><small>Not, görev ve dışa aktarma</small></button>
           <button class="quick-card" data-go="tools"><span class="quick-icon">⌘</span><strong>Araçlar / eklentiler</strong><small>Hazır komutlar ve kod alanı</small></button>
           <button class="quick-card" data-go="tools"><span class="quick-icon">⌘</span><strong>Local Coder + tekrar kullanım</strong><small>Yerel kod zinciri ve kaynak kasası</small></button>
+          <button class="quick-card" data-go="codeMode"><span class="quick-icon">⌘</span><strong>Code Mode</strong><small>Çok dosyalı AI kod ajanı</small></button>
+          <button class="quick-card" data-go="gameEmulator"><span class="quick-icon">🎮</span><strong>Game Emulator</strong><small>Oyunlarını önizle ve dene</small></button>
+          <button class="quick-card" data-go="computerControl"><span class="quick-icon">▣</span><strong>Computer View</strong><small>Bağlı bilgisayarın ekranını gör</small></button>
         </div>
         <div class="notice"><strong>Başlangıç:</strong> Bir ücretsiz çevrimiçi model bağlayabilir veya Android’de GGUF modelini telefona indirip çevrimdışı kullanabilirsin. Ollama ise ağdaki bilgisayarda çalışır.</div>
         <div class="section-head"><div><div class="eyebrow">SON DURUM</div><h2>Çalışma panosu</h2></div></div>
@@ -167,6 +170,48 @@
         <div id="projectList" class="stack"></div>
       </section>
 
+      <section class="screen" id="codeMode">
+        <div class="page-title"><div class="eyebrow">AI-POWERED DEVELOPMENT</div><h1>Code Mode</h1><p>Claude Code tarzında görev ver, proje dosyalarını incelet ve çok dosyalı değişiklik önerileri al. Son kontrol ve uygulama sende.</p></div>
+        <div class="row-actions mode-shortcuts"><button class="btn ghost small" type="button" data-go="gameEmulator">Game Emulator ↗</button><button class="btn ghost small" type="button" data-go="computerControl">Computer View ↗</button><span id="codeModeProvider" class="code-mode-provider">Sohbet modeli</span></div>
+        <div class="code-mode-layout" id="codeModePanel">
+          <aside class="panel">
+            <div class="section-head"><div><div class="eyebrow">PROJECT FILES</div><h2>Bağlam dosyaları</h2></div><button id="codeModeRefreshFiles" class="btn ghost small" type="button">Yenile</button></div>
+            <p id="codeModeSelectionCount" class="fineprint">0 dosya bağlamda</p>
+            <div class="row-actions"><button id="codeModeSelectAll" class="btn ghost small" type="button">Tümünü seç</button><button id="codeModeSelectNone" class="btn ghost small" type="button">Seçimi temizle</button></div>
+            <div id="codeModeFiles" class="code-mode-file-list"></div>
+            <div class="code-mode-note">Code Mode yalnızca burada seçtiğin yerel Kod Kasası dosyalarını okur. Terminal çalıştırmaz. Her dosya değişikliğini uygulamadan önce gösterir.</div>
+          </aside>
+          <section class="panel">
+            <div class="eyebrow">CODING AGENT</div><h2>Ne geliştirelim?</h2>
+            <label class="field-label" for="codeModeTask">Görev</label>
+            <textarea id="codeModeTask" class="input code-mode-task" maxlength="5000" rows="5" placeholder="Örn. oyuncu hareketini ekle, çarpışma hatasını bul veya bu modülü daha küçük dosyalara ayır."></textarea>
+            <div class="code-mode-actions"><button id="codeModeAnalyze" class="btn secondary" type="button">Projeyi incele</button><button id="codeModeGenerate" class="btn primary" type="button">Değişiklik öner</button></div>
+            <p id="codeModeStatus" class="code-mode-status" role="status" aria-live="polite">Hazır. Önce inceleme yapabilir veya çok dosyalı değişiklik isteyebilirsin.</p>
+            <section id="codeModePlan" class="code-mode-output" hidden><h3>Analiz ve plan</h3><pre id="codeModePlanOutput"></pre></section>
+            <section id="codeModeChanges" class="code-mode-output" hidden><h3>Önerilen dosya değişiklikleri</h3><div id="codeModeChangeList"></div><div class="code-mode-actions"><button id="codeModeApply" class="btn primary" type="button" disabled>İncelenen değişiklikleri uygula</button><button id="codeModeDiscard" class="btn ghost" type="button" disabled>Önerileri at</button></div></section>
+          </section>
+        </div>
+      </section>
+      <section class="screen" id="gameEmulator">
+        <div class="page-title"><div class="eyebrow">GAME LAB</div><h1>Game Emulator</h1><p>Kendi web oyununu Code Mode dosyalarından çalıştır veya izinli oyun dosyanı retro emülatörde aç.</p></div>
+        <div class="game-emulator-panel panel" id="gameEmulatorPanel">
+          <div class="game-emulator-tabs"><button id="gameWebTab" class="active" type="button" aria-pressed="true">HTML5 oyun önizlemesi</button><button id="gameRetroTab" type="button" aria-pressed="false">Retro emülatör</button></div>
+          <section id="gameWebPanel">
+            <div class="game-emulator-toolbar"><label class="field-label" for="gameWebEntry">Oyun giriş dosyası</label><select id="gameWebEntry" class="input"></select><button id="gameWebRefresh" class="btn ghost small" type="button">Dosyaları yenile</button><button id="gameWebRun" class="btn primary small" type="button">Oyunu çalıştır</button><button id="gameWebStop" class="btn ghost small" type="button">Durdur</button></div>
+            <p id="gameWebStatus" class="game-emulator-status" role="status">Kod Kasası'ndaki HTML oyunları burada çalıştırılır.</p>
+            <iframe id="webGameFrame" class="game-emulator-screen" title="İzole HTML5 oyun önizlemesi" sandbox="allow-scripts"></iframe>
+            <div class="row-actions"><button id="gameWebOpenCode" class="btn ghost small" type="button">Code Mode'a dön</button></div>
+          </section>
+          <section id="gameRetroPanel" hidden>
+            <div class="game-emulator-toolbar"><label class="field-label" for="retroSystem">Sistem</label><select id="retroSystem" class="input"><option value="nes">NES / Famicom</option><option value="snes">SNES</option><option value="gb">Game Boy / Color</option><option value="gba">Game Boy Advance</option><option value="segaMD">Sega Mega Drive</option></select></div>
+            <label class="field-label" for="retroRomFile">Oyun dosyası</label><input id="retroRomFile" class="input" type="file" accept=".nes,.sfc,.smc,.gb,.gbc,.gba,.gen,.md,.bin,.zip">
+            <div class="game-emulator-toolbar"><button id="retroLoadGame" class="btn primary" type="button">Emülatörde aç</button><button id="retroStopGame" class="btn ghost" type="button">Durdur ve belleği temizle</button></div>
+            <p id="retroStatus" class="game-emulator-status" role="status">ROM cihazından seçilir ve yalnızca açık oturum belleğine aktarılır. Emülatör motoru ilk kullanımda internetten yüklenir.</p>
+            <iframe id="retroEmulatorFrame" class="game-emulator-retro-frame" title="Retro oyun emülatörü" sandbox="allow-scripts" allowfullscreen></iframe>
+          </section>
+          <div class="game-emulator-note"><strong>Dosya ve gizlilik:</strong> HTML5 önizlemesinde harici ağ erişimi kapalıdır. Retro emülatör oyun dosyasını AI Studio sunucusuna yüklemez. Yalnızca sahibi olduğun veya kullanma iznin bulunan ROM/homebrew dosyalarını kullan.</div>
+        </div>
+      </section>
       <section class="screen" id="tools">
         <section class="panel plugin-store-entry"><div class="section-head"><div><div class="eyebrow">CURATED PLUGIN STORE</div><h2>REA + 32 GitHub deposu</h2></div><button id="openPluginMarketplaceFromTools" class="btn primary small" type="button">Mağazayı aç</button></div><p class="fineprint">İndirmeler yalnızca eklenti mağazasındaki sabit kaynak listesinden açılır. Skill, MCP ve masaüstü araçlarının kurulum biçimleri farklıdır.</p></section>
         <div class="page-title"><div class="eyebrow">TOOLBOX / PROMPT PLUGINS</div><h1>Araçlar ve eklentiler</h1><p>Hazır görev şablonları kullan, kendi prompt eklentilerini oluştur veya kod parçalarını dışa aktar.</p></div>
@@ -406,7 +451,7 @@
         <div class="panel"><h2>Proje verileri / gizlilik</h2><p class="muted">Proje notları, sohbet geçmişi ve prompt eklentileri bu cihazda saklanır. Yedekler API anahtarlarını içermez. Sohbeti gerçek modele gönderdiğinde, yazdığın içerik seçili sağlayıcıya iletilir.</p><button class="btn danger" id="resetLocal">Cihazdaki notları ve geçmişi sil</button></div>
       </section>
       <section class="screen" id="computerControl">
-        <div class="page-title"><div class="eyebrow">POCKETPC AI · LOCAL COMPUTER AGENT</div><h1>Bilgisayar kontrolü</h1><p>AI Studio ajanları Windows ekranını inceler ve tek tek GUI eylemleri önerir. Her eylem için ayrı onay gerekir.</p></div>
+        <div class="page-title"><div class="eyebrow">POCKETPC AI · DESKTOP VIEW</div><h1>Bilgisayar görünümü</h1><p>Bağlı Windows masaüstünü AI Studio içinde gör. Ekranı yenile, canlı görünümü isteğe bağlı aç ve bilgisayar eylemlerini ayrı ayrı onayla.</p></div>
         <div class="computer-control-layout" id="computerControlPanel">
           <section class="panel"><div class="section-head"><div><div class="eyebrow">SECURE LOBBY PAIRING</div><h2>PocketPC bağlantısı</h2></div><span class="pill" id="pcConnection">Bağlı değil</span></div>
             <label class="field-label" for="pcEndpoint">Windows PocketPC bağlantı adresi</label><input class="input" id="pcEndpoint" value="http://127.0.0.1:8788" readonly placeholder="https://192.168.1.20:8787">
@@ -416,12 +461,12 @@
               <p class="fineprint">Android doğrudan HTTPS ile bağlanır. Sertifika parmak izi eşleşmezse bağlantı reddedilir. QR kullanmak istemezsen bilgileri elle de girebilirsin.</p>
             </div>
             <label class="field-label" for="pcPairCode">PocketPC lobisindeki 6 haneli kod</label><input class="input" id="pcPairCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 haneli kod">
-            <div class="row-actions"><button class="btn primary" type="button" id="pcPairConnect">AI Studio’yu bağla</button><button class="btn ghost" type="button" id="pcUnpair">Eşleşmeyi kaldır</button><button class="btn secondary" type="button" id="pcRefresh">Ekranı yenile</button></div>
+            <div class="row-actions"><button class="btn primary" type="button" id="pcPairConnect">AI Studio’yu bağla</button><button class="btn ghost" type="button" id="pcUnpair">Eşleşmeyi kaldır</button><button class="btn secondary" type="button" id="pcRefresh">Ekranı yenile</button><button class="btn ghost" type="button" id="pcLivePreviewToggle" aria-pressed="false">Canlı yenilemeyi başlat</button></div>
             <p class="fineprint" id="pcStatus" role="status">Windows PocketPC AI uygulamasında Wi-Fi lobisini aç.</p>
             <p class="fineprint">Web sürümü Windows bilgisayarında localhost üzerinden bağlanır. Android uygulamasında aynı Wi-Fi ağındaki Windows HTTPS adresini ve lobinin SHA-256 sertifika parmak izini kullanabilirsin.</p>
           </section>
           <div class="pc-live-assist-grid">
-            <section class="panel pc-desktop-panel"><div class="section-head"><div><div class="eyebrow">LIVE DESKTOP CONTEXT</div><h2>Kontrol edilen bilgisayar</h2></div><span class="pill">Canlı görünüm</span></div><img id="pcScreenshot" class="computer-control-screenshot hidden" alt="Windows masaüstü ekran görüntüsü"><pre id="pcWindows" class="computer-control-windows">Bağlantı kurulduktan sonra açık pencereler burada görünür.</pre></section>
+            <section class="panel pc-desktop-panel"><div class="section-head"><div><div class="eyebrow">COMPUTER VIEW</div><h2>Kontrol edilen bilgisayar</h2></div><span class="pill">Canlı görünüm</span></div><img id="pcScreenshot" class="computer-control-screenshot hidden" alt="Windows masaüstü ekran görüntüsü"><pre id="pcWindows" class="computer-control-windows">Bağlantı kurulduktan sonra açık pencereler burada görünür.</pre></section>
             <section class="panel pc-assistant-panel">
               <div class="eyebrow">POCKETPC AI COMPANION</div><h2>Bilgisayarının yanındaki AI</h2><p class="muted">Ekranı inceleyen seçili AI modelinle görev hazırla. Sesli komutlar önce metne çevrilir; bilgisayarda işlem başlatmaz.</p>
               <label class="field-label" for="pcTask">Görev</label><textarea class="input" id="pcTask" rows="3" maxlength="1200" placeholder="Örn. açık pencerelerde ayarlar bölümünü bul."></textarea>

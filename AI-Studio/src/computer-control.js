@@ -51,6 +51,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   const voiceAssistant=mountPocketPcVoiceAssistant({root,taskInput});
   let auditList=$('pcAuditList'),clearAuditButton=$('pcClearAudit');
   let token='',proposal=null,busy=false;
+  let livePreviewTimer=null,livePreviewInFlight=false;
   if(nativeApp){
     const savedTarget=readNativeTarget();
     endpointInput.readOnly=false;
@@ -270,6 +271,31 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     }
     return {screen,windows,windowError};
   }
+
+  function stopLivePreview(){
+    if(livePreviewTimer!==null){window.clearInterval(livePreviewTimer);livePreviewTimer=null;}
+    const button=$('pcLivePreviewToggle');
+    if(button){button.textContent='Canlı yenilemeyi başlat';button.setAttribute('aria-pressed','false');}
+  }
+  async function livePreviewTick(){
+    if(livePreviewInFlight||!token||document.visibilityState==='hidden')return;
+    const screen=root.closest('.screen');
+    if(screen&&!screen.classList.contains('active'))return;
+    livePreviewInFlight=true;
+    try{await refreshComputer();}
+    catch(error){setStatus('Canlı ekran yenilenemedi. '+describePocketPcError(error),'warning');}
+    finally{livePreviewInFlight=false;}
+  }
+  async function toggleLivePreview(){
+    if(livePreviewTimer!==null){stopLivePreview();setStatus('Canlı ekran yenileme durduruldu.','info');return;}
+    if(!token){setStatus('Canlı görünüm için önce Windows bilgisayara bağlan.','warning');return;}
+    const button=$('pcLivePreviewToggle');
+    if(button){button.textContent='Canlı yenilemeyi durdur';button.setAttribute('aria-pressed','true');}
+    setStatus('Canlı ekran yenileme açık · yaklaşık 3 saniyede bir.','success');
+    await livePreviewTick();
+    livePreviewTimer=window.setInterval(livePreviewTick,3000);
+  }
+
   async function connect(){
     if(nativeApp){
       const target=validateNativeTarget(endpointInput.value,fingerprintInput?.value||'');
@@ -297,6 +323,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     await refreshComputer();
   }
   async function unpair(){
+    stopLivePreview();
     if(token){try{await request('/api/unpair',{method:'POST'});}catch{}}
     token='';proposal=null;clearSessionToken();await deleteSecret(SECRET_ID);renderProposal();
     connectionNode.textContent='Bağlı değil';connectionNode.dataset.connected='false';
@@ -366,6 +393,9 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       button.disabled=false;
     }
   });
+  $('pcLivePreviewToggle')?.addEventListener('click',()=>toggleLivePreview());
+  document.addEventListener('aistudio:navigated',event=>{if(event.detail?.id!=='computerControl')stopLivePreview();});
+  window.addEventListener('pagehide',stopLivePreview,{once:true});
   $('pcPairConnect').addEventListener('click',async()=>{
     setBusy(true);try{await connect();}catch(error){reportError('PocketPC bağlantısı',error);}
     finally{setBusy(false);renderProposal();}

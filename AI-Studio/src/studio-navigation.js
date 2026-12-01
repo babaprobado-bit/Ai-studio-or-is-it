@@ -1,10 +1,12 @@
 const MAIN_ITEMS=[
  ['chat','Sohbet','Gerçek model sohbeti','◉'],
+ ['codeMode','Code Mode','Çok dosyalı AI kod ajanı','⌘'],
+ ['gameEmulator','Game Emulator','HTML5 ve retro oyun alanı','🎮'],
+ ['computerControl','Computer View','Windows masaüstü görünümü','▣'],
  ['agents','Agent Center','Görev ve uzman ajanlar','✳'],
  ['models','AI Modelleri','Ücretsiz modeller ve bağlantılar','⌘'],
  ['plugins','Plugin Market','Eklentiler ve MCP kaynakları','◇'],
  ['coding','Coding Studio','Kod ve Local Coder','</>'],
- ['computerControl','PocketPC Kontrol','Windows bilgisayar bağlantısı','▣'],
  ['memory','Memory Center','Proje hafızası ve yedek','▤'],
  ['automation','Automation Center','Otomatik görevler ve hooks','⟳'],
  ['shield','AgentShield','Ajan güvenlik kontrolleri','⬡']

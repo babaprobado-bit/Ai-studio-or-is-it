@@ -28,6 +28,8 @@ import { createProjectMemoryRecord, normalizeProjectMemoryRecords, getProjectMem
 import { scanAgentContent } from './agent-shield.js';
 import { mountComputerControl } from './computer-control.js';
 import './computer-control.css';
+import { mountCodeMode, mountGameEmulator } from './workspace-modes.js';
+import './workspace-modes.css';
 
 const $ = (id) => document.getElementById(id);
 const setChecked = (id, value) => { const el = $(id); if (el) el.checked = value; };
@@ -2186,7 +2188,27 @@ async function init(){
     logActivity:logAgentActivity,go,getDeviceInfo:()=>deviceLocalState?.device||null,nativeApp,getSystemPrompt:()=>settings.systemPrompt
   });
   await mountComputerControl({root:$('computerControlPanel'),callProvider,getProviderId:()=> $('chatProvider')?.value||'gemini',getSecret,saveSecret,deleteSecret,nativeApp,scanPrompt:scanPromptBeforeSend,logActivity:logAgentActivity});
-  renderSkillLibrary();renderPluginMarketplace();renderReuseCatalog();renderSnippetVault();renderAgentActivity();renderAgentSystems();loadActiveCodeFile();syncModeUI();updateDashboard();$('compareSelectionCount').textContent=settings.team.length+' ajan seçili';
+  renderSkillLibrary();renderPluginMarketplace();renderReuseCatalog();renderSnippetVault();renderAgentActivity();renderAgentSystems();loadActiveCodeFile();
+  await mountCodeMode({
+    root:$('codeModePanel'),callProvider,
+    getProviderId:()=> $('chatProvider')?.value||'gemini',
+    getFiles:()=>codeFiles,scanPrompt:scanPromptBeforeSend,logActivity:logAgentActivity,
+    applyChanges:async changes=>{
+      const next=[...codeFiles];
+      for(const change of changes){
+        const existing=next.find(file=>file.name.toLowerCase()===change.file.toLowerCase());
+        if(existing){existing.content=change.content;existing.language=change.language;existing.updated=new Date().toISOString();}
+        else next.unshift(makeCodeFile(change.file,change.language,change.content));
+      }
+      codeFiles=normalizeCodeFileList(next,true);
+      await setPref(DB.codeFiles,codeFiles);
+      const selected=codeFiles.find(file=>file.name.toLowerCase()===changes[0]?.file?.toLowerCase());
+      if(selected)activeCodeFileId=selected.id;
+      loadActiveCodeFile();
+    }
+  });
+  mountGameEmulator({root:$('gameEmulatorPanel'),getFiles:()=>codeFiles});
+  syncModeUI();updateDashboard();$('compareSelectionCount').textContent=settings.team.length+' ajan seçili';
   syncLocalCoderEngineUI();await refreshDeviceLocalModels(true);
   if(!nativeApp){$('nativeVaultPanel')?.classList.add('hidden');await loadSharedVault({quiet:true});}else{$('sharedVaultPanel')?.classList.add('hidden');$('nativeVaultPanel')?.classList.remove('hidden');await loadNativeVault({quiet:true});}
   await agentHooks.emit('sessionStart',{projectId:activeProjectId,detail:'AI Studio oturumu başladı.'});
