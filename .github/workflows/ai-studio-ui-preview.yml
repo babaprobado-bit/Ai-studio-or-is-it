@@ -25,6 +25,12 @@ jobs:
       - name: Install AI Studio dependencies
         working-directory: AI-Studio
         run: npm install --no-audit --no-fund
+      - name: Test AI Studio product UI
+        working-directory: AI-Studio
+        run: npm run test:product-ui
+      - name: Test chat layout contract
+        working-directory: AI-Studio
+        run: node scripts/test-chat-layout.mjs
       - name: Build web UI
         working-directory: AI-Studio
         run: npm run build
