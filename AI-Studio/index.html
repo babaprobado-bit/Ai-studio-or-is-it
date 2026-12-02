@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1020">
+  <meta name="theme-color" content="#0a0f1d">
   <meta name="description" content="AI Studio - çoklu model ve yazılım geliştirme çalışma alanı">
   <meta name="application-name" content="AI Studio">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -47,7 +47,7 @@
         <button type="button" data-go="compare"><span>⇄</span><span><strong>Model karşılaştırma</strong><small>Birden fazla modeli dene</small></span></button>
         <button type="button" data-go="models"><span>✳</span><span><strong>Modeller ve bağlantılar</strong><small>Sağlayıcıları ve API anahtarlarını yönet</small></span></button>
         <button type="button" data-go="tools"><span>⌘</span><span><strong>Skills ve AI araçları</strong><small>Local Coder, Power Hub ve Skills</small></span></button>
-        <button type="button" data-go="computerControl"><span>▣</span><span><strong>Bilgisayar kontrolü</strong><small>PocketPC lobisi · AI ajanları</small></span></button>
+        <button type="button" data-go="computerControl"><span>▣</span><span><strong>Bilgisayar kontrolü</strong><small>AI Studio paneli · ajan izinleri</small></span></button>
         <button type="button" data-focus-plugins><span>◇</span><span><strong>Eklentiler</strong><small>Plugin seç, oluştur ve düzenle</small></span></button>
         <button type="button" data-go="projects"><span>▤</span><span><strong>Projeler</strong><small>Proje notları ve bağlam</small></span></button>
         <button type="button" data-go="home"><span>⌂</span><span><strong>Çalışma panosu</strong><small>AI Studio genel görünümü</small></span></button>
@@ -132,7 +132,7 @@
         <div class="ai-team-hero">
           <div class="eyebrow">AI STUDIO · AUTOMATIC TEAM ORCHESTRATION</div>
           <h1>AI Team</h1>
-          <p>Görevini uzmanlara ayırır, uygun modeli kendisi seçer ve her uzman için farklı bir yedek hazırlar. Senin sağlayıcı veya rol seçmene gerek yok.</p>
+          <p>Görevi analiz edip uzman rollere böler; hazır ekibe göreve özel ajanlar ekleyebilir. Görev dağılımını ve ajan atamalarını istediğin zaman değiştirebilirsin.</p>
           <div class="ai-team-hero-meta"><span>Otomatik koordinatör</span><span>Uzman + yedek</span><span>Ortak istek bütçesi</span></div>
         </div>
         <section class="ai-team-card">
@@ -524,24 +524,38 @@
         <div class="panel"><h2>Proje verileri / gizlilik</h2><p class="muted">Proje notları, sohbet geçmişi ve prompt eklentileri bu cihazda saklanır. Yedekler API anahtarlarını içermez. Sohbeti gerçek modele gönderdiğinde, yazdığın içerik seçili sağlayıcıya iletilir.</p><button class="btn danger" id="resetLocal">Cihazdaki notları ve geçmişi sil</button></div>
       </section>
       <section class="screen" id="computerControl">
-        <div class="page-title"><div class="eyebrow">POCKETPC AI · DESKTOP VIEW</div><h1>Bilgisayar görünümü</h1><p>Bağlı Windows masaüstünü AI Studio içinde gör. Ekranı yenile, canlı görünümü isteğe bağlı aç ve bilgisayar eylemlerini ayrı ayrı onayla.</p></div>
+        <div class="page-title"><div class="eyebrow">AI STUDIO · COMPUTER CONTROL</div><h1>Bilgisayar kontrolü</h1><p>AI Studio içindeki özel panelden eşleştirilmiş bilgisayarı görüntüle ve izin verilen işlemleri yönet. Ajan eylemleri seçtiğin izin profiline ve ayrı kullanıcı onayına bağlıdır.</p></div>
         <div class="computer-control-layout" id="computerControlPanel">
-          <section class="panel"><div class="section-head"><div><div class="eyebrow">SECURE LOBBY PAIRING</div><h2>PocketPC bağlantısı</h2></div><span class="pill" id="pcConnection">Bağlı değil</span></div>
-            <label class="field-label" for="pcEndpoint">Windows PocketPC bağlantı adresi</label><input class="input" id="pcEndpoint" value="http://127.0.0.1:8788" readonly placeholder="https://192.168.1.20:8787">
+          <section class="panel"><div class="section-head"><div><div class="eyebrow">SECURE COMPUTER LINK</div><h2>Bilgisayar bağlantısı</h2></div><span class="pill" id="pcConnection">Bağlı değil</span></div>
+            <label class="field-label" for="pcEndpoint">Bilgisayar kontrol köprüsü adresi</label><input class="input" id="pcEndpoint" value="http://127.0.0.1:8788" readonly placeholder="https://192.168.1.20:8787">
             <div id="pcNativeFields" class="hidden">
-              <div class="row-actions"><button class="btn primary" type="button" id="pcScanQr">QR kodu okut</button><span class="fineprint">Windows PocketPC ekranındaki QR kodunu tara.</span></div>
+              <div class="row-actions"><button class="btn primary" type="button" id="pcScanQr">QR kodu okut</button><span class="fineprint">Bilgisayar kontrol köprüsünde gösterilen QR kodunu tara.</span></div>
               <label class="field-label" for="pcFingerprint">Windows TLS SHA-256 sertifika parmak izi</label><input class="input" id="pcFingerprint" type="text" maxlength="95" autocomplete="off" placeholder="AA:BB:... veya 64 karakterlik SHA-256">
               <p class="fineprint">Android doğrudan HTTPS ile bağlanır. Sertifika parmak izi eşleşmezse bağlantı reddedilir. QR kullanmak istemezsen bilgileri elle de girebilirsin.</p>
             </div>
-            <label class="field-label" for="pcPairCode">PocketPC lobisindeki 6 haneli kod</label><input class="input" id="pcPairCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 haneli kod">
+            <label class="field-label" for="pcPairCode">Bilgisayar bağlantı kodu</label><input class="input" id="pcPairCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 haneli kod">
             <div class="row-actions"><button class="btn primary" type="button" id="pcPairConnect">AI Studio’yu bağla</button><button class="btn ghost" type="button" id="pcUnpair">Eşleşmeyi kaldır</button><button class="btn secondary" type="button" id="pcRefresh">Ekranı yenile</button><button class="btn ghost" type="button" id="pcLivePreviewToggle" aria-pressed="false">Canlı yenilemeyi başlat</button></div>
-            <p class="fineprint" id="pcStatus" role="status">Windows PocketPC AI uygulamasında Wi-Fi lobisini aç.</p>
+            <p class="fineprint" id="pcStatus" role="status">Bilgisayar tarafındaki güvenli kontrol köprüsünde bağlantı lobisini aç.</p>
             <p class="fineprint">Web sürümü Windows bilgisayarında localhost üzerinden bağlanır. Android uygulamasında aynı Wi-Fi ağındaki Windows HTTPS adresini ve lobinin SHA-256 sertifika parmak izini kullanabilirsin.</p>
           </section>
           <div class="pc-live-assist-grid">
             <section class="panel pc-desktop-panel"><div class="section-head"><div><div class="eyebrow">COMPUTER VIEW</div><h2>Kontrol edilen bilgisayar</h2></div><span class="pill">Canlı görünüm</span></div><img id="pcScreenshot" class="computer-control-screenshot hidden" alt="Windows masaüstü ekran görüntüsü"><pre id="pcWindows" class="computer-control-windows">Bağlantı kurulduktan sonra açık pencereler burada görünür.</pre></section>
+            <section class="panel pc-permission-panel" aria-labelledby="pcPermissionTitle">
+              <div class="section-head"><div><div class="eyebrow">AGENT CAPABILITIES</div><h2 id="pcPermissionTitle">Ajan izin profilleri</h2></div><span class="pill">Sen yönetirsin</span></div>
+              <label class="field-label" for="pcPermissionAgent">İzinleri düzenlenecek ajan</label>
+              <select class="input" id="pcPermissionAgent">
+                <option value="computer-control">Bilgisayar kontrol ajanı</option><option value="planner">Planlama ajanı</option><option value="coder">Kodlama ajanı</option><option value="researcher">Araştırma ajanı</option><option value="tester">Test ajanı</option><option value="security">Güvenlik ajanı</option>
+              </select>
+              <div class="pc-permission-grid">
+                <label><input type="checkbox" id="pcPermissionScreen"> <span><strong>Ekranı okuyabilir</strong><small>Görüntü ve açık pencere bilgisi</small></span></label>
+                <label><input type="checkbox" id="pcPermissionMouse"> <span><strong>Fareyi kullanabilir</strong><small>Taşıma, tıklama ve sürükleme</small></span></label>
+                <label><input type="checkbox" id="pcPermissionKeyboard"> <span><strong>Klavye tuşlarını kullanabilir</strong><small>Kısayol ve tuş basımı</small></span></label>
+                <label><input type="checkbox" id="pcPermissionText"> <span><strong>Metin yazabilir</strong><small>Yazı alanlarına metin girişi</small></span></label>
+              </div>
+              <p class="fineprint" id="pcPermissionStatus" role="status">Yeni ajan profilleri varsayılan olarak izinsizdir. İzinleri dilediğin zaman kapatabilirsin. Dosya silme, program kurma ve dışarıya veri gönderme bu panelden yetkilendirilemez.</p>
+            </section>
             <section class="panel pc-assistant-panel">
-              <div class="eyebrow">POCKETPC AI COMPANION</div><h2>Bilgisayarının yanındaki AI</h2><p class="muted">Ekranı inceleyen seçili AI modelinle görev hazırla. Sesli komutlar önce metne çevrilir; bilgisayarda işlem başlatmaz.</p>
+              <div class="eyebrow">AI STUDIO COMPUTER AGENT</div><h2>Bilgisayarının yanındaki AI</h2><p class="muted">Ekranı inceleyen seçili AI modelinle görev hazırla. Sesli komutlar önce metne çevrilir; bilgisayarda işlem başlatmaz.</p>
               <label class="field-label" for="pcTask">Görev</label><textarea class="input" id="pcTask" rows="3" maxlength="1200" placeholder="Örn. açık pencerelerde ayarlar bölümünü bul."></textarea>
               <div class="row-actions"><button class="btn primary" type="button" id="pcNextAction">AI ile sonraki adımı öner</button></div>
               <div class="pc-voice-card"><div class="eyebrow">OFFLINE VOICE INPUT</div><strong>Türkçe sesli komut</strong>

@@ -19,7 +19,7 @@ function localEndpoint(value) {
   const url = new URL(value || DEFAULT_ENDPOINT);
   if (url.protocol !== 'http:' || !['127.0.0.1','localhost','[::1]'].includes(url.hostname) ||
       url.port !== '8788' || url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
-    throw new TypeError('PocketPC adresi yalnızca bu Windows bilgisayarındaki http://127.0.0.1:8788 olabilir.');
+    throw new TypeError('Bilgisayar kontrol köprüsü adresi yalnızca bu Windows bilgisayarındaki http://127.0.0.1:8788 olabilir.');
   }
   return url.origin;
 }
@@ -33,7 +33,7 @@ function validateNativeTarget(address,fingerprint){
   if(url.protocol!=='https:'||!privateIpv4||url.port!=='8787'||(url.pathname!=='/'&&url.pathname!=='')||
     url.search||url.hash||url.username||url.password)throw new TypeError('Android bağlantısı için Windows bilgisayarın özel ağ HTTPS adresini kullan. Örnek: https://192.168.1.20:8787');
   const pin=String(fingerprint||'').replace(/[:\s]/g,'').toUpperCase();
-  if(!/^[A-F0-9]{64}$/.test(pin))throw new TypeError('Windows PocketPC ekranındaki 64 karakterlik SHA-256 sertifika parmak izini gir.');
+  if(!/^[A-F0-9]{64}$/.test(pin))throw new TypeError('Bilgisayar kontrol köprüsündeki 64 karakterlik SHA-256 sertifika parmak izini gir.');
   return {address:url.origin,fingerprint:pin};
 }
 function readNativeTarget(){try{return JSON.parse(localStorage.getItem(NATIVE_TARGET_KEY)||'null');}catch{return null;}}
@@ -52,6 +52,22 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   let auditList=$('pcAuditList'),clearAuditButton=$('pcClearAudit');
   let token='',proposal=null,busy=false;
   let livePreviewTimer=null,livePreviewInFlight=false;
+  const PERMISSION_KEY='ai-studio-computer-agent-permissions-v1';
+  const permissionAgent=$('pcPermissionAgent');
+  const permissionControls={screen:$('pcPermissionScreen'),mouse:$('pcPermissionMouse'),keyboard:$('pcPermissionKeyboard'),text:$('pcPermissionText')};
+  const permissionStatus=$('pcPermissionStatus');
+  const permissionDefaults=()=>({screen:false,mouse:false,keyboard:false,text:false});
+  function readPermissionProfiles(){try{const value=JSON.parse(localStorage.getItem(PERMISSION_KEY)||'{}');return value&&typeof value==='object'?value:{};}catch{return {};}}
+  function currentPermissionProfiles(){return readPermissionProfiles();}
+  function currentPermissionProfile(agentId=permissionAgent?.value||'computer-control'){const all=currentPermissionProfiles();return {...permissionDefaults(),...(all[agentId]||{})};}
+  function renderPermissionProfile(){const profile=currentPermissionProfile();for(const [key,input] of Object.entries(permissionControls))if(input)input.checked=Boolean(profile[key]);}
+  function savePermissionProfile(){const all=currentPermissionProfiles();const id=permissionAgent?.value||'computer-control';all[id]={};for(const [key,input] of Object.entries(permissionControls))all[id][key]=Boolean(input?.checked);try{localStorage.setItem(PERMISSION_KEY,JSON.stringify(all));if(permissionStatus)permissionStatus.textContent='“'+(permissionAgent?.selectedOptions?.[0]?.textContent||id)+'” izin profili bu cihaza kaydedildi.';}catch{if(permissionStatus)permissionStatus.textContent='İzin profili kaydedilemedi. Cihaz depolama alanını kontrol et.';}}
+  permissionAgent?.addEventListener('change',renderPermissionProfile);
+  Object.values(permissionControls).forEach(input=>input?.addEventListener('change',savePermissionProfile));
+  renderPermissionProfile();
+  function requireComputerPermission(capability,agentId=permissionAgent?.value||'computer-control'){if(!currentPermissionProfile(agentId)[capability]){const labels={screen:'ekran okuma',mouse:'fare kontrolü',keyboard:'klavye kontrolü',text:'metin yazma'};throw new Error('“'+agentId+'” ajanının “'+(labels[capability]||capability)+'” izni yok. Önce bu ajan için izin profilini düzenle.');}}
+  function permissionForTool(tool){if(tool==='type_text')return 'text';if(tool==='key_press')return 'keyboard';return 'mouse';}
+
   if(nativeApp){
     const savedTarget=readNativeTarget();
     endpointInput.readOnly=false;
@@ -129,7 +145,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       !image.data.length||image.data.length>18_000_000||
       !/^[A-Za-z0-9+/]+={0,2}$/.test(image.data)){
       clearScreenshot('PocketPC geçerli bir ekran görüntüsü verisi döndürmedi.');
-      throw new Error('PocketPC yanıtındaki ekran görüntüsü biçimi geçersiz.');
+      throw new Error('Bilgisayar kontrol köprüsünün ekran görüntüsü biçimi geçersiz.');
     }
     screenshotNode.alt='Windows masaüstü ekran görüntüsü yükleniyor';
     screenshotNode.src='data:'+image.mimeType+';base64,'+image.data;
@@ -165,7 +181,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     const now=new Date();
     item.dataset.tone=tone;
     heading.className='computer-control-audit-heading';
-    title.textContent=String(label||'PocketPC');
+    title.textContent=String(label||'Bilgisayar kontrolü');
     stateNode.textContent=String(state||'Bilgi');
     stateNode.className='computer-control-audit-state';
     timeNode.dateTime=now.toISOString();
@@ -216,7 +232,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       throw networkError;
     }
     const text=await response.text();let data={};try{data=text?JSON.parse(text):{};}catch{}
-    if(!response.ok)throw new Error('PocketPC HTTP '+response.status+(data.error?': '+data.error:''));
+    if(!response.ok)throw new Error('Bilgisayar kontrol köprüsü HTTP '+response.status+(data.error?': '+data.error:''));
     return data;
   }
   function renderProposal(){
@@ -235,7 +251,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     return Boolean(state?.connected);
   }
   async function refreshComputer(){
-    if(!token)throw new Error('Önce AI Studio’yu PocketPC lobisine eşleştir.');
+    if(!token)throw new Error('Önce AI Studio bilgisayar kontrol bağlantısını eşleştir.');
     const [screenResult,windowsResult]=await Promise.allSettled([
       request('/api/read/screenshot',{method:'POST'}),
       request('/api/read/windows',{method:'POST'})
@@ -305,20 +321,20 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     }
     if(!token){
       const code=String(pairCodeInput.value||'').trim();
-      if(!/^[0-9]{6}$/.test(code))throw new Error('PocketPC Windows lobisindeki 6 haneli kodu gir.');
+      if(!/^[0-9]{6}$/.test(code))throw new Error('Windows bağlantı lobisindeki 6 haneli kodu gir.');
       const health=await request('/api/health',{},false);
-      if(!health?.ok)throw new Error('PocketPC AI servisi hazır değil.');
+      if(!health?.ok)throw new Error('Bilgisayar kontrol servisi hazır değil.');
       const paired=await request('/api/pair',{method:'POST',body:{code,deviceName:'AI Studio'}},false);
-      if(typeof paired.token!=='string'||!paired.token)throw new Error('PocketPC eşleştirme anahtarı döndürmedi.');
+      if(typeof paired.token!=='string'||!paired.token)throw new Error('Bilgisayar kontrol köprüsü eşleştirme anahtarı döndürmedi.');
       token=paired.token;await saveSecret(SECRET_ID,token);if(!nativeApp)writeSessionToken(token);pairCodeInput.value='';
     }
     const session=await request('/api/session');showConnection(session);
     const connected=await request('/api/connect/hoptodesk',{method:'POST'});
     const hoptodeskConnected=showConnection({connection:connected.connection||connected});
-    addAudit('PocketPC bağlantısı','Eşleşti','AI Studio yerel PocketPC köprüsüne bağlandı.','success');
+    addAudit('Bilgisayar bağlantısı','Eşleşti','AI Studio bilgisayar kontrol köprüsüne bağlandı.','success');
     if(hoptodeskConnected)addAudit('HopToDesk','Bağlı','Masaüstü araçları kullanılabilir.','success');
-    else addAudit('HopToDesk','Bağlantı bekleniyor','PocketPC eşleşti; ekran ve fare/klavye işlemleri için HopToDesk bağlantısını kontrol et.','warning');
-    setStatus('AI Studio PocketPC lobisine bağlandı. Her bilgisayar eylemi ayrı kullanıcı onayı ister.',hoptodeskConnected?'success':'warning');
+    else addAudit('HopToDesk','Bağlantı bekleniyor','Bilgisayar bağlantısı kuruldu; ekran ve fare/klavye işlemleri için HopToDesk bağlantısını kontrol et.','warning');
+    setStatus('AI Studio bilgisayar kontrol bağlantısına bağlandı. Her bilgisayar eylemi ayrı kullanıcı onayı ister.',hoptodeskConnected?'success':'warning');
     await logActivity('PocketPC AI Studio bağlantısı','Bağlandı','AI Studio Windows yerel kontrol köprüsüne eşleşti.');
     await refreshComputer();
   }
@@ -328,12 +344,13 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     token='';proposal=null;clearSessionToken();await deleteSecret(SECRET_ID);renderProposal();
     connectionNode.textContent='Bağlı değil';connectionNode.dataset.connected='false';
     setStatus('AI Studio eşleşmesi kaldırıldı.','info');
-    addAudit('PocketPC bağlantısı','Eşleşme kaldırıldı','Bu oturumun eşleştirme anahtarı silindi.','info');
+    addAudit('Bilgisayar bağlantısı','Eşleşme kaldırıldı','Bu oturumun eşleştirme anahtarı silindi.','info');
   }
   async function proposeNextAction(){
     const task=String(taskInput.value||'').trim();
     if(!task)throw new Error('Önce bilgisayarda yapılacak görevi yaz.');
-    if(!token)throw new Error('Önce PocketPC lobisine bağlan.');
+    if(!token)throw new Error('Önce bilgisayar kontrol bağlantısına bağlan.');
+    requireComputerPermission('screen');
     if(!await scanPrompt(task,'computer-control-task'))throw new Error('AgentShield görevi engelledi.');
     addAudit('AgentShield','İzin verildi','Görev güvenlik kontrolünden geçti.','success');
     const providerId=getProviderId();
@@ -357,14 +374,16 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     if(decision.done){
       proposal=null;renderProposal();setStatus(decision.explanation,'success');voiceAssistant.setReply(decision.explanation);
       addAudit('AI ajanı','Görev tamamlandı veya durduruldu','AI başka bir GUI eylemi önermedi.','success');
-      await logActivity('PocketPC AI ajanı','Görev tamamlandı / durdu',decision.explanation);return;
+      await logActivity('AI Studio bilgisayar ajanı','Görev tamamlandı / durdu',decision.explanation);return;
     }
+    const permissionAgentId=permissionAgent?.value||'computer-control';
+    requireComputerPermission(permissionForTool(decision.action.tool),permissionAgentId);
     const created=await request('/api/actions/propose',{method:'POST',body:{tool:decision.action.tool,args:decision.action.args}});
-    proposal={...created.proposal,explanation:decision.explanation,status:'pending'};
+    proposal={...created.proposal,explanation:decision.explanation,status:'pending',permissionAgentId};
     voiceAssistant.setReply('Önerilen adım: '+decision.explanation+'. Bilgisayarda henüz işlem yapılmadı.');
     renderProposal();setStatus('AI bir sonraki adımı önerdi. Henüz bilgisayarda işlem yapılmadı.','warning');
     addAudit('AI eylem önerisi','Onay bekliyor',TOOL_LABELS[decision.action.tool]||decision.action.tool,'warning');
-    await logActivity('PocketPC AI eylem önerisi','Onay bekliyor',decision.action.tool+' · '+decision.explanation);
+    await logActivity('AI Studio bilgisayar eylem önerisi','Onay bekliyor',decision.action.tool+' · '+decision.explanation);
   }
 
   $('pcScanQr')?.addEventListener('click',async()=>{
@@ -378,14 +397,14 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       if(fingerprintInput)fingerprintInput.value=lobby.fingerprint;
       pairCodeInput.value=lobby.code;
       saveNativeTarget({address:lobby.address,fingerprint:lobby.fingerprint});
-      setStatus('PocketPC QR kodu okundu. HTTPS adresi ve sertifika parmak izi hazır; eşleşmek için bağlan düğmesine bas.','success');
-      addAudit('PocketPC QR','Okundu','Windows adresi, sertifika parmak izi ve tek kullanımlık lobi kodu forma aktarıldı.','success');
+      setStatus('Bilgisayar bağlantı QR kodu okundu. HTTPS adresi ve sertifika parmak izi hazır; eşleşmek için bağlan düğmesine bas.','success');
+      addAudit('Bilgisayar bağlantısı QR','Okundu','Windows adresi, sertifika parmak izi ve tek kullanımlık lobi kodu forma aktarıldı.','success');
       pairCodeInput.focus();
     }catch(error){
       const message=String(error?.message||error);
       if(/cancel/i.test(message)){
         setStatus('QR okutma iptal edildi.','info');
-        addAudit('PocketPC QR','İptal edildi','Eşleştirme bilgileri değiştirilmedi.','info');
+        addAudit('Bilgisayar bağlantısı QR','İptal edildi','Eşleştirme bilgileri değiştirilmedi.','info');
       }else{
         reportError('PocketPC QR okutma',error);
       }
@@ -397,7 +416,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   document.addEventListener('aistudio:navigated',event=>{if(event.detail?.id!=='computerControl')stopLivePreview();});
   window.addEventListener('pagehide',stopLivePreview,{once:true});
   $('pcPairConnect').addEventListener('click',async()=>{
-    setBusy(true);try{await connect();}catch(error){reportError('PocketPC bağlantısı',error);}
+    setBusy(true);try{await connect();}catch(error){reportError('Bilgisayar bağlantısı',error);}
     finally{setBusy(false);renderProposal();}
   });
   $('pcUnpair').addEventListener('click',async()=>{
@@ -426,11 +445,12 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     setBusy(true);
     try{
       const tool=proposal.tool;
+      requireComputerPermission(permissionForTool(tool),proposal.permissionAgentId||'computer-control');
       const result=await request('/api/actions/'+encodeURIComponent(proposal.id)+'/execute',{method:'POST'});
       setStatus('Onaylanan eylem uygulandı. '+String(result.result?.text||'').slice(0,500),'success');
       proposal=null;renderProposal();
       addAudit('AI eylemi','Uygulandı',TOOL_LABELS[result.action?.tool||tool]||tool,'success');
-      await logActivity('PocketPC AI eylemi','Uygulandı',String(result.action?.tool||tool));
+      await logActivity('AI Studio bilgisayar eylemi','Uygulandı',String(result.action?.tool||tool));
       try{await refreshComputer();}
       catch(refreshError){
         const message=describePocketPcError(refreshError);
@@ -631,19 +651,19 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     token=await getSecret(SECRET_ID)||(!nativeApp?readSessionToken():'');
     if(token&&nativeApp&&!endpointInput.value.trim()){
       connectionNode.textContent='Eşleştirme kaydı bulundu · Windows adresi gerekli';
-      setStatus('Önceden eşleştirme anahtarı bulundu. Windows PocketPC HTTPS adresini ve SHA-256 sertifika parmak izini girip bağlan.','info');
-      addAudit('PocketPC bağlantısı','Adres bekleniyor','Kayıtlı eşleştirme anahtarı mevcut; Windows ağ adresi yeniden girilmeli.','info');
+      setStatus('Önceden eşleştirme anahtarı bulundu. Windows HTTPS adresini ve SHA-256 sertifika parmak izini girip bağlan.','info');
+      addAudit('Bilgisayar bağlantısı','Adres bekleniyor','Kayıtlı eşleştirme anahtarı mevcut; Windows ağ adresi yeniden girilmeli.','info');
     }else if(token){
       const session=await request('/api/session');
       showConnection(session);
       setStatus('Önceden eşleştirilmiş AI Studio bağlantısı bulundu.','success');
-      addAudit('PocketPC bağlantısı','Oturum bulundu','Önceden eşleştirilmiş cihaz anahtarı bu oturumda kullanılabilir.','success');
+      addAudit('Bilgisayar bağlantısı','Oturum bulundu','Önceden eşleştirilmiş cihaz anahtarı bu oturumda kullanılabilir.','success');
     }else{
       connectionNode.textContent='Bağlı değil';
       setStatus(nativeApp
         ?'Android eşleştirmesi için Windows PocketPC HTTPS adresini, SHA-256 sertifika parmak izini ve 6 haneli lobi kodunu gir.'
         :'Windows PocketPC AI uygulamasında Wi-Fi lobisini aç, ardından 6 haneli kodla AI Studio’yu eşleştir.','info');
     }
-  }catch(error){token='';connectionNode.textContent='Bağlı değil';setStatus(describePocketPcError(error),'warning');addAudit('PocketPC bağlantısı','Erişilemiyor',describePocketPcError(error),'warning');}
+  }catch(error){token='';connectionNode.textContent='Bağlı değil';setStatus(describePocketPcError(error),'warning');addAudit('Bilgisayar bağlantısı','Erişilemiyor',describePocketPcError(error),'warning');}
   renderProposal();
 }

@@ -29,7 +29,8 @@
     "test:agent-systems": "node scripts/test-agent-systems.mjs",
     "test:computer-control": "node scripts/test-computer-control.mjs",
     "prebuild": "node scripts/prepare-voice-runtime.mjs",
-    "test:route-llm": "node scripts/test-route-llm.mjs"
+    "test:route-llm": "node scripts/test-route-llm.mjs",
+    "test:product-ui": "node scripts/test-product-ui.mjs"
   },
   "dependencies": {
     "express": "^5.1.0",

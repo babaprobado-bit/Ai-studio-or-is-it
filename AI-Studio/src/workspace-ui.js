@@ -1,14 +1,13 @@
 import './workspace-ui.css';
+import './ui-refresh.css';
 const sections=[
- ['chat','Ana Sohbet','✳',true],['aiTeam','AI Team','✳',true],['routeLLM','Route LLM','⇢',true],['social','Creator Studio','✦',true],['codeMode','Code Mode','⌘',true],
- ['computerControl','Computer View','▣',true],['agents','Agent Center','◈'],['models','AI Modelleri','◎',true],
- ['plugins','Plugin Market','▦'],['coding','Coding Studio','⌘'],
- ['memory','Memory Center','◉'],['automation','Automation Center','⟳'],['shield','AgentShield','⬡']
+ ['chat','Sohbet','✳',true],['aiTeam','AI Team','✳',true],['agents','Ajanlar','◈'],
+ ['models','Modeller','◎',true],['plugins','Eklentiler','▦'],['computerControl','Bilgisayar','▣',true]
 ];
 const pages={
- agents:['AI WORKFORCE','Agent Center','Görevleri uzmanlara dağıt, paralel veya sıralı çalıştır, sonuçları tek yerde takip et.',[
+ agents:['AI WORKFORCE','Agent Orchestrator','Görevi analiz et, alt görevlere böl, hazır uzman rolleri ve dinamik ajanlarla ekibi kur; dağılımı elle düzenle.',[
  ['◈','Görev orkestrasyonu','Görevleri alt adımlara ayır ve uygun ajanları seç.','tools','agentSystemsPanel','Ajan ayarlarını aç'],
- ['✳','AI Team','Göreve göre ana ve yedek uzmanları otomatik görevlendir.','aiTeam','','Görev dağılımını aç'],
+ ['✳','AI Team','Hazır uzman rolleri kullan, gerektiğinde göreve özel ajanlar ekle ve görev dağılımını kendin değiştir.','aiTeam','','Görev dağılımını aç'],
  ['↳','Sıralı ajan zinciri','Planlama, üretim ve inceleme aşamalarını sırala.','chat','pipelineRun','Zinciri aç'],
  ['✳','Skills kütüphanesi','Ajanların görevlerine uygun becerileri seç.','tools','skillLibraryPanel','Skills yönetimi'],
  ['◷','Ajan geçmişi','Çalışma kayıtlarını ve sonuçları incele.','tools','agentActivityPanel','Geçmişi görüntüle']]],
@@ -25,11 +24,6 @@ const pages={
  ['◉','Proje hafızası','Kayıt ekleme, etiketleme ve etkin projeye göre bağlam.','tools','agentSystemsPanel','Hafızayı yönet'],
  ['🔐','Cihaz kasası','Şifreli yedek ve cihaz kasası alanlarını aç.','tools','nativeVaultPanel','Cihaz kasası'],
  ['⇄','Paylaşılan kasa','Paylaşılan bağlam ve erişim ayarları.','tools','sharedVaultPanel','Paylaşılan kasa']]],
- automation:['WORKFLOW ENGINE','Automation Center','Ajan zincirleri ve içerik iş akışları için kontrol merkezi.',[
- ['↳','Ajan zinciri','Sıralı planlama, üretim ve inceleme adımlarını çalıştır.','chat','pipelineRun','Ajan zincirini aç'],
- ['▶','OpenShorts','Video içerik iş akışını ve mevcut MCP bağlantısını yönet.','tools','openShortsPanel','OpenShorts paneli'],
- ['⚙','Ajan otomasyonu','Otomatik görevlendirme ve yaşam döngüsü ayarları.','tools','agentSystemsPanel','Otomasyon ayarları'],
- ['◷','Çalışma geçmişi','Önceki ajan etkinliklerini incele.','tools','agentActivityPanel','Geçmişi aç']]],
  shield:['SAFETY & POLICY','AgentShield','Ajan içeriklerini ve görevlerini uygulama içi güvenlik ön kontrolünden geçir.',[
  ['⬡','Güvenlik ön kontrolü','Mevcut AgentShield anahtarını ve ajan güvenlik ayarlarını yönet.','tools','agentSystemsPanel','Güvenlik ayarları'],
  ['✓','Görev öncesi tarama','Ajan sistemlerinde ön kontrolü etkin tut.','tools','agentSystemsPanel','Kontrolleri görüntüle'],
@@ -70,6 +64,9 @@ function openTarget(screenId,targetId){
 function mount(){
  const app=document.getElementById('app'),main=app&&app.querySelector('main'),topbar=app&&app.querySelector('.topbar');
  if(!app||!main||!topbar||document.getElementById('workspaceNav'))return;
+ const sidebar=document.getElementById('appSidebar');
+ const syncSidebarMode=()=>{const desktop=window.matchMedia('(min-width:900px)').matches;if(sidebar){sidebar.setAttribute('aria-hidden',String(!desktop&&!sidebar.classList.contains('open')));if(desktop)sidebar.classList.remove('open');}const scrim=document.getElementById('sidebarScrim');if(desktop)scrim?.classList.add('hidden');};
+ syncSidebarMode();window.matchMedia('(min-width:900px)').addEventListener?.('change',syncSidebarMode);
  Object.keys(pages).forEach(id=>main.appendChild(makePage(id,pages[id])));
  const nav=document.createElement('nav');nav.id='workspaceNav';nav.className='workspace-nav';nav.setAttribute('aria-label','AI Studio bölümleri');
  nav.innerHTML=sections.map(s=>'<button type="button" data-workspace-nav="'+s[0]+'" class="'+(s[0]==='chat'?'active':'')+'" aria-label="'+s[1]+'" '+(s[0]==='chat'?'aria-current="page"':'')+'><span class="workspace-nav-icon">'+s[2]+'</span><span>'+s[1]+'</span></button>').join('');
