@@ -1,6 +1,6 @@
 import './workspace-ui.css';
 const sections=[
- ['chat','Ana Sohbet','✳',true],['routeLLM','Route LLM','⇢',true],['social','Creator Studio','✦',true],['codeMode','Code Mode','⌘',true],
+ ['chat','Ana Sohbet','✳',true],['aiTeam','AI Team','✳',true],['routeLLM','Route LLM','⇢',true],['social','Creator Studio','✦',true],['codeMode','Code Mode','⌘',true],
  ['computerControl','Computer View','▣',true],['agents','Agent Center','◈'],['models','AI Modelleri','◎',true],
  ['plugins','Plugin Market','▦'],['coding','Coding Studio','⌘'],
  ['memory','Memory Center','◉'],['automation','Automation Center','⟳'],['shield','AgentShield','⬡']
@@ -8,7 +8,7 @@ const sections=[
 const pages={
  agents:['AI WORKFORCE','Agent Center','Görevleri uzmanlara dağıt, paralel veya sıralı çalıştır, sonuçları tek yerde takip et.',[
  ['◈','Görev orkestrasyonu','Görevleri alt adımlara ayır ve uygun ajanları seç.','tools','agentSystemsPanel','Ajan ayarlarını aç'],
- ['⇄','Parallel AI Team','Birden fazla sağlayıcıdan paralel yanıt al.','chat','','Sohbete geç'],
+ ['✳','AI Team','Göreve göre ana ve yedek uzmanları otomatik görevlendir.','aiTeam','','Görev dağılımını aç'],
  ['↳','Sıralı ajan zinciri','Planlama, üretim ve inceleme aşamalarını sırala.','chat','pipelineRun','Zinciri aç'],
  ['✳','Skills kütüphanesi','Ajanların görevlerine uygun becerileri seç.','tools','skillLibraryPanel','Skills yönetimi'],
  ['◷','Ajan geçmişi','Çalışma kayıtlarını ve sonuçları incele.','tools','agentActivityPanel','Geçmişi görüntüle']]],

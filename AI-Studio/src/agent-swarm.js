@@ -199,12 +199,20 @@ export async function runAgentSwarm({providerIds,task,history=[],maxAgents=3,max
     try{assignments=assignProviders(tasks,providers)||[];}catch(error){await emit('assignment_fallback',{reason:clean(error?.message||'Uzman ataması başarısız.',240)});}
   }
   const assignmentMap=new Map((Array.isArray(assignments)?assignments:[]).filter(item=>item&&tasks.some(taskItem=>taskItem.id===item.taskId)&&providers.includes(item.providerId)).map(item=>[item.taskId,item]));
-  assignments=tasks.map((item,index)=>assignmentMap.get(item.id)||({taskId:item.id,providerId:providers[1+(index%(providers.length-1))],roleGroup:'general',reason:'Dengeli varsayılan atama'}));
-  for(const assignment of assignments)await emit('assignment_made',{taskId:assignment.taskId,providerId:assignment.providerId,roleGroup:assignment.roleGroup,reason:assignment.reason});
+  assignments=tasks.map((item,index)=>{
+    const proposed=assignmentMap.get(item.id)||({taskId:item.id,providerId:providers[1+(index%(providers.length-1))],roleGroup:'general',reason:'Dengeli varsayılan atama'});
+    const providerId=providers.includes(proposed.providerId)?proposed.providerId:providers[1+(index%(providers.length-1))];
+    const backupProviderId=providers.includes(proposed.backupProviderId)&&proposed.backupProviderId!==providerId?proposed.backupProviderId:(providers.find(id=>id!==providerId)||null);
+    return {...proposed,providerId,backupProviderId};
+  });
+  for(const assignment of assignments)await emit('assignment_made',{taskId:assignment.taskId,providerId:assignment.providerId,primaryProviderId:assignment.providerId,backupProviderId:assignment.backupProviderId,roleGroup:assignment.roleGroup,reason:assignment.reason,backupReason:assignment.backupReason});
   for(const item of tasks)for(const file of item.files){const previous=fileOwners.get(file);if(previous)await emit('file_conflict',{file,firstTask:previous,secondTask:item.id});else fileOwners.set(file,item.id);}
   const execute=async(item,index)=>{
-    const assigned=assignmentMap.get(item.id)||assignments[index];
-    const providerId=providers.includes(assigned?.providerId)?assigned.providerId:providers[1+(index%(providers.length-1))],agentId='agent-'+(index+1);
+    const assigned=assignments[index]||assignmentMap.get(item.id);
+    const primaryProviderId=providers.includes(assigned?.providerId)?assigned.providerId:providers[1+(index%(providers.length-1))];
+    const backupProviderId=providers.includes(assigned?.backupProviderId)&&assigned.backupProviderId!==primaryProviderId?(assigned.backupProviderId):(providers.find(id=>id!==primaryProviderId)||null);
+    let providerId=primaryProviderId;
+    const agentId='agent-'+(index+1);
     const failedDependencies=(item.dependsOn||[]).filter(id=>{const dependencyIndex=taskIndex.get(id);return dependencyIndex!==undefined&&results[dependencyIndex]?.error;});
     if(failedDependencies.length){
       const error='Bağımlı görev başarısız olduğu için atlandı: '+failedDependencies.join(', ');
@@ -214,7 +222,7 @@ export async function runAgentSwarm({providerIds,task,history=[],maxAgents=3,max
       return;
     }
     const completedPrerequisites=(item.dependsOn||[]).map(id=>results[taskIndex.get(id)]).filter(Boolean);
-    await emit('agent_started',{agentId,title:item.title,role:item.role,providerId,roleGroup:assigned?.roleGroup||item.roleGroup||'general',stage:item.stage??0});
+    await emit('agent_started',{agentId,title:item.title,role:item.role,providerId,primaryProviderId,backupProviderId,roleGroup:assigned?.roleGroup||item.roleGroup||'general',stage:item.stage??0});
     const dependencyContext=completedPrerequisites.map(result=>'### '+result.title+'\n'+(result.error?'HATA: '+result.error:clean(result.answer,2200))).join('\n\n');
     const liveTeamContext=board.map(entry=>'['+entry.from+'] '+entry.text).join('\n');
     const evolvingTask=[mainTask,'Güncel alt görev: '+item.title,item.objective,dependencyContext?'Ön koşul ajan çıktıları:\n'+dependencyContext:'',liveTeamContext?'Güncel takım bulguları:\n'+liveTeamContext:''].filter(Boolean).join('\n\n').slice(0,7200);
@@ -223,11 +231,35 @@ export async function runAgentSwarm({providerIds,task,history=[],maxAgents=3,max
     let skillSelection=refreshTaskSkillContext({task:evolvingTask,role,skills,preferredSkillIds,pinnedSkillIds,excludedSkillIds,previousSkillIds,maxSkills:MAX_SELECTED_SKILLS,maxChars:7600});
     taskSkillContexts.set(item.id,skillSelection);
     await emit('skills_refreshed',{taskId:item.id,role,stage:skillSelection.stage,refreshed:skillSelection.refreshed,previousSkillCount:previousSkillIds.length,skillIds:skillSelection.includedIds,addedSkillIds:skillSelection.addedSkillIds,addedSkillNames:skillSelection.skills.filter(skill=>skillSelection.addedSkillIds.includes(skill.id)).map(skill=>skill.name),skillTrace:skillSelection.skillTrace,omittedSkills:skillSelection.omittedSkills,pinnedSkillIds:skillSelection.pinnedSkillIds,excludedSkillIds:skillSelection.excludedSkillIds});
-    let answer='',error='',retried=false,skillExpansionError='',dynamicSkillIds=[],shieldBlocked=false;
+    let answer='',error='',retried=false,skillExpansionError='',dynamicSkillIds=[],shieldBlocked=false,usedBackup=false;
     const prompt=buildWorkerPrompt(item,mainTask,board,completedPrerequisites,skillSelection.promptText);
-    for(let attempt=0;attempt<2;attempt++){
-      try{answer=String(await requestProvider('worker',providerId,prompt,history)||'').trim();if(!answer)throw new Error('Ajan boş yanıt verdi.');error='';break;}
-      catch(err){error=clean(err?.message||'Ajan çağrısı başarısız.',500);if(attempt===0&&isRetryableSwarmError(err)){retried=true;retryCount++;await emit('agent_retry',{agentId,reason:error});continue;}break;}
+    const invokeAssignedProvider=async(targetProviderId)=>{
+      let lastError=null,localRetried=false;
+      for(let attempt=0;attempt<2;attempt++){
+        try{
+          const output=String(await requestProvider('worker',targetProviderId,prompt,history)||'').trim();
+          if(!output)throw new Error('Ajan boş yanıt verdi.');
+          return {answer:output,error:'',errorCode:'',retried:localRetried};
+        }catch(errorValue){
+          lastError=errorValue;
+          if(attempt===0&&isRetryableSwarmError(errorValue)){
+            localRetried=true;retryCount++;
+            await emit('agent_retry',{agentId,providerId:targetProviderId,reason:clean(errorValue?.message||'Geçici hata',500)});
+            continue;
+          }
+          break;
+        }
+      }
+      return {answer:'',error:clean(lastError?.message||'Ajan çağrısı başarısız.',500),errorCode:lastError?.code||'',retried:localRetried};
+    };
+    const primaryAttempt=await invokeAssignedProvider(primaryProviderId);
+    answer=primaryAttempt.answer;error=primaryAttempt.error;retried=primaryAttempt.retried;
+    if(error&&backupProviderId&&primaryAttempt.errorCode!=='SWARM_BUDGET_EXHAUSTED'){
+      await emit('backup_activated',{agentId,title:item.title,roleGroup:assigned?.roleGroup||item.roleGroup||'general',primaryProviderId,backupProviderId,primaryError:error,reason:'Ana uzman yanıt veremedi; yedek uzman devralıyor.'});
+      const backupAttempt=await invokeAssignedProvider(backupProviderId);
+      retried=retried||backupAttempt.retried;
+      if(!backupAttempt.error){providerId=backupProviderId;answer=backupAttempt.answer;error='';usedBackup=true;}
+      else error='Ana uzman '+primaryProviderId+': '+primaryAttempt.error+' | Yedek uzman '+backupProviderId+': '+backupAttempt.error;
     }
     if(!error&&shieldEnabled){
       const report=scanAgentContent(answer,{source:'swarm-worker'});
@@ -279,12 +311,12 @@ export async function runAgentSwarm({providerIds,task,history=[],maxAgents=3,max
       }else answer=previousAnswer;
     }
     const confidenceMatch=answer.match(/(?:CONFIDENCE|GÜVEN):\s*(\d{1,3})/i);
-    const result={agentId,providerId,title:item.title,role:item.role,answer,error,shieldBlocked,skillIds:skillSelection.includedIds,skillNames:skillSelection.skills.filter(skill=>skillSelection.includedIds.includes(skill.id)).map(skill=>skill.name),addedSkillIds:[...new Set([...(skillSelection.addedSkillIds||[]),...dynamicSkillIds])],dynamicSkillIds,skillExpansionError,confidence:confidenceMatch?clamp(confidenceMatch[1],0,100,null):null,retried};
+    const result={agentId,providerId,primaryProviderId,backupProviderId,usedBackup,title:item.title,role:item.role,answer,error,shieldBlocked,skillIds:skillSelection.includedIds,skillNames:skillSelection.skills.filter(skill=>skillSelection.includedIds.includes(skill.id)).map(skill=>skill.name),addedSkillIds:[...new Set([...(skillSelection.addedSkillIds||[]),...dynamicSkillIds])],dynamicSkillIds,skillExpansionError,confidence:confidenceMatch?clamp(confidenceMatch[1],0,100,null):null,retried};
     results[index]=result;
     const excerpt=clean(error||answer,320);
     board.push({from:agentId,text:excerpt});if(board.length>MAX_BOARD_MESSAGES)board.splice(0,board.length-MAX_BOARD_MESSAGES);
     await emit('agent_broadcast',{from:agentId,text:excerpt});
-    await emit('agent_completed',{agentId,title:item.title,status:error?'failed':shieldBlocked?'partial':'completed',error,retried,dynamicSkillIds,skillExpansionError,shieldBlocked});
+    await emit('agent_completed',{agentId,title:item.title,status:error?'failed':shieldBlocked?'partial':'completed',error,retried,dynamicSkillIds,skillExpansionError,shieldBlocked,providerId,primaryProviderId,backupProviderId,usedBackup});
   };
   for(const stage of taskStages){
     let nextIndex=0;

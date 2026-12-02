@@ -131,5 +131,72 @@ export function createDefaultTaskPlan(task,{maxTasks=3}={}){
  }
  return organizeTaskPlan(selected,{maxTasks:limit}).tasks;
 }
-const affinity={security:['groq','gemini','ollama','device','openrouter','apinex'],test:['groq','ollama','device','gemini','openrouter','apinex'],research:['gemini','groq','openrouter','apinex','ollama','device'],docs:['gemini','groq','ollama','openrouter','apinex','device'],ux:['gemini','groq','ollama','device','openrouter','apinex'],performance:['ollama','device','groq','gemini','openrouter','apinex'],architecture:['gemini','groq','ollama','device','openrouter','apinex'],code:['ollama','device','groq','gemini','openrouter','apinex'],data:['ollama','device','groq','gemini','openrouter','apinex'],automation:['groq','gemini','ollama','device','openrouter','apinex'],general:['groq','gemini','ollama','device','openrouter','apinex']};
-export function assignAgentProviders(tasks,providers){const pool=[...new Set((Array.isArray(providers)?providers:[]).filter(Boolean))].slice(1);if(!Array.isArray(tasks)||!pool.length)return [];const loads=new Map(pool.map(id=>[id,0]));return tasks.map((task,index)=>{const group=task?.roleGroup||classifyAgentRole(task),rank=affinity[group]||affinity.general;const best=pool.map((id,order)=>{const key=id.toLowerCase().replace(/[^a-z0-9]/g,''),alias=key.includes('ollama')?'ollama':key.includes('device')||key.includes('gguf')?'device':key.includes('groq')?'groq':key.includes('gemini')?'gemini':key.includes('openrouter')?'openrouter':key.includes('apinex')?'apinex':key;return {id,order,fit:rank.indexOf(alias)<0?0:rank.length-rank.indexOf(alias),load:loads.get(id)||0};}).sort((a,b)=>b.fit-a.fit||a.load-b.load||a.order-b.order)[0];loads.set(best.id,(loads.get(best.id)||0)+1);return {taskId:String(task?.id||'task-'+(index+1)),providerId:best.id,roleGroup:group,reason:group+' rol uyumu; mevcut yük '+(best.load||0)};});}
+const ROLE_PROVIDER_AFFINITY={
+  security:['gemini','nvidia','groq','ollama','zai','device','openrouter','apinex'],
+  test:['groq','ollama','device','nvidia','gemini','zai','merkium'],
+  research:['gemini','openrouter','requesty','huggingface','apinex','groq','zai','merkium'],
+  docs:['gemini','merkium','groq','requesty','openrouter','zai'],
+  ux:['gemini','zai','groq','nvidia','merkium'],
+  performance:['ollama','device','nvidia','groq','zai','gemini'],
+  architecture:['gemini','nvidia','zai','groq','ollama','openrouter'],
+  code:['ollama','device','nvidia','zai','groq','gemini','deepseek','openrouter'],
+  data:['ollama','device','nvidia','zai','groq','gemini'],
+  automation:['groq','gemini','ollama','nvidia','zai','requesty'],
+  general:['gemini','groq','zai','merkium','nvidia','requesty','openrouter','apinex']
+};
+const PROVIDER_ALIASES=[
+  ['ollama','ollama'],['device','device'],['gguf','device'],['groq','groq'],
+  ['gemini','gemini'],['nvidia','nvidia'],['nim','nvidia'],['zai','zai'],
+  ['glm','zai'],['merkium','merkium'],['requesty','requesty'],
+  ['openrouter','openrouter'],['apinex','apinex'],['huggingface','huggingface'],
+  ['deepseek','deepseek'],['anthropic','anthropic'],['claude','anthropic'],
+  ['openai','openai'],['custom','custom']
+];
+function normalizeProviderRoleAlias(providerId){
+  const key=String(providerId||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  return PROVIDER_ALIASES.find(([needle])=>key.includes(needle))?.[1]||key;
+}
+function providerRoleScore(providerId,roleGroup,load=0){
+  const alias=normalizeProviderRoleAlias(providerId);
+  const ranking=ROLE_PROVIDER_AFFINITY[roleGroup]||ROLE_PROVIDER_AFFINITY.general;
+  const position=ranking.indexOf(alias);
+  const fit=position<0?2:12-position;
+  const localBonus=(roleGroup==='code'||roleGroup==='test'||roleGroup==='performance'||roleGroup==='data')&&(alias==='ollama'||alias==='device')?2:0;
+  return fit+localBonus-Math.min(12,Math.max(0,load)*3);
+}
+export function assignAgentProviders(tasks,providerIds){
+  const all=[...new Set((Array.isArray(providerIds)?providerIds:[]).filter(id=>typeof id==='string'&&id.trim()))];
+  if(!Array.isArray(tasks)||!tasks.length||all.length<2)return [];
+  const coordinatorId=all[0];
+  const primaryPool=all.slice(1);
+  const primaryLoads=new Map(all.map(id=>[id,0]));
+  const backupLoads=new Map(all.map(id=>[id,0]));
+  const assignedPrimaries=new Set();
+  return tasks.map((task,index)=>{
+    const roleGroup=task?.roleGroup||classifyAgentRole(task);
+    const availablePrimaries=primaryPool.length>1
+      ?primaryPool.filter(id=>!assignedPrimaries.has(id))
+      :primaryPool;
+    const candidates=(availablePrimaries.length?availablePrimaries:primaryPool).map((id,order)=>({
+      id,order,score:providerRoleScore(id,roleGroup,primaryLoads.get(id)||0)
+    })).sort((a,b)=>b.score-a.score||a.order-b.order);
+    const primary=candidates[0]?.id||primaryPool[index%primaryPool.length];
+    assignedPrimaries.add(primary);
+    primaryLoads.set(primary,(primaryLoads.get(primary)||0)+1);
+    let backupPool=all.filter(id=>id!==primary&&id!==coordinatorId&&!assignedPrimaries.has(id));
+    if(!backupPool.length)backupPool=all.filter(id=>id!==primary);
+    const backup=backupPool.map((id,order)=>({
+      id,order,score:providerRoleScore(id,roleGroup,backupLoads.get(id)||0)
+    })).sort((a,b)=>b.score-a.score||a.order-b.order)[0]?.id||null;
+    if(backup)backupLoads.set(backup,(backupLoads.get(backup)||0)+1);
+    return {
+      taskId:String(task?.id||'task-'+(index+1)),
+      providerId:primary,
+      backupProviderId:backup,
+      coordinatorId,
+      roleGroup,
+      reason:roleGroup+' rol uyumu; yük '+((primaryLoads.get(primary)||1)-1),
+      backupReason:backup?'Ana uzman başarısız olursa farklı sağlayıcı devralır.':'Farklı yedek sağlayıcı hazır değil.'
+    };
+  });
+}

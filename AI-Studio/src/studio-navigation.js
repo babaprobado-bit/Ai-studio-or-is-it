@@ -1,5 +1,6 @@
 const MAIN_ITEMS=[
  ['chat','Sohbet','Gerçek model sohbeti','◉'],
+ ['aiTeam','AI Team','Ana uzman + yedek görev dağıtımı','✳'],
  ['routeLLM','Route LLM','Göreve göre model yönlendirme','⇢'],
  ['social','Creator Studio','What If, In My Town ve Social Media','✦'],
  ['codeMode','Code Mode','Çok dosyalı AI kod ajanı','⌘'],

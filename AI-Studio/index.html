@@ -30,7 +30,7 @@
             <button type="button" class="chat-menu-item" data-go="models">Modelleri yönet</button>
             <div class="chat-menu-separator"></div>
             <p class="fineprint">Sohbet, seçili gerçek AI sağlayıcısına bağlanır. Mesaj göndermeden önce model seçimini kontrol et; sağlayıcı kotası geçerli olabilir.</p>
-            <div class="chat-team-actions"><button type="button" class="btn secondary small" id="teamRun">Paralel AI Team</button><button type="button" class="btn ghost small" id="pipelineRun">Sıralı ajan zinciri</button></div>
+            <div class="chat-team-actions"><button type="button" class="btn secondary small" id="teamRun">AI Team’i çalıştır</button><button type="button" class="btn ghost small" id="pipelineRun">Sıralı ajan zinciri</button></div>
           </div>
         </div>
       </div>
@@ -74,6 +74,7 @@
           <button class="quick-card" data-go="gameEmulator"><span class="quick-icon">🎮</span><strong>Game Emulator</strong><small>Oyunlarını önizle ve dene</small></button>
           <button class="quick-card" data-go="computerControl"><span class="quick-icon">▣</span><strong>Computer View</strong><small>Bağlı bilgisayarın ekranını gör</small></button>
           <button class="quick-card" data-go="routeLLM"><span class="quick-icon">⇢</span><strong>Route LLM</strong><small>Göreve göre doğru hazır modeli seç</small></button>
+          <button class="quick-card" data-go="aiTeam"><span class="quick-icon">✳</span><strong>AI Team</strong><small>Uzmanları ve yedekleri otomatik ata</small></button>
         </div>
         <div class="notice"><strong>Başlangıç:</strong> Bir ücretsiz çevrimiçi model bağlayabilir veya Android’de GGUF modelini telefona indirip çevrimdışı kullanabilirsin. Ollama ise ağdaki bilgisayarda çalışır.</div>
         <div class="section-head"><div><div class="eyebrow">SON DURUM</div><h2>Çalışma panosu</h2></div></div>
@@ -127,16 +128,58 @@
         <div id="compareResults" class="stack"></div>
       </section>
 
+      <section class="screen ai-team-screen" id="aiTeam">
+        <div class="ai-team-hero">
+          <div class="eyebrow">AI STUDIO · AUTOMATIC TEAM ORCHESTRATION</div>
+          <h1>AI Team</h1>
+          <p>Görevini uzmanlara ayırır, uygun modeli kendisi seçer ve her uzman için farklı bir yedek hazırlar. Senin sağlayıcı veya rol seçmene gerek yok.</p>
+          <div class="ai-team-hero-meta"><span>Otomatik koordinatör</span><span>Uzman + yedek</span><span>Ortak istek bütçesi</span></div>
+        </div>
+        <section class="ai-team-card">
+          <div class="ai-team-section-head"><div><div class="eyebrow">TASK ROUTING PREVIEW</div><h2>Görev dağıtımını önizle</h2></div><span class="ai-team-auto-tag">AUTO ASSIGN</span></div>
+          <label class="field-label" for="aiTeamPreviewTask">Örnek görev</label>
+          <textarea id="aiTeamPreviewTask" class="input" rows="3" maxlength="3000" placeholder="Örn. Bir oyun özelliği planla, geliştir, test et ve güvenlik açısından incele.">Bir oyun özelliği planla, geliştir, test et ve güvenlik açısından incele.</textarea>
+          <p class="fineprint">Bu alan yalnızca atama önizlemesini değiştirir. Gerçek çalışma için Sohbet ekranında AI Team'i çalıştır düğmesini kullan.</p>
+          <div id="aiTeamStatus" class="ai-team-status" role="status" data-tone="warning">Bağlantısı hazır modeller kontrol ediliyor…</div>
+          <div id="aiTeamAssignments" class="ai-team-assignment-grid">
+            <div class="ai-team-empty">Hazır modeller bağlandığında görev, ana uzman ve yedek uzman burada gösterilir.</div>
+          </div>
+          <div class="ai-team-actions">
+            <button id="aiTeamRun" type="button" class="btn primary">Bu görevi AI Team'e ver</button>
+            <button id="aiTeamRefresh" type="button" class="btn secondary">Atamayı yenile</button>
+            <button type="button" class="btn ghost" data-go="models">Model bağlantıları</button>
+          </div>
+        </section>
+        <div class="ai-team-bottom-grid">
+          <section class="ai-team-card">
+            <div class="eyebrow">FAILOVER POLICY</div><h2>Yedek nasıl devralır?</h2>
+            <ol class="ai-team-policy-list">
+              <li><strong>Ana uzman seçilir.</strong><span>Görev türü, rol uyumu ve sağlayıcı hazır olma durumu değerlendirilir.</span></li>
+              <li><strong>Yedek önceden atanır.</strong><span>Farklı sağlayıcı seçilir; aynı model iki rolde ana ve yedek yapılmaz.</span></li>
+              <li><strong>Hata olursa devralır.</strong><span>Ana model geçici hatada bir kez tekrar denenir. Hâlâ yanıt veremezse yedek aynı görev ve bağlamla çağrılır.</span></li>
+              <li><strong>Güvenlik sınırı korunur.</strong><span>AgentShield tarafından engellenen yanıt başka modele aktarılmaz. İstek bütçesi ana, tekrar ve yedek çağrılarını birlikte sayar.</span></li>
+            </ol>
+          </section>
+          <section class="ai-team-card">
+            <div class="eyebrow">TEAM COORDINATOR</div><h2>Koordinatörün işi</h2>
+            <p>Koordinatör görev planını oluşturur, bağımlılıkları belirler, alt görevleri doğru uzmanlara yollar ve tamamlanan sonuçları tek yanıtta birleştirir.</p>
+            <div class="ai-team-coordinator-note"><span>✳</span><div><strong>Varsayılan koordinatör</strong><small>Gemini hazırsa Gemini. Değilse hazır ücretsiz/yerel motorlar arasından otomatik seçim.</small></div></div>
+            <p class="fineprint">Ücretli erişim izni olan model çağrılmaz. Ücretsiz sağlayıcının da kendi istek/kota sınırları geçerlidir. Model çağrıları çalıştırmadan önce onaylanır.</p>
+          </section>
+        </div>
+      </section>
+
       <section class="screen" id="models">
         <div class="page-title"><div class="eyebrow">PROVIDER HUB</div><h1>Modeller ve anahtarlar</h1><p>API anahtarlarını Android'in güvenli anahtar deposunda sakla. Her model kimliğini ihtiyaç duyduğunda değiştirebilirsin.</p></div>
         <div class="notice"><strong>Güvenlik:</strong> Android uygulamasında anahtarlar KeyStore tabanlı şifreli depoda saklanır. Yine de ele geçirilmiş/root erişimli bir cihaz veya uygulama incelemesi risktir. Kod depomuzda anahtarın yok; bu ekrana yalnızca kendi anahtarını gir. Gerçek kullanım ücretli olabilir.</div>
         <div class="panel">
-          <details class="team-picker">
-            <summary><strong>AI Team motorlarını seç</strong><span id="teamSelectionSummary">Seçimler yükleniyor…</span></summary>
-            <p class="fineprint">İşaretlediğin motorlar paralel takım, sıralı zincir ve karşılaştırmada kullanılır. Gerçek modda yalnızca bağlantısı hazır olanlar çağrılır.</p>
+          <div class="team-picker team-picker-auto">
+            <div class="reuse-top"><strong>AI Team otomatik görevlendirme</strong><span id="teamSelectionSummary">Hazır sağlayıcılar taranıyor…</span></div>
+            <p class="fineprint">Model veya rol seçmen gerekmiyor. AI Studio hazır ücretsiz/yerel motorlardan koordinatör, ana uzman ve yedek uzmanı kendisi belirler.</p>
             <div class="team-chips" id="teamChips"></div>
-            <div class="row-actions"><button class="btn secondary small" id="selectAllTeam" type="button">Tüm AI sağlayıcılarını takıma ekle</button><span class="muted">İhtiyacın olanları seç; hepsini aynı anda çalıştırmak zorunda değilsin.</span></div>
-          </details>
+            <button class="btn secondary small hidden" id="selectAllTeam" type="button">Hazır motorları yenile</button>
+            <button class="btn ghost small" type="button" data-go="aiTeam">Görev dağılımı ve yedek planını aç ↗</button>
+          </div>
         </div>
         <div class="provider-discovery-toolbar">
           <label class="sr-only" for="providerSearch">Sağlayıcı veya model ara</label>
@@ -348,7 +391,7 @@
         </div>
         <section class="panel skill-library-panel" id="skillLibraryPanel">
           <div class="section-head"><div><div class="eyebrow">SKILL ENGINE</div><h2>Skill Kütüphanesi</h2></div><span class="pill">Offline · Text-only</span></div>
-          <p class="muted">Tüm aşamalar için seçilen Skill’ler gerçek tekli sohbet, paralel AI Team, sıralı zincir ve model karşılaştırma isteklerine eklenir. Plan, kod ve inceleme Skill’leri Local Coder’ın ilgili aşamasına özel uygulanır. İçerik cihazda saklanır; internet gerekmez. İçe aktarılan SKILL.md dosyaları talimattır, kod çalıştırmaz.</p>
+          <p class="muted">Tüm aşamalar için seçilen Skill’ler gerçek tekli sohbet, otomatik AI Team görev dağıtımı, sıralı zincir ve model karşılaştırma isteklerine eklenir. Plan, kod ve inceleme Skill’leri Local Coder’ın ilgili aşamasına özel uygulanır. İçerik cihazda saklanır; internet gerekmez. İçe aktarılan SKILL.md dosyaları talimattır, kod çalıştırmaz.</p>
           <label class="field-label" for="skillProfileSelect">Hazır profil</label>
           <select id="skillProfileSelect" class="input"><option value="karpathy">Karpathy Guidelines</option><option value="superpowers">Superpowers</option><option value="superpowers-development">Superpowers Development</option><option value="planning">Planning</option><option value="review">Review</option><option value="caveman">Caveman</option><option value="caveman-short">Caveman Short Mode</option><option value="balanced">Dengeli Geliştirme</option><option value="openshorts">OpenShorts Video</option><option value="creator-automation">Creator Automation · vidIQ + OpenShorts</option><option value="external-code-pack">External Code Pack · Kod</option><option value="external-research-pack">External Research Pack · Araştırma</option><option value="external-tokens-pack">External Tokens Pack · Bağlam</option><option value="external-design-pack">External Design Pack · Tasarım</option><option value="external-writing-video-pack">External Writing & Video Pack · İçerik</option><option value="ecc-agent-systems">ECC Agent Systems · Orkestrasyon + Hafıza</option><option value="ecc-agent-security">ECC Agent Security · Güvenlik + Hook</option><option value="custom">Özel seçim</option></select>
           <div class="row-actions"><strong id="skillSelectedCount">1/8 Skill seçili</strong><span class="grow"></span><button class="btn ghost small" id="skillExportBtn" type="button">Skill ayarlarını dışa aktar</button></div>

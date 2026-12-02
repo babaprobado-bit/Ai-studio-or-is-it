@@ -22,7 +22,7 @@ import { SKILL_CATALOG, SKILL_PROFILES, parseSkillMarkdown, normalizeSkill, prep
 import { buildTaskSkillContext, resolveSkillOverrideIds } from './skill-selector.js';
 import { PLUGIN_REPOSITORY_CATALOG, getPluginRepositoryArchiveUrl, getPluginRepositoryById, isAllowedPluginRepositoryDownload } from './plugin-marketplace.js';
 import { runAgentSwarm, estimateSwarmCallBudget } from './agent-swarm.js';
-import { shouldAutoDelegate, assignAgentProviders } from './agent-orchestrator.js';
+import { shouldAutoDelegate, assignAgentProviders, createDefaultTaskPlan } from './agent-orchestrator.js';
 import { createAgentHookBus } from './agent-hooks.js';
 import { createProjectMemoryRecord, normalizeProjectMemoryRecords, getProjectMemories, buildProjectMemoryContext, createProjectMemoryBackup, restoreProjectMemoryBackup } from './agent-memory.js';
 import { scanAgentContent } from './agent-shield.js';
@@ -301,7 +301,7 @@ async function importCodeFileCollection(file){
 
 function providerModel(id){if(id==='device')return deviceLocalCoder.loadedFileName||'GGUF model';return id==='ollama' ? (settings.ollamaModel||settings.models.ollama||providers.ollama.model) : (settings.models[id]||providers[id].model);}
 function isFreeOpenRouterModel(model){const id=String(model||'').trim().toLowerCase();return id==='openrouter/free'||id.endsWith(':free');}
-function selectedTeam(){return normalizeTeamSelection(settings.team,Object.keys(providers));}
+function selectedTeam(){return Object.keys(providers);}
 function providerIsReady(id){
   if(!providers[id])return false;
   if(id==='device')return Boolean(nativeApp&&deviceLocalCoder.loadedFileName);
@@ -315,7 +315,18 @@ function providerIsReady(id){
   if(id==='custom')return Boolean(String(settings.customEndpoint||'').trim()&&runtimeKeys[id]);
   return Boolean(runtimeKeys[id]);
 }
-function configuredTeam(){return selectConfiguredTeam(selectedTeam(),Object.keys(providers),providerIsReady).selected;}
+const TEAM_COORDINATOR_PRIORITY=['gemini','groq','zai','nvidia','merkium','requesty','openrouter','apinex','ollama','device','huggingface','deepseek','openai','anthropic','custom'];
+function getReadyTeamProviderIds(preferredProviderId=''){
+  const ready=Object.keys(providers).filter(providerIsReady);
+  const order=settings.routeLlmEnabled===true
+    ?[preferredProviderId,'gemini',...TEAM_COORDINATOR_PRIORITY,...ready]
+    :['gemini',preferredProviderId,...TEAM_COORDINATOR_PRIORITY,...ready];
+  return [...new Set(order)].filter(id=>ready.includes(id));
+}
+function getTeamCoordinatorId(preferredProviderId=''){
+  return getReadyTeamProviderIds(preferredProviderId)[0]||'';
+}
+function configuredTeam(){return getReadyTeamProviderIds($('chatProvider')?.value||'gemini');}
 function getReadyRouteTargets(routerId=settings.routeLlmProvider){return Object.keys(providers).filter(id=>id!==routerId&&providerIsReady(id));}
 function routeLlmCanRoute(){return providerIsReady(settings.routeLlmProvider)&&getReadyRouteTargets(settings.routeLlmProvider).length>0;}
 function routeCapabilityHint(id){const hints={gemini:'Akıl yürütme ve çok adımlı görevler',groq:'Hızlı metin ve kod görevleri',ollama:'Bilgisayardaki yerel model',device:'Telefondaki yerel GGUF modeli',nvidia:'Teknik ve geliştirici görevleri',zai:'Genel ve kod görevleri',merkium:'Genel metin görevleri',requesty:'Model geçidi',openrouter:'Ücretsiz model havuzu',apinex:'Free model geçidi',huggingface:'Inference Providers',deepseek:'Kod ve akıl yürütme',custom:'Kullanıcı tanımlı uyumlu model'};return hints[id]||'Genel amaçlı metin görevleri';}
@@ -345,6 +356,33 @@ async function resolveRouteLlmProvider(task,preferredProviderId){
  catch(error){return {...fallbackRouteDecision(task,candidates,preferredProviderId),routerId,method:'heuristic-fallback',routerError:String(error?.message||error).slice(0,180)};}
 }
 
+function renderAiTeamOverview(){
+  const list=$('aiTeamAssignments'),status=$('aiTeamStatus');
+  if(!list||!status)return;
+  const preferred=$('chatProvider')?.value||'gemini';
+  const pool=getReadyTeamProviderIds(preferred);
+  const coordinatorId=getTeamCoordinatorId(preferred);
+  const task=String($('aiTeamPreviewTask')?.value||'').trim()||'Bir yazılım özelliğini planla, geliştir, test et ve güvenlik açısından incele.';
+  if(pool.length<2){
+    status.dataset.tone='warning';
+    status.textContent='AI Team için en az iki hazır ücretsiz/yerel model gerekli. Modeller ekranında Gemini veya başka bir sağlayıcıyı bağla.';
+    list.innerHTML='<div class="ai-team-empty">Henüz yeterli model bağlı değil. Bir koordinatör ve en az bir uzman/yedek model bağlandığında otomatik görev dağıtımı açılır.</div>';
+    return;
+  }
+  const maxAgents=Math.max(2,Math.min(5,Number(settings.autoAgentMaxWorkers)||3));
+  const tasks=createDefaultTaskPlan(task,{maxTasks:maxAgents});
+  const assignments=assignAgentProviders(tasks,[coordinatorId,...pool.filter(id=>id!==coordinatorId)]);
+  const byTask=new Map(assignments.map(item=>[item.taskId,item]));
+  status.dataset.tone='success';
+  status.textContent=providers[coordinatorId].name+' koordinatör. '+pool.length+' hazır motor içinden '+tasks.length+' uzman görevi ve her görev için ayrı yedek otomatik seçildi. Bağlantısız/ücretli izinden geçmeyen modeller kullanılmaz.';
+  list.innerHTML=tasks.map((item,index)=>{
+    const assignment=byTask.get(item.id)||{};
+    const primary=providers[assignment.providerId]?.name||'Atanacak';
+    const backup=providers[assignment.backupProviderId]?.name||'Yedek yok';
+    const role=String(item.role||item.roleGroup||'Uzman ajan');
+    return '<article class="ai-team-assignment"><div class="ai-team-assignment-head"><span class="ai-team-step">'+String(index+1).padStart(2,'0')+'</span><div><strong>'+esc(item.title||role)+'</strong><small>'+esc(role)+' · '+esc(item.roleGroup||'general')+'</small></div></div><p>'+esc(item.objective||'Görev tanımı hazır.')+'</p><div class="ai-team-pair"><div><span>ANA UZMAN</span><strong>'+esc(primary)+'</strong></div><div><span>YEDEK UZMAN</span><strong>'+esc(backup)+'</strong></div></div><small class="ai-team-reason">'+esc(assignment.reason||'Uzmanlık uyumu')+(assignment.backupReason?' · '+esc(assignment.backupReason):'')+'</small></article>';
+  }).join('');
+}
 function syncModeUI(){
   settings.demoMode=false;
   $('modePill').textContent='GERÇEK MODEL';
@@ -360,6 +398,7 @@ function syncModeUI(){
   const setupStatus=$('firstRunSetupStatus');
   if(setupStatus)setupStatus.textContent=ready?'AI bağlantısı hazır. Sohbette modelini seçebilirsin.':'Başlamak için bir model sağlayıcısı veya yerel motor bağla.';
   renderRouteLlmUI();
+  renderAiTeamOverview();
 }
 async function getSecret(id){ if(!nativeApp)return runtimeKeys[id]||''; try{const r=await SecureStoragePlugin.get({key:'ai-studio-provider-'+id}); return r?.value||'';}catch(_){return '';} }
 async function saveSecret(id,key){ if(!key.trim())return; if(!nativeApp){runtimeKeys[id]=key.trim(); showToast('Önizleme: anahtar yalnızca bu açık oturumda tutulur, güvenli şekilde kaydedilmez.');return;} await SecureStoragePlugin.set({key:'ai-studio-provider-'+id,value:key.trim()}); runtimeKeys[id]=key.trim(); }
@@ -549,26 +588,26 @@ function applyProviderFilter(){
 function renderProviderCards(){
   const currentChatProvider=$('chatProvider')?.value||'gemini';
   $('providerGrid').innerHTML=Object.entries(providers).map(([id,p])=>{
-    const configured=providerIsReady(id),isTeam=settings.team.includes(id),model=providerModel(id);
+    const configured=providerIsReady(id),model=providerModel(id);
     if(id==='device'){
       const loaded=Boolean(deviceLocalCoder.loadedFileName);
       const detail=loaded?'Bellekte yüklü model: '+deviceLocalCoder.loadedFileName:(nativeApp?'Henüz GGUF modeli belleğe yüklenmedi.':'Telefon içi GGUF, native Android APK üzerinde kullanılabilir.');
-      return '<article class="provider-card" data-provider-card="device"><div class="provider-head"><span class="provider-icon">'+esc(p.icon)+'</span><div class="provider-title"><h3>'+esc(p.name)+'</h3><p>'+esc(p.desc)+'</p></div><span id="state-device" class="provider-state '+(loaded?'connected':'')+'">'+(loaded?'Hazır':(nativeApp?'Model yüklenmedi':'Android gerekli'))+'</span></div><p class="fineprint">'+esc(detail)+'</p><div class="provider-help"><label class="team-check"><input type="checkbox" data-team="device" '+(isTeam?'checked':'')+'> Takım turuna ekle</label><button class="btn ghost small" type="button" data-go="tools">GGUF model yöneticisini aç</button></div></article>';
+      return '<article class="provider-card" data-provider-card="device"><div class="provider-head"><span class="provider-icon">'+esc(p.icon)+'</span><div class="provider-title"><h3>'+esc(p.name)+'</h3><p>'+esc(p.desc)+'</p></div><span id="state-device" class="provider-state '+(loaded?'connected':'')+'">'+(loaded?'Hazır':(nativeApp?'Model yüklenmedi':'Android gerekli'))+'</span></div><p class="fineprint">'+esc(detail)+'</p><div class="provider-help"><span class="fineprint">Model yüklüyse AI Team tarafından rolüne göre otomatik görevlendirilir.</span><button class="btn ghost small" type="button" data-go="tools">GGUF model yöneticisini aç</button></div></article>';
     }
     return '<article class="provider-card" data-provider-card="'+id+'"><div class="provider-head"><span class="provider-icon">'+esc(p.icon)+'</span><div class="provider-title"><h3>'+esc(p.name)+'</h3><p>'+esc(p.desc)+'</p></div><span id="state-'+id+'" class="provider-state '+(configured?'connected':'')+'">'+(configured?'Ayarlı':'Bağlı değil')+'</span></div>'+
       '<details class="provider-settings"><summary>Bağlantı ve model ayarlarını aç</summary>'+
       '<label class="field-label" for="model-'+id+'">Model kimliği</label><input class="input" id="model-'+id+'" value="'+esc(model)+'" maxlength="140" autocomplete="off"'+(p.freeModels?' list="free-models-'+id+'"':'')+'>'+(p.freeModels?'<datalist id="free-models-'+id+'">'+p.freeModels.map(item=>'<option value="'+esc(item)+'"></option>').join('')+'</datalist><p class="fineprint">Yalnızca doğrulanmış ücretsiz model kimlikleri kullanılabilir.</p>':'')+
       (id==='ollama'?'':'<label class="field-label" for="key-'+id+'">API anahtarı</label><input class="input provider-key" type="password" id="key-'+id+'" placeholder="'+(configured?'Kayıtlı anahtar gizli':'Anahtarı buraya yapıştır')+'" autocomplete="new-password" autocapitalize="off" spellcheck="false">'+
         (id==='custom'?'<label class="field-label" for="endpoint-custom">API endpoint (temel adres veya tam chat/completions)</label><input class="input" id="endpoint-custom" value="'+esc(settings.customEndpoint||'')+'" maxlength="500" placeholder="https://api.ornek.com/v1" autocomplete="url">':'')+
-        '<div class="provider-help">'+(id==='custom'?'<span class="fineprint">OpenAI uyumlu servisler için. Endpoint HTTPS olmalı; anahtar yalnızca güvenli depoda tutulur.</span>':'<a href="'+esc(p.keyUrl)+'" target="_blank" rel="noopener noreferrer">Resmî anahtar sayfasını aç ↗</a>')+'<label class="team-check"><input type="checkbox" data-team="'+id+'" '+(isTeam?'checked':'')+'> Takım turuna ekle</label></div>'+
+        '<div class="provider-help">'+(id==='custom'?'<span class="fineprint">OpenAI uyumlu servisler için. Endpoint HTTPS olmalı; anahtar yalnızca güvenli depoda tutulur.</span>':'<a href="'+esc(p.keyUrl)+'" target="_blank" rel="noopener noreferrer">Resmî anahtar sayfasını aç ↗</a>')+'<span class="fineprint">Bağlantı hazırsa AI Team otomatik kullanabilir.</span></div>'+
         '<div class="provider-actions"><button class="btn secondary small" data-save-key="'+id+'">Model / anahtarı kaydet</button><button class="btn ghost small" data-test-provider="'+id+'">Bağlantıyı test et</button><button class="btn ghost small danger-text" data-delete-key="'+id+'">Anahtarı sil</button></div>')+
-      (id==='ollama'?'<div class="provider-help"><span class="fineprint">Adres ve model aşağıdaki yerel bağlantı bölümünde ayarlanır.</span><label class="team-check"><input type="checkbox" data-team="ollama" '+(isTeam?'checked':'')+'> Takım turuna ekle</label></div>':'')+
+      (id==='ollama'?'<div class="provider-help"><span class="fineprint">Adres ve model aşağıdaki yerel bağlantı bölümünde ayarlanır.</span><span class="fineprint">Bağlantı hazırsa AI Team otomatik kullanabilir.</span></div>':'')+
       (id==='apinex'?'<div class="provider-help apinex-model-tools"><button class="btn ghost small" type="button" data-load-apinex-models>Ücretsiz modelleri getir</button><select class="input" id="apinexFreeModels" aria-label="APInex ücretsiz model listesi"><option value="">Listeyi yükle</option></select><span class="fineprint">Yalnızca free/ ile başlayan model kimlikleri listelenir.</span></div>':'')+
     '</details></article>';
   }).join('');
-  $('teamChips').innerHTML=Object.entries(providers).map(([id,p])=>'<label class="chip"><input type="checkbox" data-team="'+id+'" '+(settings.team.includes(id)?'checked':'')+'>'+esc(p.name)+'</label>').join('');
+  $('teamChips').innerHTML=Object.entries(providers).map(([id,p])=>'<span class="chip ai-team-provider-chip"><strong>'+esc(p.name)+'</strong><small>'+(providerIsReady(id)?'Hazır':'Kurulum bekliyor')+'</small></span>').join('');
   const teamSummary=$('teamSelectionSummary');
-  if(teamSummary)teamSummary.textContent=settings.team.length+' / '+Object.keys(providers).length+' motor seçili';
+  if(teamSummary)teamSummary.textContent=Object.keys(providers).filter(providerIsReady).length+' / '+Object.keys(providers).length+' motor hazır · otomatik seçim';
   applyProviderFilter();
   $('ollamaUrl').value=settings.ollamaUrl||''; $('ollamaModel').value=settings.ollamaModel||providers.ollama.model;
   $('chatProvider').innerHTML=Object.entries(providers).map(([id,p])=>'<option value="'+id+'">'+esc(p.name)+'</option>').join('');
@@ -818,7 +857,7 @@ function scanPromptBeforeSend(text,source='user-prompt'){
   if(report.findings.length)logAgentActivity('AgentShield','Uyarı',report.summary).catch(()=>{});
   return true;
 }
-async function submitChat(prompt,providerId){
+async function submitChat(prompt,providerId,{forceSwarm=false}={}){
   if(busy)return;
   const text=String(prompt||'').trim();
   if(!text)return;
@@ -838,6 +877,7 @@ async function submitChat(prompt,providerId){
     }catch(error){showToast('Route LLM yönlendiremedi: '+(error?.message||'hata'));return;}
     finally{routeLlmResolving=false;}
   }
+  if(forceSwarm&&settings.routeLlmEnabled!==true)providerId=getTeamCoordinatorId(providerId)||providerId;
   if(!providerIsReady(providerId)){
     showToast(providers[providerId].name+' bağlantısı hazır değil. Önce kurulumunu tamamla; mesaj gönderilmedi.');
     openFirstRunSetup(providerId);
@@ -850,10 +890,11 @@ async function submitChat(prompt,providerId){
   await logAgentActivity('Tekli sohbet · '+providers[providerId].name,'Başladı','Görev uzunluğu: '+text.length);
   try{
     await agentHooks.emit('beforeAgentRun',{providerId,source:'chat',taskLength:text.length});
-    const pool=[...new Set([providerId,...configuredTeam().filter(id=>id!==providerId)])];
-    const decision=shouldAutoDelegate({task:text,enabled:settings.autoAgentAssignment!==false,providerCount:pool.length,minScore:settings.autoAgentMinComplexity});
+    const pool=[...new Set([providerId,...getReadyTeamProviderIds(providerId).filter(id=>id!==providerId)])];
+    const decision=shouldAutoDelegate({task:text,enabled:forceSwarm||settings.autoAgentAssignment!==false,providerCount:pool.length,minScore:forceSwarm?30:settings.autoAgentMinComplexity});
+    const shouldRunSwarm=forceSwarm?pool.length>=2:decision.eligible;
     let answer='',answerProvider=providers[providerId].name;
-    if(decision.eligible){
+    if(shouldRunSwarm){
       const workerCount=Math.max(2,Math.min(5,Number(settings.autoAgentMaxWorkers)||3));
       const budget=estimateSwarmCallBudget(workerCount);
       const maxProviderCalls=Math.max(3,Math.min(100,Math.floor(Number(settings.autoAgentMaxProviderCalls)||budget.maximumWithRetries)));
@@ -863,7 +904,7 @@ async function submitChat(prompt,providerId){
       const invalidSkillNames=[...pinResolution.invalidValues,...excludeResolution.invalidValues];
       if(invalidSkillNames.length)showToast('Tanımadığım Skill adları yok sayıldı: '+invalidSkillNames.slice(0,3).join(', '));
       const skillOverrideSummary=(pinnedSkillIds.length?'\nSabitlenecek Skill: '+pinnedSkillIds.length:'')+(excludedSkillIds.length?'\nHariç tutulacak Skill: '+excludedSkillIds.length:'');
-      const approved=confirm('Otomatik uzman ataması: '+decision.score+'/100. Motorlar: '+pool.map(id=>providers[id].name).join(', ')+'.\n\nBeklenen istek: '+budget.expected+'. Önerilen en yüksek istek: '+budget.maximumWithRetries+'. Bu görev için kesin sınır: '+maxProviderCalls+' gerçek istek. Planlama ve son sentez çağrıları korunur; sınır aşılmaz.'+skillOverrideSummary+'\n\nBaşlatılsın mı?');
+      const approved=confirm((forceSwarm?'AI Team otomatik görevlendirme':'Otomatik uzman ataması')+': '+decision.score+'/100. Koordinatör: '+providers[providerId].name+'. Hazır model havuzu: '+pool.length+' motor. Her görev için uzman ve farklı yedek model otomatik seçilir.\n\nBeklenen istek: '+budget.expected+'. Önerilen üst sınır: '+budget.maximumWithRetries+'. Kesin sınır: '+maxProviderCalls+' gerçek istek. Yedek devralması da bu sınıra dahildir.\n\nBaşlatılsın mı?');
       if(approved){
         loading.querySelector('p').textContent='Görev uzman ajanlara dağıtılıyor…';
         const result=await runAgentSwarm({
@@ -873,7 +914,8 @@ async function submitChat(prompt,providerId){
           shieldEnabled:settings.agentShieldEnabled!==false,suggestedRoles:decision.roles,
           callProvider:(id,prompt,history)=>callProvider(id,prompt,history,{includeTaskSkills:false}),assignProviders:assignAgentProviders,
           onEvent:async event=>{
-            if(event.type==='assignment_made')await logAgentActivity('Uzman ataması · '+event.taskId,'Atandı',event.providerId+' · '+event.roleGroup);
+            if(event.type==='assignment_made')await logAgentActivity('Uzman ataması · '+event.taskId,'Ana + yedek',providers[event.providerId]?.name+' → yedek: '+(providers[event.backupProviderId]?.name||'yok')+' · '+event.roleGroup+' · '+(event.reason||''));
+            if(event.type==='backup_activated')await logAgentActivity('Yedek uzman devraldı · '+event.taskId,'Devraldı',providers[event.primaryProviderId]?.name+' başarısız oldu; '+providers[event.backupProviderId]?.name+' görevi sürdürdü. '+event.primaryError);
             if(event.type==='skills_selected')await logAgentActivity('Otomatik Skill seçimi · '+event.taskId,'Seçildi',(event.skillTrace||[]).map(item=>item.name+' ['+item.source+']: '+item.reasons.join(', ')).join(' · ')+' | Atlanan: '+(event.omittedSkills||[]).map(item=>item.name+' ('+item.reason+')').join(', '));
             if(event.type==='skills_expanded')await logAgentActivity('Ajan ek Skill istedi · '+event.taskId,'Eklendi',(event.skillTrace||[]).map(item=>item.name+' ['+item.source+']: '+item.reasons.join(', ')).join(' · ')||event.skillNames.join(' · '));
             if(event.type==='skills_expansion_failed')await logAgentActivity('Ajan ek Skill istedi · '+event.taskId,'Başarısız',event.reason);
@@ -888,6 +930,11 @@ async function submitChat(prompt,providerId){
         answer=result.summary;answerProvider='AI Studio Agent Swarm';
         if($('agentSkillPins'))$('agentSkillPins').value='';if($('agentSkillExcludes'))$('agentSkillExcludes').value='';
         await logAgentActivity('Otomatik Agent Atama',result.status==='partial'?'Kısmi başarı':'Tamamlandı',result.metrics.completed+'/'+result.metrics.workerCount+' uzman · '+result.budget.usedCalls+'/'+result.budget.maxProviderCalls+' gerçek istek · '+result.metrics.retryCount+' tekrar');
+      }else if(forceSwarm){
+        loading.remove();
+        await logAgentActivity('AI Team','İptal edildi','Gerçek model çağrısı yapılmadı.');
+        showToast('AI Team çalıştırması iptal edildi; hiçbir model çağrılmadı.');
+        return;
       }else{
         await logAgentActivity('Otomatik Agent Atama','Atlandı','Onay verilmedi; tek model yanıtı kullanılacak.');
       }
@@ -909,34 +956,16 @@ async function submitChat(prompt,providerId){
 
 async function runTeam(prompt){
   if(busy)return;
-  const task=String(prompt||'').trim(),chosen=selectedTeam();
-  if(!task){showToast('Önce takımın görevini yaz.');return;}
-  if(!scanPromptBeforeSend(task,'team-prompt'))return;
-  if(!chosen.length){showToast('Önce Modeller ekranından takım ajanı seç.');return;}
-  const selected=configuredTeam();
-  const skipped=chosen.length-selected.length;
-  if(!selected.length){showToast('Seçili sağlayıcılarda API anahtarı veya Ollama bağlantısı ayarlı değil. Modeller ekranını kontrol et.');return;}
-  if(skipped)showToast(skipped+' ayarsız sağlayıcı atlandı; yalnızca bağlantısı hazır olanlar çağrılacak.');
-  if(!confirmTeamLiveCalls(selected,count=>confirm('Seçili '+count+' ayarlı AI sağlayıcısına paralel gerçek istek gönderilecek. Ücret veya kota kullanımı oluşabilir. Devam edilsin mi?')))return;
-  busy=true;
-  await logAgentActivity('Paralel takım','Başladı',selected.map(id=>providers[id].name).join(', ')+': '+task);
-  pushMessage('user',task,{mode:'live'});
-  const out=$('chatMessages'),load=document.createElement('article');
-  load.className='result-card';load.innerHTML='<div class="result-label">TAKIM TURU</div><p>Seçili ajanlar çalışıyor…</p>';out.append(load);
-  const history=chatContext().slice(0,-1);
-  try{
-    const results=await runParallelTeamCalls({providerIds:selected,task,history,callProvider:async(id,prompt,priorHistory)=>{
-      await agentHooks.emit('beforeAgentRun',{providerId:id,source:'team',taskLength:String(prompt||'').length});
-      try{const answer=await callProvider(id,prompt,priorHistory,{skillRole:'general',skillStage:'all'});await agentHooks.emit('afterAgentRun',{providerId:id,source:'team',status:'completed'});return answer;}
-      catch(error){await agentHooks.emit('afterAgentRun',{providerId:id,source:'team',status:'failed',detail:error?.message||'error'});throw error;}
-    }});
-    load.remove();
-    results.forEach(r=>pushMessage('assistant',r.error?'Hata: '+r.error:r.answer,{provider:providers[r.id].name,mode:r.error?'error':'live'}));
-    for(const r of results)await logAgentActivity('Paralel ajan · '+providers[r.id].name,r.error?'Hata':'Tamamlandı',r.error||String(r.answer||'').slice(0,180));
-    await logAgentActivity('Paralel takım',results.some(r=>r.error)?'Kısmi başarı':'Tamamlandı',results.filter(r=>!r.error).length+'/'+results.length+' ajan başarılı.');
-  }catch(error){
-    load.remove();await logAgentActivity('Paralel takım','Hata',error?.message||'Bilinmeyen hata');showToast('Takım çalışması tamamlanamadı.');
-  }finally{busy=false;syncModeUI();}
+  const task=String(prompt||'').trim();
+  if(!task){showToast('Önce AI Team görevini yaz.');return;}
+  const ready=getReadyTeamProviderIds($('chatProvider')?.value||'gemini');
+  if(ready.length<2){
+    showToast('AI Team için koordinatör + en az bir uzman/yedek model bağla.');
+    go('models');return;
+  }
+  const coordinator=getTeamCoordinatorId($('chatProvider')?.value||'gemini');
+  go('chat');
+  return submitChat(task,coordinator,{forceSwarm:true});
 }
 async function runPipeline(prompt){
   if(busy)return;
@@ -2052,7 +2081,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',async e=>{
   if(e.target.matches('#apinexFreeModels')){const id=e.target.value;if(isFreeApinexModelId(id)){$('model-apinex').value=id;settings.models.apinex=id;await setPref(DB.settings,settings);renderProviderCards();updateDashboard();showToast('APInex ücretsiz modeli seçildi.');}return;}
   if(e.target.matches('[data-skill-toggle]')){const id=e.target.dataset.skillToggle;if(e.target.checked){if(selectedSkillIds.length>=MAX_SELECTED_SKILLS){e.target.checked=false;showToast('En fazla 8 Skill seçebilirsin.');return;}if(!selectedSkillIds.includes(id))selectedSkillIds.push(id);}else selectedSkillIds=selectedSkillIds.filter(value=>value!==id);skillProfileId='custom';await persistSkillState();renderSkillLibrary();return;}
-  if(e.target.matches('[data-team]')){const id=e.target.dataset.team;const group=[...document.querySelectorAll('[data-team="'+id+'"]')];if(e.target.checked){if(!settings.team.includes(id))settings.team.push(id);}else settings.team=settings.team.filter(x=>x!==id);settings.team=selectedTeam();group.forEach(x=>x.checked=e.target.checked);await setPref(DB.settings,settings);renderProviderCards();$('compareSelectionCount').textContent=settings.team.length+' ajan seçili';const teamSummary=$('teamSelectionSummary');if(teamSummary)teamSummary.textContent=settings.team.length+' / '+Object.keys(providers).length+' motor seçili';}
+  if(e.target.matches('[data-team]')){const id=e.target.dataset.team;const group=[...document.querySelectorAll('[data-team="'+id+'"]')];if(e.target.checked){if(!settings.team.includes(id))settings.team.push(id);}else settings.team=settings.team.filter(x=>x!==id);settings.team=selectedTeam();group.forEach(x=>x.checked=e.target.checked);await setPref(DB.settings,settings);renderProviderCards();$('compareSelectionCount').textContent=settings.team.length+' ajan seçili';const teamSummary=$('teamSelectionSummary');if(teamSummary)teamSummary.textContent=Object.keys(providers).filter(providerIsReady).length+' / '+Object.keys(providers).length+' motor hazır · otomatik seçim';}
 });
 $('providerSearch').addEventListener('input',applyProviderFilter);
 $('providerFilter').addEventListener('change',applyProviderFilter);
@@ -2079,7 +2108,10 @@ $('chatFileInput').addEventListener('change',async e=>{
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();const p=$('chatInput').value.trim();if(!p)return;const providerId=$('chatProvider').value;if(settings.routeLlmEnabled!==true&&!providerIsReady(providerId)){showToast(providers[providerId].name+' hazır değil. Önce sohbet üstündeki kurulum kartını kullan.');openFirstRunSetup(providerId);return;}$('chatInput').value='';fitChatInput();if(deepThinkNext){deepThinkNext=false;$('deepThinkLabel').textContent='Daha çok düşün';runPipeline(p);}else submitChat(p,providerId);});
 $('chatInput').addEventListener('input',fitChatInput);
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('chatForm').requestSubmit();}});
-$('teamRun').addEventListener('click',()=>{const p=takeChatPrompt('Önce takımın görevini yaz.');if(p)runTeam(p);});
+$('teamRun').addEventListener('click',()=>{const p=takeChatPrompt('AI Team için görevi yaz.');if(p)runTeam(p);});
+$('aiTeamPreviewTask')?.addEventListener('input',renderAiTeamOverview);
+$('aiTeamRefresh')?.addEventListener('click',()=>{renderAiTeamOverview();showToast('Uzman ve yedek ataması yenilendi.');});
+$('aiTeamRun')?.addEventListener('click',()=>runTeam($('aiTeamPreviewTask')?.value||''));
 $('pipelineRun').addEventListener('click',()=>{const p=takeChatPrompt('Önce zincirin görevini yaz.');if(p)runPipeline(p);});
 $('compareRun').addEventListener('click',runCompare);
 $('selectAllTeam').addEventListener('click',async()=>{settings.team=Object.keys(providers);await setPref(DB.settings,settings);renderProviderCards();$('compareSelectionCount').textContent=settings.team.length+' ajan seçili';showToast('Tüm AI sağlayıcıları takıma eklendi.');});

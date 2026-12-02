@@ -50,6 +50,10 @@ assert.equal(shouldAutoDelegate({task:complex,providerCount:3,minScore:40}).elig
 assert.equal(shouldAutoDelegate({task:complex,providerCount:3,enabled:false}).eligible,false);
 const assignments=assignAgentProviders([{id:'code',role:'developer',title:'Implement code'},{id:'test',role:'tester',title:'Regression tests'}],['gemini','groq','ollama']);
 assert.equal(assignments[0].providerId,'ollama');assert.equal(assignments[1].providerId,'groq');
+assert.equal(assignments[0].backupProviderId,'groq','the code specialist must have a different ready provider as backup');
+assert.equal(assignments[1].backupProviderId,'ollama','the tester must have a different ready provider as backup');
+assert.notEqual(assignments[0].backupProviderId,assignments[0].providerId);
+assert.notEqual(assignments[1].backupProviderId,assignments[1].providerId);
 const explicitRoleAssignments=assignAgentProviders([
  {id:'research',role:'researcher',title:'Araştırma',objective:'Gereksinimleri ve seçenekleri doğrula.'},
  {id:'build',role:'builder',title:'Uygulama',objective:'En küçük güvenli çözümü hazırla.'}
@@ -115,6 +119,39 @@ assert.equal(swarm.assignments.find(item=>item.taskId==='build').providerId,'oll
 assert.equal(swarm.assignments.find(item=>item.taskId==='tests').providerId,'groq');
 assert.ok(providerCalls.some(item=>item.providerId==='ollama'));
 assert.ok(providerCalls.some(item=>item.providerId==='groq'));
+
+const failoverEvents=[];
+const failoverCalls=[];
+const failoverTasks=[
+ {id:'build',title:'Kod geliştirme',role:'builder',objective:'primary failover test: implement the code module',acceptance:['Code output'],files:[],dependsOn:[],priority:5},
+ {id:'verify',title:'Test doğrulama',role:'tester',objective:'check independent regression cases',acceptance:['Test result'],files:[],dependsOn:[],priority:4}
+];
+const failover=await runAgentSwarm({
+ providerIds:['gemini','groq','ollama'],
+ task:'Implement a small module and verify it with regression tests.',
+ maxAgents:2,maxProviderCalls:10,shieldEnabled:false,
+ assignProviders:()=>[
+  {taskId:'build',providerId:'ollama',backupProviderId:'groq',roleGroup:'code',reason:'code specialist'},
+  {taskId:'verify',providerId:'groq',backupProviderId:'ollama',roleGroup:'test',reason:'test specialist'}
+ ],
+ onEvent:async event=>failoverEvents.push(event),
+ callProvider:async(providerId,prompt)=>{
+  failoverCalls.push({providerId,prompt});
+  if(prompt.includes('Yalnızca JSON döndür'))return JSON.stringify({tasks:failoverTasks});
+  if(prompt.includes('Ajan katkıları'))return 'Failover synthesis completed';
+  if(providerId==='ollama'&&prompt.includes('primary failover test'))throw new Error('401 invalid API key');
+  return providerId+' worker result';
+ }
+});
+const failoverBuild=failover.results.find(item=>item.title==='Kod geliştirme');
+assert.equal(failoverBuild.primaryProviderId,'ollama');
+assert.equal(failoverBuild.backupProviderId,'groq');
+assert.equal(failoverBuild.providerId,'groq','the backup provider must own the completed result after failover');
+assert.equal(failoverBuild.usedBackup,true);
+assert.ok(failoverEvents.some(event=>event.type==='backup_activated'&&event.primaryProviderId==='ollama'&&event.backupProviderId==='groq'));
+assert.ok(failoverCalls.some(call=>call.providerId==='ollama'&&call.prompt.includes('primary failover test')));
+assert.ok(failoverCalls.some(call=>call.providerId==='groq'&&call.prompt.includes('primary failover test')));
+assert.equal(failover.metrics.modelCallCount,5,'planning, failed primary, backup, second worker and synthesis must all count toward one shared budget');
 assert.equal(classifyTaskIntent('API geliştir, test et ve güvenliği denetle').requiresSecurityReview,true);
 assert.equal(selectAgentWorkflow({task:complex,providerCount:3,minScore:40}).mode,'staged-swarm');
 const selectedCodeSkills=selectSkillsForTask({task:'Implement a REST API endpoint and add regression tests',role:'builder',skills:SKILL_CATALOG,maxSkills:5});
@@ -305,7 +342,7 @@ const failedDependencySwarm=await runAgentSwarm({
 });
 assert.equal(failedDependencySwarm.metrics.failed,1);
 assert.equal(failedDependencySwarm.metrics.skipped,1);
-assert.equal(failureCalls.length,1);
+assert.equal(failureCalls.length,2,'a failed primary and its assigned backup are both attempted before dependent tasks are skipped');
 const expansionCalls=[],expansionEvents=[];
 const expansionSwarm=await runAgentSwarm({
  providerIds:['gemini','groq','ollama'],task:'Build a local settings module.',maxAgents:2,skills:SKILL_CATALOG,assignProviders:assignAgentProviders,
@@ -423,4 +460,4 @@ assert.ok(shieldedSynthesisSwarm.summary.includes('Review module'));
 assert.ok(!shieldedSynthesisSwarm.summary.includes('ghp_'));
 assert.equal(shieldedSynthesisSwarm.status,'partial');
 assert.ok(synthesisShieldEvents.some(event=>event.type==='shield_blocked'&&event.phase==='synthesis'));
-console.log('Agent Systems tests passed, including staged dependencies, dynamic Skill refresh, role routing, cycle handling, and failed-dependency skipping.');
+console.log('Agent Systems tests passed, including role affinity, independent backups, automatic failover, staged dependencies and dynamic Skill refresh.');

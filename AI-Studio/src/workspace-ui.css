@@ -18,3 +18,50 @@
 .workspace-focus{outline:2px solid #8e83df;outline-offset:4px;transition:outline-color .2s}
 @media(min-width:760px){#workspaceNav{justify-content:center}.workspace-card-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.workspace-card{min-height:205px}}
 @media(max-width:520px){#workspaceNav{padding:8px 10px;gap:5px}.workspace-nav button{padding:8px 10px;font-size:10px}.workspace-page{padding:17px 11px 105px}.workspace-page-head{padding:19px 16px}.workspace-card-grid{grid-template-columns:1fr}.workspace-card{min-height:165px}}
+
+/* AI Team automatic task assignment workspace */
+.ai-team-screen{display:grid;gap:15px}
+.ai-team-hero{position:relative;overflow:hidden;padding:25px;border:1px solid rgba(150,132,234,.24);border-radius:23px;background:radial-gradient(ellipse at 92% 8%,rgba(101,82,190,.34),transparent 39%),linear-gradient(130deg,#1a2440,#111a2c 66%,#151d33);box-shadow:0 18px 42px rgba(0,0,0,.16)}
+.ai-team-hero .eyebrow{color:#a9a0ff;font-weight:850;letter-spacing:1.5px}
+.ai-team-hero h1{margin:8px 0;font-size:clamp(28px,5vw,40px);letter-spacing:-1.2px}
+.ai-team-hero p{max-width:740px;margin:0;color:#bbc8df;font-size:13px;line-height:1.65}
+.ai-team-hero-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
+.ai-team-hero-meta span,.ai-team-auto-tag{padding:6px 9px;border:1px solid rgba(161,149,230,.25);border-radius:999px;background:rgba(12,17,32,.48);color:#d4d0ff;font-size:9px;font-weight:850;letter-spacing:.4px}
+.ai-team-card{display:grid;gap:12px;min-width:0;padding:17px;border:1px solid var(--line);border-radius:19px;background:linear-gradient(145deg,rgba(20,30,49,.97),rgba(14,23,39,.98));box-shadow:0 10px 30px rgba(0,0,0,.12)}
+.ai-team-card h2{margin:0;font-size:16px;letter-spacing:-.2px}
+.ai-team-section-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.ai-team-section-head h2{margin-top:4px}
+.ai-team-status{padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:rgba(8,15,27,.56);color:#b8c7df;font-size:11px;line-height:1.5}
+.ai-team-status[data-tone="success"]{border-color:rgba(78,198,147,.34);color:#9ce4bf}
+.ai-team-status[data-tone="warning"]{border-color:rgba(226,177,85,.35);color:#f0cd91}
+.ai-team-assignment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ai-team-assignment{display:grid;gap:9px;min-width:0;padding:13px;border:1px solid #34445f;border-radius:15px;background:linear-gradient(145deg,#17243a,#111b2c)}
+.ai-team-assignment-head{display:flex;align-items:center;gap:9px}
+.ai-team-step{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:10px;background:rgba(137,117,218,.18);color:#c4b9ff;font-size:10px;font-weight:900}
+.ai-team-assignment-head>div{display:grid;gap:2px;min-width:0}
+.ai-team-assignment-head strong{font-size:12px;line-height:1.35}
+.ai-team-assignment-head small{color:#9eacc5;font-size:9px}
+.ai-team-assignment>p{margin:0;color:#b0bdd1;font-size:10px;line-height:1.5}
+.ai-team-pair{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.ai-team-pair>div{display:grid;gap:5px;min-width:0;padding:8px;border:1px solid #34425d;border-radius:10px;background:rgba(8,14,26,.42)}
+.ai-team-pair>div:first-child{border-color:rgba(73,198,170,.3)}
+.ai-team-pair span{color:#8497b6;font-size:8px;font-weight:900;letter-spacing:.7px}
+.ai-team-pair strong{color:#e5ecff;font-size:10px;line-height:1.35;overflow-wrap:anywhere}
+.ai-team-pair>div:first-child strong{color:#9fe4c9}
+.ai-team-reason{color:#8fa0bb;font-size:9px;line-height:1.4}
+.ai-team-empty{grid-column:1/-1;padding:20px;text-align:center;color:#9baac3;border:1px dashed #455470;border-radius:14px;background:rgba(8,14,25,.34);font-size:11px;line-height:1.5}
+.ai-team-actions{display:flex;flex-wrap:wrap;gap:8px;padding-top:3px}
+.ai-team-bottom-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:13px}
+.ai-team-policy-list{display:grid;gap:11px;margin:0;padding-left:20px}
+.ai-team-policy-list li{padding-left:2px;color:#8ee3df}
+.ai-team-policy-list strong{display:block;color:#e2ebff;font-size:11px}
+.ai-team-policy-list span{display:block;margin-top:2px;color:#9eacc4;font-size:10px;line-height:1.45}
+.ai-team-coordinator-note{display:flex;gap:10px;align-items:center;padding:12px;border:1px solid rgba(137,117,218,.28);border-radius:12px;background:rgba(106,86,180,.1)}
+.ai-team-coordinator-note>span{font-size:21px;color:#b8a9ff}
+.ai-team-coordinator-note>div{display:grid;gap:3px}
+.ai-team-coordinator-note strong{font-size:11px}
+.ai-team-coordinator-note small{color:#9fadc5;font-size:10px;line-height:1.45}
+.ai-team-provider-chip{display:inline-flex!important;align-items:center;gap:6px}
+.ai-team-provider-chip small{font-size:8px;color:#91d8b7}
+.ai-team-provider-chip strong{font-size:9px}
+@media(max-width:720px){.ai-team-assignment-grid{grid-template-columns:1fr}.ai-team-bottom-grid{grid-template-columns:1fr}.ai-team-hero{padding:19px}.ai-team-card{padding:13px}}

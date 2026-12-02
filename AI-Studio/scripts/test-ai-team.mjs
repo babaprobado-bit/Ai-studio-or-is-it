@@ -161,20 +161,23 @@ assert.ok(main.includes("generateWithDeviceModel(devicePrompt,384,'all')"),
   'AI Team calls must route to the on-device inference engine');
 assert.ok(main.includes('const selected=configuredTeam()'),
   'live team execution must select only configured providers');
-assert.ok(main.includes('selectConfiguredTeam(selectedTeam(),Object.keys(providers),providerIsReady)'),
-  'configured provider filtering must use the tested readiness selector');
+assert.ok(main.includes("function configuredTeam(){return getReadyTeamProviderIds($('chatProvider')?.value||'gemini');}"),
+  'AI Team must automatically include only ready providers without a manual provider selection list');
 assert.ok(main.includes('confirmTeamLiveCalls(selected,count=>confirm('),
   'parallel team, pipeline and model comparison must use the tested live-consent guard');
-const teamRunnerStart=main.indexOf('const results=await runParallelTeamCalls({');
-const teamRunnerEnd=main.indexOf('    load.remove();',teamRunnerStart);
+const teamRunnerStart=main.indexOf('async function runTeam(prompt){');
+const teamRunnerEnd=main.indexOf('async function runPipeline(',teamRunnerStart);
 const teamRunner=teamRunnerStart>=0&&teamRunnerEnd>teamRunnerStart
-  ?main.slice(teamRunnerStart,teamRunnerEnd+3):'';
-assert.ok(teamRunner.includes('providerIds:selected,task,history')
-  &&teamRunner.includes('callProvider:async(')
-  &&teamRunner.includes("source:'team'"),
-  'parallel AI Team execution must use the tested provider fan-out helper with lifecycle hooks');
-assert.ok(teamRunner.includes("{skillRole:'general',skillStage:'all'}"),
-  'parallel AI Team providers must receive task-aware Skill selection through the shared provider adapter');
+  ?main.slice(teamRunnerStart,teamRunnerEnd):'';
+assert.ok(teamRunner.includes('getReadyTeamProviderIds')&&teamRunner.includes('getTeamCoordinatorId')
+  &&teamRunner.includes('submitChat(task,coordinator,{forceSwarm:true})'),
+  'the AI Team action must use the role-based Swarm rather than sending the same prompt to every model');
+assert.ok(main.includes('createDefaultTaskPlan')&&main.includes('assignAgentProviders'),
+  'the task planner must feed role-specific provider assignment');
+assert.ok(main.includes('backup_activated')&&main.includes('backupProviderId'),
+  'primary and backup assignment and takeover must be visible in the execution path');
+assert.ok(main.includes('AI Team otomatik görevlendirme')&&main.includes('Yedek devralması da bu sınıra dahildir'),
+  'Team consent must disclose backup provider calls in the shared request budget');
 assert.ok(main.includes('runSequentialTeamCalls({')&&main.includes('getHistory:()=>chatContext().slice(0,-1)'),
   'sequential pipeline UI must use the tested stage runner and refresh context between stages');
 assert.ok(main.includes("const skillStage=index===0?'plan':index===1?'code':index===2||index===3?'review':'all'")
@@ -183,7 +186,9 @@ assert.ok(main.includes("const skillStage=index===0?'plan':index===1?'code':inde
 assert.ok(main.includes('runParallelTeamCalls({')&&main.includes('providerIds:selected,task:prompt,history:[],\n      callProvider\n    });'),
   'model comparison must call only configured real providers through the shared fan-out helper');
 assert.ok(html.includes('id="selectAllTeam"'));
-assert.ok(html.includes('Tüm AI sağlayıcılarını takıma ekle'));
+assert.ok(html.includes('id="aiTeam"')&&html.includes('id="aiTeamRun"')&&html.includes('id="aiTeamPreviewTask"'));
+assert.ok(html.includes('Hazır motorları yenile'));
+assert.ok(html.includes('yedek')&&html.includes('rol seçmene gerek yok'));  
 assert.ok(pkg.scripts['test:ai-team']);
 assert.equal(main.split('function renderCompareResults(').length-1,1,
   'model comparison renderer must be declared only once');
@@ -205,10 +210,10 @@ assert.ok(main.includes("systemFor('device',basePrompt,{includeGeneralSkills:fal
   'device Local Coder must avoid duplicating its stage-specific Skills');
 assert.ok(main.includes("content:$('codePad')?.value??file.content"),
   'the latest unsaved editor content must be included in opt-in shared project context');
-assert.ok(html.includes('gerçek tekli sohbet, paralel AI Team, sıralı zincir ve model karşılaştırma'),
+assert.ok(html.includes('gerçek tekli sohbet, otomatik AI Team görev dağıtımı, sıralı zincir ve model karşılaştırma'),
   'the Skills screen must explain the agent-wide binding');
 
 assert.equal(getTeamStageDetails(0,10).role,'Mimar / planlayıcı');
 assert.equal(getTeamStageDetails(3,10).role,'Testçi / son kontrol');
 assert.ok(getTeamStageDetails(9,10).instruction.includes('yeni katkı sun'));
-console.log('AI Team tests passed: unlimited selection, all 10 engines, phone GGUF readiness/routing and unique comparison functions.');
+console.log('AI Team tests passed: automatic ready-provider roster, role-based Swarm, primary/backup failover integration and phone GGUF readiness.');
