@@ -144,13 +144,14 @@ class PhoneControlAccessibilityService : AccessibilityService() {
 
     private fun dispatchTouch(x1: Double, y1: Double, x2: Double, y2: Double, duration: Long) {
         val metrics = DisplayMetrics()
+        val manager = getSystemService(WINDOW_SERVICE) as? android.view.WindowManager ?: return
         @Suppress("DEPRECATION")
-        windowManager.defaultDisplay.getRealMetrics(metrics)
+        manager.defaultDisplay.getRealMetrics(metrics)
         val width = metrics.widthPixels.toFloat()
         val height = metrics.heightPixels.toFloat()
         val path = Path().apply {
-            moveTo((x1 * width).coerceIn(0f, width - 1f), (y1 * height).coerceIn(0f, height - 1f))
-            lineTo((x2 * width).coerceIn(0f, width - 1f), (y2 * height).coerceIn(0f, height - 1f))
+            moveTo((x1.toFloat() * width).coerceIn(0f, width - 1f), (y1.toFloat() * height).coerceIn(0f, height - 1f))
+            lineTo((x2.toFloat() * width).coerceIn(0f, width - 1f), (y2.toFloat() * height).coerceIn(0f, height - 1f))
         }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
