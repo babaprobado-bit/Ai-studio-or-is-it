@@ -13,6 +13,8 @@ const pages={
  ['◷','Ajan geçmişi','Çalışma kayıtlarını ve sonuçları incele.','tools','agentActivityPanel','Geçmişi görüntüle']]],
  plugins:['EXTENSIONS','Plugin Market','AI Studio eklentilerini tek bir merkezden keşfet, etkinleştir ve yönet.',[
  ['▦','Eklenti kataloğu','Depo tabanlı eklentileri ve mevcut kataloğu görüntüle.','plugins','pluginMarketplacePanel','Kataloğu aç'],
+ ['✦','Social Media Studio','İçerik üretimi ve sosyal medya araçları. Varsayılan uygulamaya dahil değil; eklenti paketi yayınlandığında buradan kurulacak.','plugins','pluginMarketplacePanel','Plugin Market'],
+ ['⟳','Automation Center','Zamanlanmış görevler ve otomatik iş akışları. Yalnızca kullanıcı kurduğunda etkinleşecek.','plugins','pluginMarketplacePanel','Plugin Market'],
  ['✧','Prompt eklentileri','Kendi prompt eklentilerini düzenle ve sakla.','plugins','promptPluginPanel','Eklentilerim'],
  ['⛓','Bağlantılar','Eklentilerin ihtiyaç duyduğu bağlantıları yönet.','models','','Model bağlantıları']]],
  coding:['DEVELOPMENT WORKSPACE','Coding Studio','Projelerini, kod dosyalarını ve yerel kodlama araçlarını ayrı bir çalışma alanında kullan.',[
