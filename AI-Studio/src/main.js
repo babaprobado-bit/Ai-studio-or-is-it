@@ -717,17 +717,19 @@ function renderPluginMarketplace(){
       const opened=downloadedPluginRepoIds.includes(item.id);
       const installed=installedPluginRepoIds.includes(item.id);
       const kindLabel=({skill:'Skill',plugin:'Plugin / Agent',mcp:'MCP Sunucusu',cli:'CLI',desktop:'Masaüstü Uygulaması',memory:'Hafıza / Bağlam',collection:'Kaynak Koleksiyonu',router:'Model Router'})[item.kind]||'Araç';
-      const note=item.community?'Topluluk kaynağı':(item.desktopRequired?'PC / masaüstü gerekir':'Metin tabanlı içerik aktarımı desteklenir');
+      const canImport=['skill','plugin'].includes(item.kind);
+      const note=item.community?'Topluluk kaynağı':(item.desktopRequired?'PC / masaüstü gerekir':(canImport?'Skill / agent talimatları aktarılabilir':'Kaynak / katalog kaydı; AI Studio içi kurulum yok'));
       const installLabel=installed?'Yeniden içe aktar':'ZIP’i seç ve kur';
+      const installControl=canImport?''+installControl+'':'<span class="plugin-store-kind">Kaynak olarak görüntüle</span>';
       return '<article class="plugin-store-card"><div class="plugin-store-card-head"><div><h3>'+esc(item.name)+'</h3><small>'+esc(item.repository)+'</small></div><span class="plugin-store-kind">'+esc(kindLabel)+'</span></div><p>'+esc(item.description)+'</p><div class="plugin-store-card-meta"><span>'+esc(note)+'</span>'+(opened?'<span class="plugin-store-opened">ZIP bağlantısı açıldı</span>':'')+(installed?'<span class="plugin-store-opened">AI Studio’ya içerik kuruldu</span>':'')+'</div><div class="plugin-store-actions"><a class="plugin-store-download" data-plugin-download="'+esc(item.id)+'" href="'+esc(archive)+'" target="_blank" rel="noopener noreferrer">ZIP indir</a><button class="plugin-store-import" type="button" data-plugin-install="'+esc(item.id)+'">'+installLabel+'</button><a class="plugin-store-source" href="'+esc(item.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Kaynak</a></div></article>';
     }).join('');
   }
   const notice=$('pluginStoreNotice');
-  if(notice)notice.textContent=entries.length+' / 32 kaynak gösteriliyor · '+installedPluginRepoIds.length+' depo içeriğinden AI Studio’ya Skill/prompt kuruldu. ZIP’i indirdikten sonra “ZIP’i seç ve kur” düğmesiyle seç. Yalnızca metin tabanlı Skill ve AI Studio prompt manifestleri kullanılabilir; MCP/CLI/masaüstü programları ayrıca kurulur.';
+  if(notice)notice.textContent=entries.length+' / 32 kaynak gösteriliyor · '+installedPluginRepoIds.length+' depo içeriğinden AI Studio’ya Skill/prompt kuruldu. ZIP’i indirdikten sonra “ZIP’i seç ve kur” düğmesiyle seç. Skill ve Plugin türündeki depolardan SKILL.md, agents/*.md, commands/*.md, prompts/*.md veya ai-studio.plugins.json metinleri aktarılabilir. Koleksiyon, MCP, CLI ve masaüstü paketleri yalnızca kaynak olarak görüntülenir.';
 }
 async function installMarketplaceArchive(file,id){
   const item=getPluginRepositoryById(id);
-  if(!item||!getPluginRepositoryArchiveUrl(id)||!file)return;
+  if(!item||!['skill','plugin'].includes(item.kind)||!getPluginRepositoryArchiveUrl(id)||!file)return;
   if(file.size>20*1024*1024){showToast('ZIP 20 MB sınırını aşıyor.');return;}
   try{
     const archive=extractPluginMarketplaceArchive(await file.arrayBuffer(),id);
@@ -745,7 +747,7 @@ async function installMarketplaceArchive(file,id){
       const names=safePrompts.map(plugin=>plugin.name).join(', ');
       if(confirm(safePrompts.length+' güvenlik kontrolünden geçen prompt eklentisi bulundu: '+names+'\n\nBunları AI Studio’ya ekleyelim mi?')){
         const capacity=Math.max(0,100-userPlugins.length);
-        const additions=safePrompts.slice(0,capacity).map(plugin=>({...plugin,id:makeRecordId(),kind:'custom',sourceRepository:item.repository}));
+        const additions=safePrompts.slice(0,capacity).map(plugin=>({...plugin,id:makeRecordId(),kind:'custom',sourceRepository:item.repository,sourcePath:plugin.sourcePath||''}));
         if(additions.length){
           userPlugins=[...userPlugins,...additions].slice(-100);
           await setPref(DB.plugins,userPlugins);
@@ -2086,7 +2088,8 @@ document.addEventListener('click',async e=>{
   const marketplaceInstall=e.target.closest('[data-plugin-install]');
   if(marketplaceInstall){
     const id=marketplaceInstall.dataset.pluginInstall;
-    if(!getPluginRepositoryById(id)||!getPluginRepositoryArchiveUrl(id)){showToast('Bu mağaza kaynağı için güvenli ZIP kurulumu yok.');return;}
+    const item=getPluginRepositoryById(id);
+    if(!item||!['skill','plugin'].includes(item.kind)||!getPluginRepositoryArchiveUrl(id)){showToast('Bu kaynak AI Studio içi kurulumla uyumlu değil; kaynak olarak görüntülenebilir.');return;}
     pendingMarketplaceArchiveId=id;
     $('pluginArchiveImportFile')?.click();
     return;

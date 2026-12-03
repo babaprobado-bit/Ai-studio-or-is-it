@@ -81,24 +81,55 @@ const MAX_MARKETPLACE_UNPACKED_BYTES = 40 * 1024 * 1024;
 const MAX_MARKETPLACE_SKILLS = 60;
 const MAX_MARKETPLACE_PROMPTS = 40;
 
-function readAiStudioPromptManifest(files) {
+function readAiStudioPromptManifest(files, expectedRoot) {
+  const output = [];
   const manifestEntry = files.find(([path]) => {
     const base = path.split('/').pop().toLowerCase();
     return base === 'ai-studio.plugins.json' || base === 'aistudio.plugins.json';
   });
-  if (!manifestEntry) return [];
-  let data;
-  try { data = JSON.parse(strFromU8(manifestEntry[1])); }
-  catch { throw new Error('AI Studio prompt manifest JSON biçiminde değil.'); }
-  const entries = Array.isArray(data) ? data : data?.plugins;
-  if (!Array.isArray(entries)) throw new Error('Prompt manifest içinde plugins listesi bulunamadı.');
-  return entries.slice(0, MAX_MARKETPLACE_PROMPTS).filter(item =>
-    typeof item?.name === 'string' && item.name.trim() &&
-    typeof item?.prompt === 'string' && item.prompt.trim()
-  ).map(item => ({
-    name: item.name.trim().slice(0, 80),
-    prompt: item.prompt.trim().slice(0, 6000)
-  }));
+  if (manifestEntry) {
+    let data;
+    try { data = JSON.parse(strFromU8(manifestEntry[1])); }
+    catch { throw new Error('AI Studio prompt manifest JSON biçiminde değil.'); }
+    const entries = Array.isArray(data) ? data : data?.plugins;
+    if (!Array.isArray(entries)) throw new Error('Prompt manifest içinde plugins listesi bulunamadı.');
+    output.push(...entries.slice(0, MAX_MARKETPLACE_PROMPTS).filter(item =>
+      typeof item?.name === 'string' && item.name.trim() &&
+      typeof item?.prompt === 'string' && item.prompt.trim()
+    ).map(item => ({
+      name: item.name.trim().slice(0, 80),
+      prompt: item.prompt.trim().slice(0, 6000),
+      sourcePath: 'ai-studio.plugins.json'
+    })));
+  }
+  const candidates = files.filter(([path, bytes]) => {
+    if (bytes.byteLength > 20000 || !path.toLowerCase().endsWith('.md')) return false;
+    const relative = path.slice(expectedRoot.length).toLowerCase();
+    const parts = relative.split('/');
+    const file = parts.at(-1);
+    if (!file || ['readme.md', 'contributing.md', 'changelog.md'].includes(file)) return false;
+    return parts.slice(0, -1).some(part => ['commands', 'agents', 'prompts'].includes(part));
+  }).slice(0, Math.max(0, MAX_MARKETPLACE_PROMPTS - output.length));
+  for (const [path, bytes] of candidates) {
+    let prompt = strFromU8(bytes).replace(/^\uFEFF/, '').trim();
+    if (prompt.startsWith('---')) {
+      const lines = prompt.split(/\r?\n/);
+      const closing = lines.indexOf('---', 1);
+      if (closing > 0) prompt = lines.slice(closing + 1).join('\n').trim();
+    }
+    if (!prompt) continue;
+    const relative = path.slice(expectedRoot.length);
+    const parts = relative.split('/').filter(Boolean);
+    const base = parts.pop().replace(/\.md$/i, '');
+    const displayName = (parts.length ? parts.slice(-2).join(' / ') + ' / ' : '') + base;
+    const heading = prompt.match(/^#\s+(.+)$/m);
+    output.push({
+      name: (heading?.[1] || displayName).trim().slice(0, 80),
+      prompt: prompt.slice(0, 6000),
+      sourcePath: relative.slice(0, 240)
+    });
+  }
+  return output.slice(0, MAX_MARKETPLACE_PROMPTS);
 }
 
 function preflightMarketplaceZip(bytes, item) {
@@ -162,7 +193,7 @@ function preflightMarketplaceZip(bytes, item) {
  */
 export function extractPluginMarketplaceArchive(input, id) {
   const item = getPluginRepositoryById(id);
-  if (!item || !item.repository || !item.downloadable) throw new Error('Bu mağaza kaynağı kurulabilir ZIP olarak tanımlı değil.');
+  if (!item || !item.repository || !item.downloadable || !['skill', 'plugin'].includes(item.kind)) throw new Error('Bu mağaza kaynağı AI Studio içinde kurulum için uygun değil.');
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input || 0);
   if (!bytes.byteLength) throw new Error('ZIP dosyası boş.');
   if (bytes.byteLength > MAX_MARKETPLACE_ZIP_BYTES) throw new Error('ZIP boyutu 20 MB sınırını aşıyor.');
@@ -190,7 +221,7 @@ export function extractPluginMarketplaceArchive(input, id) {
     path,
     content: strFromU8(data)
   }));
-  const prompts = readAiStudioPromptManifest(safeFiles);
+  const prompts = readAiStudioPromptManifest(safeFiles, expectedRoot);
   return {
     skills,
     prompts,

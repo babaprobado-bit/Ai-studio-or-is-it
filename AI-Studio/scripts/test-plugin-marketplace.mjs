@@ -36,17 +36,21 @@ const archiveBytes = zipSync({
   'skills-main/skills/example/SKILL.md': strToU8('---\nname: Example Skill\ndescription: A test skill\nstage: all\n---\n# Example Skill\nUse a clear test-first workflow.'),
   'skills-main/ai-studio.plugins.json': strToU8(JSON.stringify({format:'ai-studio-prompts-v1',plugins:[{name:'Test Prompt',prompt:'Help with {{gorev}}'}]})),
   'skills-main/scripts/install.js': strToU8('throw new Error("must never run");'),
-  'skills-main/README.md': strToU8('# Sample repository')
+  'skills-main/README.md': strToU8('# Sample repository'),
+  'skills-main/agents/reviewer.md': strToU8('---\nname: Reviewer\n---\n# Reviewer Agent\nReview changes for correctness and tests.')
 });
 const extracted = extractPluginMarketplaceArchive(archiveBytes, 'anthropic-skills');
 assert.equal(extracted.skills.length, 1, 'Only SKILL.md files should be extracted');
 assert.match(extracted.skills[0].content, /test-first workflow/);
-assert.equal(extracted.prompts.length, 1, 'Explicit AI Studio prompt manifest should be imported');
+assert.equal(extracted.prompts.length, 2, 'Explicit manifest and agents/*.md prompts should be imported');
 assert.equal(extracted.prompts[0].name, 'Test Prompt');
+assert.equal(extracted.prompts[1].name, 'Reviewer Agent');
+assert.match(extracted.prompts[1].prompt, /correctness and tests/);
 assert.ok(extracted.ignoredFiles >= 2, 'Scripts and unrelated files must remain unexecuted and ignored');
 
 assert.throws(() => extractPluginMarketplaceArchive(archiveBytes, 'superpowers'), /ait görünmüyor/, 'ZIP must match the selected repository');
 assert.throws(() => extractPluginMarketplaceArchive(new Uint8Array(), 'anthropic-skills'), /boş/);
 assert.throws(() => extractPluginMarketplaceArchive(new Uint8Array(20 * 1024 * 1024 + 1), 'anthropic-skills'), /20 MB/);
-assert.throws(() => extractPluginMarketplaceArchive(archiveBytes, 'rea-companion'), /kurulabilir ZIP/);
+assert.throws(() => extractPluginMarketplaceArchive(archiveBytes, 'rea-companion'), /kurulum için uygun değil/);
+assert.throws(() => extractPluginMarketplaceArchive(archiveBytes, 'repomix'), /kurulum için uygun değil/);
 console.log('Plugin marketplace contract passed: repository allowlist, archive identity, text-only Skill import, explicit prompt manifest and safe non-execution.');
