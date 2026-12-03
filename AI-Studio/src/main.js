@@ -20,7 +20,7 @@ import { fitModelContext } from './model-context.js';
 import { encryptWorkspaceBackup, decryptWorkspaceBackup } from './encrypted-backup.js';
 import { SKILL_CATALOG, SKILL_PROFILES, normalizeSkill, prepareSkillImportQueue, buildStageSkillContext, getProfileSkillIds, createSkillBackupState, restoreSkillBackupState, MAX_SELECTED_SKILLS, MAX_CUSTOM_SKILLS, MAX_STAGE_SKILL_CHARS } from './skill-library.js';
 import { buildTaskSkillContext, resolveSkillOverrideIds } from './skill-selector.js';
-import { PLUGIN_REPOSITORY_CATALOG, getPluginRepositoryArchiveUrl, getPluginRepositoryById, isAllowedPluginRepositoryDownload } from './plugin-marketplace.js';
+import { PLUGIN_REPOSITORY_CATALOG, getPluginRepositoryArchiveUrl, getPluginRepositoryById, isAllowedPluginRepositoryDownload, extractPluginMarketplaceArchive } from './plugin-marketplace.js';
 import { runAgentSwarm, estimateSwarmCallBudget } from './agent-swarm.js';
 import { shouldAutoDelegate, assignAgentProviders, createDefaultTaskPlan } from './agent-orchestrator.js';
 import { createAgentHookBus } from './agent-hooks.js';
@@ -49,7 +49,8 @@ const DB = {
   agentMemory: 'ai-studio-agent-memory-v1',
   codeFiles: 'ai-studio-code-files-v1',
   skills: 'ai-studio-skills-v1',
-  pluginDownloads: 'ai-studio-plugin-repo-downloads-v1'
+  pluginDownloads: 'ai-studio-plugin-repo-downloads-v1',
+  pluginInstallations: 'ai-studio-plugin-repo-installations-v1'
 };
 const nativeApp = Capacitor.isNativePlatform();
 const MAX_OPENROUTER_CHAT_MODELS = 4;
@@ -109,6 +110,9 @@ let projectList = [];
 let activeProjectId = '';
 let userPlugins = [];
 let downloadedPluginRepoIds = [];
+let installedPluginRepoIds = [];
+let pendingMarketplaceArchiveId = '';
+let pendingMarketplaceInstallId = '';
 let activePluginLibraryTab = 'store';
 let reusableSnippets = [];
 let agentActivity = [];
@@ -686,6 +690,13 @@ function setPluginLibraryTab(tab){
     button.setAttribute('aria-selected',String(selected));
   });
 }
+async function markMarketplaceInstalled(id){
+  if(!getPluginRepositoryById(id)?.repository)return;
+  if(!installedPluginRepoIds.includes(id))installedPluginRepoIds.push(id);
+  installedPluginRepoIds=[...new Set(installedPluginRepoIds)].slice(-100);
+  await setPref(DB.pluginInstallations,installedPluginRepoIds);
+  renderPluginMarketplace();
+}
 function renderPluginMarketplace(){
   const list=$('pluginMarketplaceList');if(!list)return;
   const query=($('pluginMarketplaceSearch')?.value||'').trim().toLocaleLowerCase('tr');
@@ -704,13 +715,56 @@ function renderPluginMarketplace(){
     list.innerHTML=entries.map(item=>{
       const archive=getPluginRepositoryArchiveUrl(item.id);
       const opened=downloadedPluginRepoIds.includes(item.id);
+      const installed=installedPluginRepoIds.includes(item.id);
       const kindLabel=({skill:'Skill',plugin:'Plugin / Agent',mcp:'MCP Sunucusu',cli:'CLI',desktop:'Masaüstü Uygulaması',memory:'Hafıza / Bağlam',collection:'Kaynak Koleksiyonu',router:'Model Router'})[item.kind]||'Araç';
-      const note=item.community?'Topluluk kaynağı':(item.desktopRequired?'PC / masaüstü gerekir':'Kaynak ZIP olarak indirilebilir');
-      return '<article class="plugin-store-card"><div class="plugin-store-card-head"><div><h3>'+esc(item.name)+'</h3><small>'+esc(item.repository)+'</small></div><span class="plugin-store-kind">'+esc(kindLabel)+'</span></div><p>'+esc(item.description)+'</p><div class="plugin-store-card-meta"><span>'+esc(note)+'</span>'+(opened?'<span class="plugin-store-opened">İndirme bağlantısı açıldı</span>':'')+'</div><div class="plugin-store-actions"><a class="plugin-store-download" data-plugin-download="'+esc(item.id)+'" href="'+esc(archive)+'" target="_blank" rel="noopener noreferrer">ZIP indir</a><a class="plugin-store-source" href="'+esc(item.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Kaynak</a>'+(item.kind==='skill'?'<button class="plugin-store-import" type="button" data-plugin-import-skill="'+esc(item.id)+'">SKILL.md içe aktar</button>':'')+'</div></article>';
+      const note=item.community?'Topluluk kaynağı':(item.desktopRequired?'PC / masaüstü gerekir':'Metin tabanlı içerik aktarımı desteklenir');
+      const installLabel=installed?'Yeniden içe aktar':'ZIP’i seç ve kur';
+      return '<article class="plugin-store-card"><div class="plugin-store-card-head"><div><h3>'+esc(item.name)+'</h3><small>'+esc(item.repository)+'</small></div><span class="plugin-store-kind">'+esc(kindLabel)+'</span></div><p>'+esc(item.description)+'</p><div class="plugin-store-card-meta"><span>'+esc(note)+'</span>'+(opened?'<span class="plugin-store-opened">ZIP bağlantısı açıldı</span>':'')+(installed?'<span class="plugin-store-opened">AI Studio’ya içerik kuruldu</span>':'')+'</div><div class="plugin-store-actions"><a class="plugin-store-download" data-plugin-download="'+esc(item.id)+'" href="'+esc(archive)+'" target="_blank" rel="noopener noreferrer">ZIP indir</a><button class="plugin-store-import" type="button" data-plugin-install="'+esc(item.id)+'">'+installLabel+'</button><a class="plugin-store-source" href="'+esc(item.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Kaynak</a></div></article>';
     }).join('');
   }
   const notice=$('pluginStoreNotice');
-  if(notice)notice.textContent=entries.length+' / 32 GitHub kaynağı gösteriliyor. ZIP dosyaları bu mağazanın sabit izin listesinden açılır; indirilen araçların kodu AI Studio içinde otomatik çalıştırılmaz.';
+  if(notice)notice.textContent=entries.length+' / 32 kaynak gösteriliyor · '+installedPluginRepoIds.length+' depo içeriğinden AI Studio’ya Skill/prompt kuruldu. ZIP’i indirdikten sonra “ZIP’i seç ve kur” düğmesiyle seç. Yalnızca metin tabanlı Skill ve AI Studio prompt manifestleri kullanılabilir; MCP/CLI/masaüstü programları ayrıca kurulur.';
+}
+async function installMarketplaceArchive(file,id){
+  const item=getPluginRepositoryById(id);
+  if(!item||!getPluginRepositoryArchiveUrl(id)||!file)return;
+  if(file.size>20*1024*1024){showToast('ZIP 20 MB sınırını aşıyor.');return;}
+  try{
+    const archive=extractPluginMarketplaceArchive(await file.arrayBuffer(),id);
+    let installedPrompts=0;
+    if(archive.prompts.length){
+      const names=archive.prompts.map(plugin=>plugin.name).join(', ');
+      if(confirm(archive.prompts.length+' prompt eklentisi bulundu: '+names+'\n\nBunları AI Studio’ya ekleyelim mi?')){
+        const capacity=Math.max(0,100-userPlugins.length);
+        const additions=archive.prompts.slice(0,capacity).map(plugin=>({...plugin,id:makeRecordId(),kind:'custom',sourceRepository:item.repository}));
+        if(additions.length){
+          userPlugins=[...userPlugins,...additions].slice(-100);
+          await setPref(DB.plugins,userPlugins);
+          renderPlugins();renderComposerPlugins();
+          await markMarketplaceInstalled(id);
+          installedPrompts=additions.length;
+        }
+      }
+    }
+    if(archive.skills.length){
+      pendingMarketplaceInstallId=id;
+      const skillFiles=archive.skills.map(entry=>({name:entry.path.split('/').pop()||'SKILL.md',text:async()=>entry.content}));
+      $('composerPluginDialog')?.close();
+      go('tools');
+      await importSkillFiles(skillFiles);
+    }
+    if(!archive.skills.length&&!installedPrompts){
+      const reason=archive.prompts.length?'Prompt kurulumu iptal edildi.':'Bu depoda AI Studio’nun içe aktarabileceği SKILL.md veya ai-studio.plugins.json bulunamadı.';
+      showToast(reason+' MCP/CLI/masaüstü bileşenleri kendi çalışma ortamında kurulmalıdır.');
+      return;
+    }
+    if(installedPrompts)showToast(installedPrompts+' prompt eklentisi kuruldu. Sohbetin + menüsündeki Eklentiler bölümünden kullanabilirsin.');
+    if(archive.skills.length)showToast(archive.skills.length+' Skill önizlemeye alındı. Onaylayıp kaydettiğin Skill’ler seçilince sohbet ve AI Team görevlerine eklenir.');
+    if(archive.ignoredFiles>0)console.info('Marketplace ZIP: yalnızca izin verilen metin dosyaları içe aktarıldı; diğer dosyalar çalıştırılmadı.');
+  }catch(error){
+    pendingMarketplaceInstallId='';
+    showToast('Eklenti paketi kurulamadı: '+(error?.message||'ZIP dosyasını ve kaynak deposunu kontrol et.'));
+  }
 }
 function openFirstRunSetup(mode='cloud'){
   const selectedMode=mode==='openrouter'?'openrouter':mode==='ollama'?'ollama':mode==='device'?'device':'cloud';
@@ -1777,6 +1831,7 @@ function renderSkillImportPreview() {
   const dialog = $('skillImportDialog');
   if (!dialog) return;
   if (!pendingSkillImports.length) {
+    pendingMarketplaceInstallId = '';
     if (dialog.open) dialog.close();
     if (skillImportFailures.length) showToast('Bazı dosyalar atlandı: ' + skillImportFailures.slice(0, 3).join(' · '));
     skillImportFailures = [];
@@ -1818,6 +1873,7 @@ async function importSkillFiles(fileList) {
   pendingSkillImports = result.queue;
   skillImportFailures = result.errors;
   if (!pendingSkillImports.length) {
+    pendingMarketplaceInstallId = '';
     await agentHooks.emit('afterSkillImport',{queued:0,failed:skillImportFailures.length,detail:'Geçerli Skill kuyruğa alınmadı.'});
     if (skillImportFailures.length) showToast('Skill içe aktarılamadı: ' + skillImportFailures.slice(0, 3).join(' · '));
     return;
@@ -1861,6 +1917,7 @@ async function acceptSkillImport() {
   const autoSelected = selectedNow.length < MAX_SELECTED_SKILLS;
   selectedSkillIds = (autoSelected ? [...selectedNow, saved.id] : selectedNow).slice(0, MAX_SELECTED_SKILLS);
   await persistSkillState();
+  if(pendingMarketplaceInstallId)await markMarketplaceInstalled(pendingMarketplaceInstallId);
   await agentHooks.emit('afterSkillImport',{accepted:1,blocked:false,detail:'Skill güvenlik taramasından sonra metin olarak kaydedildi.'});
   renderSkillLibrary();
   showToast(autoSelected ? 'Skill kaydedildi ve seçildi.' : 'Skill kaydedildi. Sekiz Skill sınırı dolu; seçmek için birini kaldır.');
@@ -1991,7 +2048,7 @@ async function saveProviderCard(id){
   const field=$('key-'+id),key=field?.value.trim();
   try{if(key){await saveSecret(id,key);field.value='';}await setPref(DB.settings,settings);renderProviderCards();updateDashboard();showToast(key?'Model ayarı ve anahtar kaydedildi.':'Model ayarı kaydedildi.');}
   catch(e){showToast('Kaydedilemedi: '+(e.message||'Güvenli depoya erişilemiyor.'));}}
-async function clearAllLocal(){if(!confirm('Proje notları, sohbet, özel eklentiler, kod dosyaları, kod kasası ve ajan etkinlikleri bu cihazdan silinsin mi? API anahtarlarını silmek için Modeller ekranını kullan.'))return;projectList=[];activeProjectId='';chatHistory=[];const freshThread=makeChatThread([]);chatThreads=[freshThread];activeChatThreadId=freshThread.id;userPlugins=[];reusableSnippets=[];agentActivity=[];customSkills=[];skillLibrary=[...SKILL_CATALOG];selectedSkillIds=getProfileSkillIds('karpathy');skillProfileId='karpathy';codeFiles=[makeCodeFile()];activeCodeFileId=codeFiles[0].id;await Promise.all([removePref(DB.projects),removePref(DB.activeProject),removePref(DB.chat),removePref(DB.threads),removePref(DB.plugins),removePref(DB.snippets),removePref(DB.activity),removePref(DB.skills),setPref(DB.codeFiles,codeFiles)]);renderProjects();renderChat();renderPlugins();renderSkillLibrary();renderSnippetVault();renderAgentActivity();loadActiveCodeFile();updateDashboard();showToast('Yerel notlar, kod dosyaları, kasa ve etkinlik geçmişi silindi.');}
+async function clearAllLocal(){if(!confirm('Proje notları, sohbet, özel eklentiler, kod dosyaları, kod kasası ve ajan etkinlikleri bu cihazdan silinsin mi? API anahtarlarını silmek için Modeller ekranını kullan.'))return;projectList=[];activeProjectId='';chatHistory=[];const freshThread=makeChatThread([]);chatThreads=[freshThread];activeChatThreadId=freshThread.id;userPlugins=[];installedPluginRepoIds=[];downloadedPluginRepoIds=[];reusableSnippets=[];agentActivity=[];customSkills=[];skillLibrary=[...SKILL_CATALOG];selectedSkillIds=getProfileSkillIds('karpathy');skillProfileId='karpathy';codeFiles=[makeCodeFile()];activeCodeFileId=codeFiles[0].id;await Promise.all([removePref(DB.projects),removePref(DB.activeProject),removePref(DB.chat),removePref(DB.threads),removePref(DB.plugins),removePref(DB.snippets),removePref(DB.activity),removePref(DB.skills),setPref(DB.codeFiles,codeFiles)]);renderProjects();renderChat();renderPlugins();renderSkillLibrary();renderSnippetVault();renderAgentActivity();loadActiveCodeFile();updateDashboard();showToast('Yerel notlar, kod dosyaları, kasa ve etkinlik geçmişi silindi.');}
 function copyText(text){if(navigator.clipboard?.writeText){navigator.clipboard.writeText(text).then(()=>showToast('Kopyalandı.')).catch(()=>fallbackCopy(text));}else fallbackCopy(text);}
 function fallbackCopy(text){const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.append(t);t.select();try{document.execCommand('copy');showToast('Kopyalandı.');}catch(_){showToast('Kopyalanamadı; dosya olarak dışa aktarabilirsin.');}t.remove();}
 document.addEventListener('click',async e=>{
@@ -2017,6 +2074,14 @@ document.addEventListener('click',async e=>{
     return;
   }
   const pluginTab=e.target.closest('[data-plugin-tab]');if(pluginTab){setPluginLibraryTab(pluginTab.dataset.pluginTab);return;}
+  const marketplaceInstall=e.target.closest('[data-plugin-install]');
+  if(marketplaceInstall){
+    const id=marketplaceInstall.dataset.pluginInstall;
+    if(!getPluginRepositoryById(id)||!getPluginRepositoryArchiveUrl(id)){showToast('Bu mağaza kaynağı için güvenli ZIP kurulumu yok.');return;}
+    pendingMarketplaceArchiveId=id;
+    $('pluginArchiveImportFile')?.click();
+    return;
+  }
   const repositoryDownload=e.target.closest('[data-plugin-download]');
   if(repositoryDownload){
     const id=repositoryDownload.dataset.pluginDownload,expected=getPluginRepositoryArchiveUrl(id);
@@ -2096,6 +2161,12 @@ $('plusMenuToggle').addEventListener('click',()=>{const menu=$('composerPlusMenu
 $('closeComposerPluginDialog').addEventListener('click',()=>$('composerPluginDialog').close());
 $('pluginMarketplaceSearch').addEventListener('input',renderPluginMarketplace);
 $('pluginMarketplaceType').addEventListener('change',renderPluginMarketplace);
+$('pluginArchiveImportFile')?.addEventListener('change',async e=>{
+  const file=e.target.files?.[0],id=pendingMarketplaceArchiveId;
+  pendingMarketplaceArchiveId='';
+  try{if(file&&id)await installMarketplaceArchive(file,id);}
+  finally{e.target.value='';}
+});
 $('openPluginMarketplaceFromTools')?.addEventListener('click',openComposerPluginDialog);
 $('openPluginManagerFromComposer').addEventListener('click',()=>{$('composerPluginDialog').close();go('tools');setTimeout(()=>$('pluginForm')?.scrollIntoView({behavior:'smooth',block:'start'}),120);});
 $('chatFileInput').addEventListener('change',async e=>{
@@ -2261,7 +2332,7 @@ async function init(){
     if(settings.models.openrouter==='openai/gpt-5-mini')settings.models.openrouter='openrouter/free';if(!isFreeApinexModelId(settings.models.apinex))settings.models.apinex=APINEX_DEFAULT_FREE_MODEL;const savedTeam=Array.isArray(settings.team)?settings.team:null;settings.team=normalizeTeamSelection(settings.team||defaultSettings.team,Object.keys(providers));if(savedTeam&&LEGACY_FULL_TEAM.every(id=>settings.team.includes(id))&&!settings.team.includes('device'))settings.team.push('device');settings.vaultBaseUrl=typeof settings.vaultBaseUrl==='string'?settings.vaultBaseUrl.slice(0,500):'';settings.localCoderEngine=['device','api'].includes(settings.localCoderEngine)?settings.localCoderEngine:'ollama';settings.localCoderApiProvider=providers[settings.localCoderApiProvider]&&settings.localCoderApiProvider!=='ollama'?settings.localCoderApiProvider:'openai';if(settings.ollamaUrl==='http://192.168.1.100:11434')settings.ollamaUrl='';}catch(_){}
   try{await setPref(DB.settings,settings);}catch(_){}
   if(!nativeApp){showToast('Tarayıcıda API anahtarları yalnızca açık oturumda tutulur.');}
-  await initKeys();await initOpenShortsKey(); projectList=await getPref(DB.projects,[]);activeProjectId=await getPref(DB.activeProject,'');chatHistory=await getPref(DB.chat,[]);const savedThreadState=await getPref(DB.threads,{});chatThreads=Array.isArray(savedThreadState?.items)?savedThreadState.items:[];downloadedPluginRepoIds=(await getPref(DB.pluginDownloads,[])).filter(id=>getPluginRepositoryById(id)?.repository);activeChatThreadId=typeof savedThreadState?.activeId==='string'?savedThreadState.activeId:'';userPlugins=await getPref(DB.plugins,[]);const storedSkills=await getPref(DB.skills,{});customSkills=(Array.isArray(storedSkills?.customSkills)?storedSkills.customSkills:[]).map(skill=>normalizeSkill(skill)).filter(Boolean).slice(-100);skillLibrary=[...SKILL_CATALOG,...customSkills];skillProfileId=storedSkills?.profileId==='custom'?'custom':(SKILL_PROFILES[storedSkills?.profileId]?storedSkills.profileId:'karpathy');const validSkillIds=new Set(skillLibrary.map(skill=>skill.id));selectedSkillIds=(Array.isArray(storedSkills?.selectedSkillIds)?storedSkills.selectedSkillIds:[]).filter(id=>validSkillIds.has(id)).slice(0,MAX_SELECTED_SKILLS);if(!selectedSkillIds.length)selectedSkillIds=getProfileSkillIds(skillProfileId);reusableSnippets=await getPref(DB.snippets,[]);agentActivity=await getPref(DB.activity,[]);agentMemoryRecords=normalizeProjectMemoryRecords(await getPref(DB.agentMemory,[]));codeFiles=normalizeCodeFileList(await getPref(DB.codeFiles,[]),true);if(!codeFiles.length)codeFiles=[makeCodeFile()];activeCodeFileId=codeFiles[0].id;await setPref(DB.codeFiles,codeFiles);
+  await initKeys();await initOpenShortsKey(); projectList=await getPref(DB.projects,[]);activeProjectId=await getPref(DB.activeProject,'');chatHistory=await getPref(DB.chat,[]);const savedThreadState=await getPref(DB.threads,{});chatThreads=Array.isArray(savedThreadState?.items)?savedThreadState.items:[];downloadedPluginRepoIds=(await getPref(DB.pluginDownloads,[])).filter(id=>getPluginRepositoryById(id)?.repository);installedPluginRepoIds=(await getPref(DB.pluginInstallations,[])).filter(id=>getPluginRepositoryById(id)?.repository);activeChatThreadId=typeof savedThreadState?.activeId==='string'?savedThreadState.activeId:'';userPlugins=await getPref(DB.plugins,[]);const storedSkills=await getPref(DB.skills,{});customSkills=(Array.isArray(storedSkills?.customSkills)?storedSkills.customSkills:[]).map(skill=>normalizeSkill(skill)).filter(Boolean).slice(-100);skillLibrary=[...SKILL_CATALOG,...customSkills];skillProfileId=storedSkills?.profileId==='custom'?'custom':(SKILL_PROFILES[storedSkills?.profileId]?storedSkills.profileId:'karpathy');const validSkillIds=new Set(skillLibrary.map(skill=>skill.id));selectedSkillIds=(Array.isArray(storedSkills?.selectedSkillIds)?storedSkills.selectedSkillIds:[]).filter(id=>validSkillIds.has(id)).slice(0,MAX_SELECTED_SKILLS);if(!selectedSkillIds.length)selectedSkillIds=getProfileSkillIds(skillProfileId);reusableSnippets=await getPref(DB.snippets,[]);agentActivity=await getPref(DB.activity,[]);agentMemoryRecords=normalizeProjectMemoryRecords(await getPref(DB.agentMemory,[]));codeFiles=normalizeCodeFileList(await getPref(DB.codeFiles,[]),true);if(!codeFiles.length)codeFiles=[makeCodeFile()];activeCodeFileId=codeFiles[0].id;await setPref(DB.codeFiles,codeFiles);
   if(!Array.isArray(projectList))projectList=[];if(!projectList.some(p=>p&&p.id===activeProjectId))activeProjectId=projectList[0]?.id||'';await setPref(DB.activeProject,activeProjectId);if(!Array.isArray(chatHistory))chatHistory=[];if(!Array.isArray(userPlugins))userPlugins=[];if(!Array.isArray(reusableSnippets))reusableSnippets=[];if(!Array.isArray(agentActivity))agentActivity=[];
   await ensureChatThreads();renderProviderCards();renderProjects();renderChat();renderSidebarChats();renderBuiltinTools();renderPlugins();renderComposerPlugins();renderOpenShortsPanel();await mountSocialStudio({
     generateText:async prompt=>{

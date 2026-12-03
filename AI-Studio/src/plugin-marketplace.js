@@ -1,3 +1,5 @@
+import { unzipSync, strFromU8 } from 'fflate';
+
 const REPO = (id, name, repository, kind, group, description, options = {}) => ({
   id, name, repository, branch: options.branch || 'main', kind, group, description,
   community: options.community === true, archived: options.archived === true,
@@ -71,4 +73,71 @@ export function getPluginRepositoryArchiveUrl(id) {
 export function isAllowedPluginRepositoryDownload(id, url) {
   const expected = getPluginRepositoryArchiveUrl(id);
   return Boolean(expected && url === expected);
+}
+
+
+const MAX_MARKETPLACE_ZIP_BYTES = 20 * 1024 * 1024;
+const MAX_MARKETPLACE_UNPACKED_BYTES = 40 * 1024 * 1024;
+const MAX_MARKETPLACE_SKILLS = 60;
+const MAX_MARKETPLACE_PROMPTS = 40;
+
+function readAiStudioPromptManifest(files) {
+  const manifestEntry = files.find(([path]) => {
+    const base = path.split('/').pop().toLowerCase();
+    return base === 'ai-studio.plugins.json' || base === 'aistudio.plugins.json';
+  });
+  if (!manifestEntry) return [];
+  let data;
+  try { data = JSON.parse(strFromU8(manifestEntry[1])); }
+  catch { throw new Error('AI Studio prompt manifest JSON biçiminde değil.'); }
+  const entries = Array.isArray(data) ? data : data?.plugins;
+  if (!Array.isArray(entries)) throw new Error('Prompt manifest içinde plugins listesi bulunamadı.');
+  return entries.slice(0, MAX_MARKETPLACE_PROMPTS).filter(item =>
+    typeof item?.name === 'string' && item.name.trim() &&
+    typeof item?.prompt === 'string' && item.prompt.trim()
+  ).map(item => ({
+    name: item.name.trim().slice(0, 80),
+    prompt: item.prompt.trim().slice(0, 6000)
+  }));
+}
+
+/**
+ * Import only text-only Skill files and the explicit AI Studio prompt manifest.
+ * Repository source code, scripts, binaries and MCP/CLI packages are never executed.
+ */
+export function extractPluginMarketplaceArchive(input, id) {
+  const item = getPluginRepositoryById(id);
+  if (!item || !item.repository || !item.downloadable) throw new Error('Bu mağaza kaynağı kurulabilir ZIP olarak tanımlı değil.');
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input || 0);
+  if (!bytes.byteLength) throw new Error('ZIP dosyası boş.');
+  if (bytes.byteLength > MAX_MARKETPLACE_ZIP_BYTES) throw new Error('ZIP boyutu 20 MB sınırını aşıyor.');
+  let archive;
+  try { archive = unzipSync(bytes); }
+  catch { throw new Error('ZIP arşivi okunamadı veya bozuk.'); }
+
+  const entries = Object.entries(archive);
+  if (!entries.length) throw new Error('ZIP arşivinde dosya bulunamadı.');
+  if (entries.length > 5000) throw new Error('ZIP arşivinde çok fazla dosya var.');
+  const repoName = item.repository.split('/')[1];
+  const expectedRoot = repoName + '-' + item.branch.replaceAll('/', '-') + '/';
+  const rooted = entries.filter(([path]) => path.startsWith(expectedRoot));
+  if (!rooted.length) throw new Error('Bu ZIP seçilen GitHub deposuna/branch’e ait görünmüyor.');
+
+  let unpackedBytes = 0;
+  for (const [, data] of rooted) {
+    unpackedBytes += data.byteLength;
+    if (unpackedBytes > MAX_MARKETPLACE_UNPACKED_BYTES) throw new Error('ZIP açılmış içerik sınırı 40 MB değerini aşıyor.');
+  }
+  const safeFiles = rooted.filter(([path]) => !path.split('/').some(part => part === '..') && !path.startsWith('/'));
+  const skillEntries = safeFiles.filter(([path]) => /(^|\\/)SKILL\\.md$/i.test(path)).slice(0, MAX_MARKETPLACE_SKILLS);
+  const skills = skillEntries.filter(([, data]) => data.byteLength <= 50000).map(([path, data]) => ({
+    path,
+    content: strFromU8(data)
+  }));
+  const prompts = readAiStudioPromptManifest(safeFiles);
+  return {
+    skills,
+    prompts,
+    ignoredFiles: Math.max(0, safeFiles.length - skillEntries.length - (prompts.length ? 1 : 0))
+  };
 }

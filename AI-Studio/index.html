@@ -594,9 +594,10 @@
             <option value="all">Tüm türler</option><option value="skill">Skills</option><option value="plugin">Plugins / Agents</option><option value="mcp">MCP sunucuları</option><option value="cli">CLI / Masaüstü</option><option value="collection">Koleksiyonlar</option><option value="memory">Hafıza / Bağlam</option>
           </select>
         </div>
+        <input id="pluginArchiveImportFile" class="hidden" type="file" accept=".zip,application/zip" aria-label="Plugin Market ZIP dosyası seç">
         <div id="pluginMarketplaceList" class="plugin-marketplace-list"></div>
         <p id="pluginStoreNotice" class="plugin-store-notice" role="status">33 kaynak yükleniyor…</p>
-        <p class="plugin-store-safety">İndirme, kaynağın GitHub ZIP arşivini açar. Skill türündeki paketlerden SKILL.md dosyalarını ayrıca içe aktarabilirsin. MCP, CLI ve masaüstü araçları Android APK içinde çalıştırılmaz; kendi resmî kurulum adımlarını gerektirir. Kaynak kodunu indirip incelemeden çalıştırma.</p>
+        <p class="plugin-store-safety">ZIP indir düğmesi GitHub arşivini indirir. ZIP’i seç ve kur düğmesi arşivden SKILL.md dosyalarını ve yalnızca ai-studio.plugins.json biçimindeki prompt eklentilerini içe aktarır. Kod, script, MCP ve CLI bileşenleri otomatik çalıştırılmaz; masaüstü/manuel kurulum gerektirebilir.</p>
       </section>
       <section id="promptPluginPanel" class="hidden" role="tabpanel">
         <p class="muted">Kendi prompt eklentilerin burada görünür. Seçince talimatı sohbet kutusuna eklenir.</p>
