@@ -732,11 +732,20 @@ async function installMarketplaceArchive(file,id){
   try{
     const archive=extractPluginMarketplaceArchive(await file.arrayBuffer(),id);
     let installedPrompts=0;
-    if(archive.prompts.length){
-      const names=archive.prompts.map(plugin=>plugin.name).join(', ');
-      if(confirm(archive.prompts.length+' prompt eklentisi bulundu: '+names+'\n\nBunları AI Studio’ya ekleyelim mi?')){
+    const safePrompts=[];
+    let blockedPrompts=0;
+    for(const plugin of archive.prompts){
+      if(settings.agentShieldEnabled!==false&&scanAgentContent(plugin.prompt,{source:'marketplace-prompt'}).blocked){
+        blockedPrompts++;
+        continue;
+      }
+      safePrompts.push(plugin);
+    }
+    if(safePrompts.length){
+      const names=safePrompts.map(plugin=>plugin.name).join(', ');
+      if(confirm(safePrompts.length+' güvenlik kontrolünden geçen prompt eklentisi bulundu: '+names+'\n\nBunları AI Studio’ya ekleyelim mi?')){
         const capacity=Math.max(0,100-userPlugins.length);
-        const additions=archive.prompts.slice(0,capacity).map(plugin=>({...plugin,id:makeRecordId(),kind:'custom',sourceRepository:item.repository}));
+        const additions=safePrompts.slice(0,capacity).map(plugin=>({...plugin,id:makeRecordId(),kind:'custom',sourceRepository:item.repository}));
         if(additions.length){
           userPlugins=[...userPlugins,...additions].slice(-100);
           await setPref(DB.plugins,userPlugins);
@@ -754,7 +763,7 @@ async function installMarketplaceArchive(file,id){
       await importSkillFiles(skillFiles);
     }
     if(!archive.skills.length&&!installedPrompts){
-      const reason=archive.prompts.length?'Prompt kurulumu iptal edildi.':'Bu depoda AI Studio’nun içe aktarabileceği SKILL.md veya ai-studio.plugins.json bulunamadı.';
+      const reason=blockedPrompts?'AgentShield '+blockedPrompts+' prompt eklentisini engelledi.':(archive.prompts.length?'Prompt kurulumu iptal edildi.':'Bu depoda AI Studio’nun içe aktarabileceği SKILL.md veya ai-studio.plugins.json bulunamadı.');
       showToast(reason+' MCP/CLI/masaüstü bileşenleri kendi çalışma ortamında kurulmalıdır.');
       return;
     }
