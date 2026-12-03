@@ -101,6 +101,61 @@ function readAiStudioPromptManifest(files) {
   }));
 }
 
+function preflightMarketplaceZip(bytes, item) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const lowerBound = Math.max(0, bytes.byteLength - 22 - 65535);
+  let endRecord = -1;
+  for (let offset = bytes.byteLength - 22; offset >= lowerBound; offset--) {
+    if (view.getUint32(offset, true) === 0x06054b50) { endRecord = offset; break; }
+  }
+  if (endRecord < 0) throw new Error('ZIP merkez dizini bulunamadı.');
+  if (view.getUint16(endRecord + 4, true) !== 0 || view.getUint16(endRecord + 6, true) !== 0) {
+    throw new Error('Çok diskli ZIP arşivleri desteklenmiyor.');
+  }
+  const entryCount = view.getUint16(endRecord + 10, true);
+  const directorySize = view.getUint32(endRecord + 12, true);
+  const directoryOffset = view.getUint32(endRecord + 16, true);
+  if (entryCount === 0xffff || directorySize === 0xffffffff || directoryOffset === 0xffffffff) {
+    throw new Error('ZIP64 arşivleri desteklenmiyor.');
+  }
+  if (!entryCount || entryCount > 5000 || directoryOffset + directorySize > endRecord) {
+    throw new Error('ZIP merkez dizini geçersiz veya dosya sayısı sınırı aşıldı.');
+  }
+
+  const decoder = new TextDecoder();
+  const expectedRoot = item.repository.split('/')[1] + '-' + item.branch.replaceAll('/', '-') + '/';
+  let offset = directoryOffset;
+  let expandedBytes = 0;
+  let matchesRepository = false;
+  for (let index = 0; index < entryCount; index++) {
+    if (offset + 46 > directoryOffset + directorySize || view.getUint32(offset, true) !== 0x02014b50) {
+      throw new Error('ZIP dosya tablosu bozuk.');
+    }
+    const flags = view.getUint16(offset + 8, true);
+    const method = view.getUint16(offset + 10, true);
+    const compressed = view.getUint32(offset + 20, true);
+    const expanded = view.getUint32(offset + 24, true);
+    const nameLength = view.getUint16(offset + 28, true);
+    const extraLength = view.getUint16(offset + 30, true);
+    const commentLength = view.getUint16(offset + 32, true);
+    const next = offset + 46 + nameLength + extraLength + commentLength;
+    if (next > directoryOffset + directorySize || compressed === 0xffffffff || expanded === 0xffffffff) {
+      throw new Error('ZIP dosya boyutu veya başlık bilgisi geçersiz.');
+    }
+    if (flags & 1) throw new Error('Şifreli ZIP arşivleri desteklenmiyor.');
+    if (method !== 0 && method !== 8) throw new Error('ZIP sıkıştırma yöntemi desteklenmiyor.');
+    expandedBytes += expanded;
+    if (expandedBytes > MAX_MARKETPLACE_UNPACKED_BYTES) {
+      throw new Error('ZIP açılmış içerik sınırı 40 MB değerini aşıyor.');
+    }
+    const name = decoder.decode(bytes.subarray(offset + 46, offset + 46 + nameLength));
+    if (name.startsWith(expectedRoot)) matchesRepository = true;
+    offset = next;
+  }
+  if (offset !== directoryOffset + directorySize) throw new Error('ZIP merkez dizini uzunluğu eşleşmiyor.');
+  if (!matchesRepository) throw new Error('Bu ZIP seçilen GitHub deposuna/branch’e ait görünmüyor.');
+}
+
 /**
  * Import only text-only Skill files and the explicit AI Studio prompt manifest.
  * Repository source code, scripts, binaries and MCP/CLI packages are never executed.
@@ -111,6 +166,7 @@ export function extractPluginMarketplaceArchive(input, id) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input || 0);
   if (!bytes.byteLength) throw new Error('ZIP dosyası boş.');
   if (bytes.byteLength > MAX_MARKETPLACE_ZIP_BYTES) throw new Error('ZIP boyutu 20 MB sınırını aşıyor.');
+  preflightMarketplaceZip(bytes, item);
   let archive;
   try { archive = unzipSync(bytes); }
   catch { throw new Error('ZIP arşivi okunamadı veya bozuk.'); }
@@ -129,7 +185,7 @@ export function extractPluginMarketplaceArchive(input, id) {
     if (unpackedBytes > MAX_MARKETPLACE_UNPACKED_BYTES) throw new Error('ZIP açılmış içerik sınırı 40 MB değerini aşıyor.');
   }
   const safeFiles = rooted.filter(([path]) => !path.split('/').some(part => part === '..') && !path.startsWith('/'));
-  const skillEntries = safeFiles.filter(([path]) => /(^|\\/)SKILL\\.md$/i.test(path)).slice(0, MAX_MARKETPLACE_SKILLS);
+  const skillEntries = safeFiles.filter(([path]) => path.toLowerCase().endsWith('/skill.md')).slice(0, MAX_MARKETPLACE_SKILLS);
   const skills = skillEntries.filter(([, data]) => data.byteLength <= 50000).map(([path, data]) => ({
     path,
     content: strFromU8(data)
