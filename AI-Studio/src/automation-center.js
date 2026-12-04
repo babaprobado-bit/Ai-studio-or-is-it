@@ -86,7 +86,7 @@ export async function mountAutomationCenter({
     running = true;render();
     try {
       if (!await scanPrompt(item.prompt, 'automation-workflow')) throw new Error('AgentShield görevi engelledi.');
-      const result = await generateText('Bu bir kullanıcı tarafından oluşturulmuş AI iş akışıdır. Yalnızca metin çıktısı üret. Dosya, terminal, ağ aracı veya bilgisayar kontrolü eylemi başlatma.\\n\\nİş akışı: ' + item.title + '\\nGörev: ' + item.prompt);
+      const result = await generateText('Bu bir kullanıcı tarafından oluşturulmuş AI iş akışıdır. Yalnızca metin çıktısı üret. Dosya, terminal, ağ aracı veya bilgisayar kontrolü eylemi başlatma.\n\nİş akışı: ' + item.title + '\nGörev: ' + item.prompt);
       item.lastOutput = String(result || '').slice(0, 12000);
       item.lastRun = Date.now();
       item.lastError = '';

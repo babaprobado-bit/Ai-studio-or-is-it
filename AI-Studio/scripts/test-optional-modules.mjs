@@ -25,5 +25,6 @@ assert.match(automation, /confirm\(/,'Automation Center must require user confir
 assert.match(automation, /scanPrompt\(item\.prompt, 'automation-workflow'\)/,'Automation Center must scan workflow prompts with AgentShield');
 assert.match(automation, /Dosya, terminal, ağ aracı veya bilgisayar kontrolü eylemi başlatma/);
 assert.match(navigation, /aistudio:optional-modules-changed/,'Optional navigation must follow installed module state');
+assert.match(main, /list.querySelector\('\.plugin-built-in-modules'\)\?\.remove\(\)/,'the Plugin Market must replace rather than duplicate official optional module cards on each render');
 assert.match(main, /pluginMarketplaceList/);
 console.log('Optional Plugin Market module tests passed.');

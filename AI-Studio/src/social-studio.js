@@ -471,8 +471,8 @@ export async function mountSocialStudio({ generateText, openShorts, videoKeyStor
   const scheduleAutomationPoll = (draftId, delay = 10000) => {
     if (automationTimer) clearTimeout(automationTimer);
     automationTimer = null;
-    if (document.hidden) return;
-    automationTimer = setTimeout(() => { pollAutomation(draftId); }, Math.max(1000, delay));
+    if (disposed || document.hidden) return;
+    automationTimer = setTimeout(() => { if (!disposed) pollAutomation(draftId); }, Math.max(1000, delay));
   };
 
   const pollAutomation = async (draftId) => {
