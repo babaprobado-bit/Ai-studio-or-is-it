@@ -4,10 +4,10 @@ const MANUAL_ENGINES = new Set(['ollama', 'device', 'api']);
 export function scoreLocalCoderTask(task) {
   const value = String(task || '').toLocaleLowerCase('tr-TR');
   if (!value.trim()) return 0;
-  const words = value.match(/[\\p{L}\\p{N}_]+/gu) || [];
-  const actions = (value.match(/\\b(olu[sş]tur|geli[sş]tir|uygula|kodla|ekle|d[uü]zelt|refactor|implement|integrate|migrate|debug|optimize|test|tasarla|mimar[iı]|ba[gğ]la|yap[iı]land[iı]r)\\w*/giu) || []).length;
-  const technical = (value.match(/\\b(api|database|veritaban[iı]|auth|kimlik|g[uü]venlik|security|architecture|mimari|migration|entegrasyon|integration|performans|performance|concurrency|state|workflow|pipeline|test|regresyon|regression)\\w*/giu) || []).length;
-  const steps = (value.match(/[,;\\n]|\\b(ve|ayr[iı]ca|ard[iı]ndan|sonra|then|also|and)\\b/giu) || []).length;
+  const words = value.match(/[\p{L}\p{N}_]+/gu) || [];
+  const actions = (value.match(/\b(olu[sş]tur|geli[sş]tir|uygula|kodla|ekle|d[uü]zelt|refactor|implement|integrate|migrate|debug|optimize|test|tasarla|mimar[iı]|ba[gğ]la|yap[iı]land[iı]r)\w*/giu) || []).length;
+  const technical = (value.match(/\b(api|database|veritaban[iı]|auth|kimlik|g[uü]venlik|security|architecture|mimari|migration|entegrasyon|integration|performans|performance|concurrency|state|workflow|pipeline|test|regresyon|regression)\w*/giu) || []).length;
+  const steps = (value.match(/[,;\n]|\b(ve|ayr[iı]ca|ard[iı]ndan|sonra|then|also|and)\b/giu) || []).length;
   return Math.min(100, Math.min(25, Math.floor(words.length / 8) * 5)
     + Math.min(32, actions * 8)
     + Math.min(28, technical * 5)
