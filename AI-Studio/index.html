@@ -355,9 +355,9 @@
         </section>
         <div class="section-head"><div><div class="eyebrow">LOCAL CODER / OFFLINE WORKFLOW</div><h2>Local Coder atölyesi</h2></div><span class="pill">PC + Telefon</span></div>
         <label class="field-label" for="localCoderEngine">Çalışma motoru</label>
-        <select class="input" id="localCoderEngine"><option value="ollama">PC / Ollama · Mevcut bağlantı</option><option value="device">Telefon içi GGUF · Çevrimdışı</option><option value="api">API anahtarlı model · Çevrimiçi</option></select>
+        <select class="input" id="localCoderEngine"><option value="auto" selected>Hibrit otomatik seçim · Önerilen</option><option value="ollama">PC / Ollama · Elle seç</option><option value="device">Telefon içi GGUF · Elle seç</option><option value="api">API anahtarlı model · Elle seç</option></select>
         <div class="panel hidden" id="localCoderApiSettings"><label class="field-label" for="localCoderApiProvider">API sağlayıcısı</label><select class="input" id="localCoderApiProvider"></select><p class="fineprint">Seçtiğin sağlayıcının API anahtarı Modeller ekranında kayıtlı olmalı. Her Local Coder çalıştırması Plan, Kod ve İnceleme için 3 istek gönderir.</p></div>
-        <p class="fineprint">API anahtarlı sağlayıcılar Local Coder, Takım Sohbeti ve Karşılaştırma bölümlerinde kullanılabilir. Telefon içi model, ilk indirmeden sonra internet kullanmadan çıkarım yapar.</p>
+        <p class="fineprint">Hibrit mod basit görevlerde hazır yerel motoru, karmaşık görevlerde hazır API motorunu seçer. API kullanımı öncesinde mevcut onay ekranı gösterilir. İstersen motoru menüden elle sabitleyebilirsin. Telefon içi model, ilk indirmeden sonra internet olmadan çalışır.</p>
                 <div class="panel device-local-model-panel hidden" id="deviceLocalModelsPanel">
           <div class="section-head"><div><div class="eyebrow">ON-DEVICE GGUF</div><h3>Telefon içi model yöneticisi</h3></div><span class="pill">İnternetsiz çıkarım</span></div>
           <p class="muted">Modeli ilk kez indirmek için internet gerekir. İndirme tamamlandıktan sonra model telefonda saklanır ve çıkarım sırasında API anahtarı veya internet kullanmaz.</p>

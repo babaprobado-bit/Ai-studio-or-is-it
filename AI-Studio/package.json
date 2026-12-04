@@ -15,6 +15,7 @@
     "test:skills": "node scripts/test-skills.mjs",
     "test:device-local-coder": "node scripts/test-device-local-coder.mjs",
     "test:api-local-coder": "node scripts/test-api-local-coder.mjs",
+    "test:local-coder-router": "node scripts/test-local-coder-router.mjs",
     "test:ai-team": "node scripts/test-ai-team.mjs",
     "test:rea-companion-contract": "node scripts/test-rea-companion-contract.mjs",
     "test:openshorts": "node scripts/test-openshorts.mjs",

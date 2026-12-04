@@ -37,6 +37,9 @@ jobs:
       - name: Test Skill import contract
         working-directory: AI-Studio
         run: npm run test:skills
+      - name: Test hybrid Local Coder routing
+        working-directory: AI-Studio
+        run: npm run test:local-coder-router
       - name: Build web UI
         working-directory: AI-Studio
         run: npm run build

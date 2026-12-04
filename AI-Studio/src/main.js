@@ -6,6 +6,7 @@ import { mountSocialStudio } from './social-studio.js';
 import { mountAiPowerHub } from './ai-power-hub.js';
 import './ai-power-hub.css';
 import { runApiLocalCoderSequence } from './local-coder-api.js';
+import { resolveLocalCoderRoute } from './local-coder-router.js';
 import { normalizeTeamSelection, normalizeOpenAiEndpoint, normalizeOllamaEndpoint, confirmTeamLiveCalls, runParallelTeamCalls, runSequentialTeamCalls } from './ai-team.js';
 import { DeviceLocalCoder, DEVICE_MODEL_CATALOG, assessDeviceModel, formatModelBytes } from './device-local-coder.js';
 import { Preferences } from '@capacitor/preferences';
@@ -86,7 +87,7 @@ const defaultSettings = {
   customEndpoint: '',
   ollamaUrl: '',
   ollamaModel: 'qwen2.5-coder:1.5b',
-  localCoderEngine: 'ollama',
+  localCoderEngine: 'auto',
   localCoderApiProvider: 'openai',
   shareReusableContext: false,
   shareVaultContext: false,
@@ -187,7 +188,7 @@ function normalizeSharedSettingRules(target){
   if(!isFreeApinexModelId(target.models.apinex))target.models.apinex=APINEX_DEFAULT_FREE_MODEL;
   target.customEndpoint=typeof target.customEndpoint==='string'?target.customEndpoint.slice(0,500):'';
   if(target.customEndpoint){try{target.customEndpoint=normalizeOpenAiEndpoint(target.customEndpoint);}catch(_){target.customEndpoint='';}}
-  target.localCoderEngine=['device','api'].includes(target.localCoderEngine)?target.localCoderEngine:'ollama';
+  target.localCoderEngine=['auto','ollama','device','api'].includes(target.localCoderEngine)?target.localCoderEngine:'auto';
 }
 async function parseVaultResponse(response){const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('HTTP '+response.status));return data;}
 function parseVaultTags(value){return String(value||'').split(',').map(tag=>tag.trim()).filter(Boolean).slice(0,12);}
@@ -1197,8 +1198,8 @@ function syncLocalCoderEngineUI(){
   const option=[...select.options].find(item=>item.value==='device');
   const supported=Boolean(nativeApp&&deviceLocalState?.device?.supported);
   if(option)option.disabled=!supported;
-  const engine=settings.localCoderEngine==='api'?'api':(settings.localCoderEngine==='device'&&supported?'device':'ollama');
-  if(settings.localCoderEngine==='device'&&!supported)settings.localCoderEngine='ollama';
+  const engine=['auto','api','ollama'].includes(settings.localCoderEngine)?settings.localCoderEngine:(settings.localCoderEngine==='device'&&supported?'device':'auto');
+  if(settings.localCoderEngine==='device'&&!supported)settings.localCoderEngine='auto';
   select.value=engine;
   const providerSelect=$('localCoderApiProvider');
   if(providerSelect){
@@ -1208,7 +1209,7 @@ function syncLocalCoderEngineUI(){
     providerSelect.value=available.some(([id])=>id===current)?current:'openai';
     settings.localCoderApiProvider=providerSelect.value;
   }
-  $('localCoderApiSettings')?.classList.toggle('hidden',engine!=='api');
+  $('localCoderApiSettings')?.classList.toggle('hidden',!['api','auto'].includes(engine));
 }
 function renderDeviceModelDescription(){
   const select=$('onDeviceModelCatalog'), description=$('onDeviceModelDescription');
@@ -1582,8 +1583,25 @@ async function runApiLocalCoderWorkshop(){
 }
 
 async function runLocalCoderWorkshop(){
-  if(settings.localCoderEngine==='api')return runApiLocalCoderWorkshop();
-  if(settings.localCoderEngine==='device')return runDeviceLocalCoderWorkshop();
+  let engine=settings.localCoderEngine||'auto';
+  if(engine==='auto'){
+    const localEngines=['ollama','device'].filter(providerIsReady);
+    const apiProviders=getReadyTeamProviderIds(settings.localCoderApiProvider).filter(id=>!['ollama','device'].includes(id));
+    const route=resolveLocalCoderRoute({mode:'auto',task:$('localCoderTask')?.value||'',localEngines,apiProviders,preferredLocal:nativeApp?'device':'ollama',preferredApiProvider:settings.localCoderApiProvider});
+    if(route.engine==='unavailable'){
+      $('localCoderStatus').textContent='Hibrit yönlendirici hazır motor bulamadı. Ollama/telefon modeli kur veya Modeller ekranından bir API sağlayıcısı bağla.';
+      showToast('Local Coder için kullanılabilir yerel veya API motoru bulunamadı.');
+      return;
+    }
+    engine=route.engine;
+    if(engine==='api'&&route.providerId)settings.localCoderApiProvider=route.providerId;
+    await setPref(DB.settings,settings);
+    const chosen=engine==='api'?(providers[route.providerId]?.name||'API modeli'):engine==='device'?'Telefon içi GGUF':'PC / Ollama';
+    $('localCoderStatus').textContent='Hibrit yönlendirici: '+chosen+' seçildi. Gerekçe: '+route.reason+' Görev puanı: '+route.complexity+'/100.';
+    await logAgentActivity('Local Coder · Hibrit yönlendirme',chosen,route.reason+' · '+route.complexity+'/100');
+  }
+  if(engine==='api')return runApiLocalCoderWorkshop();
+  if(engine==='device')return runDeviceLocalCoderWorkshop();
   return runLocalCoderWorkshopOllama();
 }
 
@@ -2268,7 +2286,7 @@ bindFilePicker('importEncryptedWorkspaceBtn','importEncryptedWorkspaceFile',impo
 bindFilePicker('importWorkspaceBtn','importWorkspaceFile',importWorkspace);
 $('resetLocal').addEventListener('click',clearAllLocal);
 $('localCoderRun').addEventListener('click',runLocalCoderWorkshop);
-$('localCoderEngine').addEventListener('change',async e=>{settings.localCoderEngine=['device','api'].includes(e.target.value)?e.target.value:'ollama';await setPref(DB.settings,settings);syncLocalCoderEngineUI();$('localCoderStatus').textContent=settings.localCoderEngine==='device'?'Telefon içi GGUF motoru seçildi.':(settings.localCoderEngine==='api'?'API sağlayıcılı Local Coder seçildi.':'Mevcut PC / Ollama motoru seçildi.');});
+$('localCoderEngine').addEventListener('change',async e=>{settings.localCoderEngine=['auto','device','api'].includes(e.target.value)?e.target.value:'ollama';await setPref(DB.settings,settings);syncLocalCoderEngineUI();$('localCoderStatus').textContent=settings.localCoderEngine==='auto'?'Hibrit otomatik seçim etkin. İstersen menüden motoru elle sabitleyebilirsin.':(settings.localCoderEngine==='device'?'Telefon içi GGUF motoru elle seçildi.':(settings.localCoderEngine==='api'?'API motoru elle seçildi.':'PC / Ollama motoru elle seçildi.'));});
 $('localCoderApiProvider').addEventListener('change',async e=>{settings.localCoderApiProvider=e.target.value;await setPref(DB.settings,settings);});
 $('onDeviceModelCatalog').addEventListener('change',renderDeviceModelDescription);
 $('downloadOnDeviceModel').addEventListener('click',downloadSelectedDeviceModel);
