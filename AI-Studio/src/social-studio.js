@@ -1200,7 +1200,9 @@ export async function mountSocialStudio({ generateText, openShorts, videoKeyStor
     fillEditor(drafts[0]);
   } else selectedDraftPlatforms(['tiktok', 'instagram', 'youtube']);
 
-  document.addEventListener('visibilitychange', () => {
+  let disposed = false;
+  const handleVisibilityChange = () => {
+    if (disposed) return;
     if (document.hidden) {
       if (automationTimer) clearTimeout(automationTimer);
       automationTimer = null;
@@ -1208,7 +1210,8 @@ export async function mountSocialStudio({ generateText, openShorts, videoKeyStor
     }
     const resumable = drafts.find((item) => isSocialAutomationPolling(item.pipeline?.stage));
     if (resumable) scheduleAutomationPoll(resumable.id, 1000);
-  });
+  };
+  document.addEventListener('visibilitychange', handleVisibilityChange);
   const resumableAutomation = drafts.find((item) => isSocialAutomationPolling(item.pipeline?.stage));
   if (resumableAutomation) scheduleAutomationPoll(resumableAutomation.id, 1500);
   renderAutomationState();
@@ -1216,4 +1219,13 @@ export async function mountSocialStudio({ generateText, openShorts, videoKeyStor
   const available = ['process_video', 'get_job_status', 'list_clips', 'get_quota', 'publish_clip'].filter((name) => openShorts.available(name));
   $('socialOpenShortsBadge').textContent = available.includes('publish_clip') ? 'Klip + yayınlama hazır' : (available.length ? 'Klip üretimi hazır · yayınlama aracı yok' : 'Bağlı değil');
   $('socialOpenShortsBadge').className = 'pill ' + (available.length ? 'safe' : '');
+  return () => {
+    disposed = true;
+    if (automationTimer) clearTimeout(automationTimer);
+    automationTimer = null;
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    screen.remove();
+    navButton.remove();
+    homeGrid?.querySelector('[data-go="social"]')?.remove();
+  };
 }

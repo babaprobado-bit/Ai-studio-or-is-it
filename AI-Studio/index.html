@@ -524,7 +524,7 @@
         <div class="panel"><h2>Proje verileri / gizlilik</h2><p class="muted">Proje notları, sohbet geçmişi ve prompt eklentileri bu cihazda saklanır. Yedekler API anahtarlarını içermez. Sohbeti gerçek modele gönderdiğinde, yazdığın içerik seçili sağlayıcıya iletilir.</p><button class="btn danger" id="resetLocal">Cihazdaki notları ve geçmişi sil</button></div>
       </section>
       <section class="screen" id="computerControl">
-        <div class="page-title"><div class="eyebrow">AI STUDIO · COMPUTER CONTROL</div><h1>Bilgisayar kontrolü</h1><p>AI Studio içindeki özel panelden eşleştirilmiş bilgisayarı görüntüle ve izin verilen işlemleri yönet. Ajan eylemleri seçtiğin izin profiline ve ayrı kullanıcı onayına bağlıdır.</p></div>
+        <div class="page-title"><div class="eyebrow">AI STUDIO · COMPUTER CONTROL</div><h1>Bilgisayar kontrolü</h1><p>AI Studio'nun kendi bilgisayar kontrol paneli. PocketPC ayrı üründür; bu panelde ajanlar yalnızca seçtiğin izin profiliyle görev isteyebilir ve her eylem ayrı onaya tabidir.</p></div>
         <div class="computer-control-layout" id="computerControlPanel">
           <section class="panel"><div class="section-head"><div><div class="eyebrow">SECURE COMPUTER LINK</div><h2>Bilgisayar bağlantısı</h2></div><span class="pill" id="pcConnection">Bağlı değil</span></div>
             <label class="field-label" for="pcEndpoint">Bilgisayar kontrol köprüsü adresi</label><input class="input" id="pcEndpoint" value="http://127.0.0.1:8788" readonly placeholder="https://192.168.1.20:8787">
@@ -544,7 +544,7 @@
               <div class="section-head"><div><div class="eyebrow">AGENT CAPABILITIES</div><h2 id="pcPermissionTitle">Ajan izin profilleri</h2></div><span class="pill">Sen yönetirsin</span></div>
               <label class="field-label" for="pcPermissionAgent">İzinleri düzenlenecek ajan</label>
               <select class="input" id="pcPermissionAgent">
-                <option value="computer-control">Bilgisayar kontrol ajanı</option><option value="planner">Planlama ajanı</option><option value="coder">Kodlama ajanı</option><option value="researcher">Araştırma ajanı</option><option value="tester">Test ajanı</option><option value="security">Güvenlik ajanı</option>
+                <option value="computer-control">Bilgisayar kontrol ajanı</option><option value="orchestrator">Agent Orchestrator</option><option value="ai-team">AI Team koordinatörü</option><option value="architect">Mimar ajan</option><option value="builder">Uygulayıcı ajan</option><option value="reviewer">İnceleyici ajan</option><option value="planner">Planlama ajanı</option><option value="coder">Kodlama ajanı</option><option value="researcher">Araştırma ajanı</option><option value="tester">Test ajanı</option><option value="security">Güvenlik ajanı</option>
               </select>
               <div class="pc-permission-grid">
                 <label><input type="checkbox" id="pcPermissionScreen"> <span><strong>Ekranı okuyabilir</strong><small>Görüntü ve açık pencere bilgisi</small></span></label>

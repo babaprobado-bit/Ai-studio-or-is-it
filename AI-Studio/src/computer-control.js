@@ -40,7 +40,7 @@ function readNativeTarget(){try{return JSON.parse(localStorage.getItem(NATIVE_TA
 function saveNativeTarget(target){try{localStorage.setItem(NATIVE_TARGET_KEY,JSON.stringify(target));}catch{}}
 
 
-export async function mountComputerControl({root,callProvider,getProviderId,getSecret,saveSecret,deleteSecret,scanPrompt=()=>true,logActivity=async()=>{},nativeApp=false}) {
+export async function mountComputerControl({root,callProvider,getProviderId,getSecret,saveSecret,deleteSecret,scanPrompt=()=>true,logActivity=async()=>{},nativeApp=false,go=()=>{}}) {
   if (!root) return;
   const $ = id => root.querySelector('#'+id);
   const endpointInput=$('pcEndpoint'),pairCodeInput=$('pcPairCode'),statusNode=$('pcStatus');
@@ -357,7 +357,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     const {screen}=await refreshComputer();
     if(!screen.image)throw new Error('Ekran görüntüsü alınamadı; HopToDesk ekran iznini kontrol et.');
     const prompt=[
-      'Sen AI Studio içinde çalışan, PocketPC AI üzerinden Windows masaüstünü kullanan bir GUI ajanısın.',
+      'Sen AI Studio içindeki bağımsız bilgisayar kontrol ajanısın. Bu panel PocketPC ürününden ayrıdır; yalnızca kullanıcının eşleştirdiği masaüstünde izinli GUI eylemleri önerirsin.',
       'Görev için yalnızca bir sonraki güvenli GUI eylemini öner. Eylemi kendin çalıştırma.',
       'İzin verilen araçlar: mouse_move, mouse_drag, mouse_click, type_text, key_press.',
       'Terminal, komut satırı, PowerShell, script çalıştırma, dosya silme, program yükleme/kaldırma, güvenlik ayarlarını değiştirme, parola veya gizli bilgi okuma/gönderme önerme.',
@@ -430,6 +430,23 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   });
   $('pcNextAction').addEventListener('click',async()=>{
     setBusy(true);try{await proposeNextAction();}catch(error){reportError('AI sonraki adım önerisi',error);}
+    finally{setBusy(false);renderProposal();}
+  });
+  document.addEventListener('aistudio:computer-agent-request',async event=>{
+    const task=String(event.detail?.task||'').trim().slice(0,1200);
+    if(!task)return;
+    const requestedAgent=String(event.detail?.agentId||'orchestrator');
+    const allowedAgents=['orchestrator','ai-team','architect','builder','reviewer','planner','coder','researcher','tester','security','computer-control'];
+    const agentId=allowedAgents.includes(requestedAgent)?requestedAgent:'orchestrator';
+    const option=[...(permissionAgent?.options||[])].find(item=>item.value===agentId);
+    if(!option&&permissionAgent){const created=root.ownerDocument.createElement('option');created.value=agentId;created.textContent=agentId;permissionAgent.append(created);}
+    if(permissionAgent){permissionAgent.value=agentId;renderPermissionProfile();}
+    taskInput.value=task;
+    go('computerControl');
+    addAudit('Agent Orchestrator → Bilgisayar ajanı','Görev alındı',agentId+' · Ekran/eylem izinleri ayrıca kontrol ediliyor.','info');
+    setBusy(true);
+    try{await proposeNextAction();}
+    catch(error){reportError('Ajan bilgisayar isteği',error);}
     finally{setBusy(false);renderProposal();}
   });
   approveButton.addEventListener('click',async()=>{

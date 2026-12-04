@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { APINEX_CHAT_ENDPOINT, APINEX_DEFAULT_FREE_MODEL, APINEX_MODELS_ENDPOINT, extractApinexFreeModels, isFreeApinexModelId } from './apinex-provider.js';
 import { GEMINI_FREE_MODELS, GROQ_FREE_MODELS, ZAI_FREE_MODELS, MERKIUM_FREE_MODELS, NVIDIA_NIM_DEVELOPER_MODELS, REQUESTY_FREE_MODELS, isFreeApiProviderModel } from './free-api-providers.js';
 import { connectOpenShorts, callOpenShortsTool, validateOpenShortsSourceUrl } from './openshorts-mcp.js';
-import { mountSocialStudio } from './social-studio.js';
+import { OPTIONAL_MODULES, normalizeInstalledOptionalModules } from './optional-modules.js';
 import { mountAiPowerHub } from './ai-power-hub.js';
 import './ai-power-hub.css';
 import { runApiLocalCoderSequence } from './local-coder-api.js';
@@ -51,7 +51,9 @@ const DB = {
   codeFiles: 'ai-studio-code-files-v1',
   skills: 'ai-studio-skills-v1',
   pluginDownloads: 'ai-studio-plugin-repo-downloads-v1',
-  pluginInstallations: 'ai-studio-plugin-repo-installations-v1'
+  pluginInstallations: 'ai-studio-plugin-repo-installations-v1',
+  optionalModules: 'ai-studio-optional-modules-v1',
+  automationWorkflows: 'ai-studio-automation-workflows-v1'
 };
 const nativeApp = Capacitor.isNativePlatform();
 const MAX_OPENROUTER_CHAT_MODELS = 4;
@@ -113,6 +115,8 @@ let activeProjectId = '';
 let userPlugins = [];
 let downloadedPluginRepoIds = [];
 let installedPluginRepoIds = [];
+let installedOptionalModuleIds = [];
+const optionalModuleCleanups = new Map();
 let pendingMarketplaceArchiveId = '';
 let pendingMarketplaceInstallId = '';
 let activePluginLibraryTab = 'store';
@@ -726,9 +730,93 @@ function renderPluginMarketplace(){
       return '<article class="plugin-store-card"><div class="plugin-store-card-head"><div><h3>'+esc(item.name)+'</h3><small>'+esc(item.repository)+'</small></div><span class="plugin-store-kind">'+esc(kindLabel)+'</span></div><p>'+esc(item.description)+'</p><div class="plugin-store-card-meta"><span>'+esc(note)+'</span>'+(opened?'<span class="plugin-store-opened">ZIP bağlantısı açıldı</span>':'')+(installed?'<span class="plugin-store-opened">AI Studio’ya içerik kuruldu</span>':'')+'</div><div class="plugin-store-actions"><a class="plugin-store-download" data-plugin-download="'+esc(item.id)+'" href="'+esc(archive)+'" target="_blank" rel="noopener noreferrer">ZIP indir</a>'+installControl+'<a class="plugin-store-source" href="'+esc(item.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Kaynak</a></div></article>';
     }).join('');
   }
+  const optionalModuleCards=OPTIONAL_MODULES.map(item=>{
+    const installed=installedOptionalModuleIds.includes(item.id);
+    return '<article class="plugin-store-card plugin-built-in-card"><div class="plugin-store-card-head"><div><h3>'+esc(item.title)+'</h3><small>Resmî isteğe bağlı modül · ayrı yükleme</small></div><span class="plugin-store-kind">İsteğe bağlı</span></div><p>'+esc(item.description)+'</p><div class="plugin-store-card-meta"><span>'+(installed?'Kurulu ve etkin':'Varsayılan kurulumda bulunmuyor')+'</span></div><div class="plugin-store-actions"><button class="plugin-store-import" type="button" data-optional-module-action="'+(installed?'uninstall':'install')+'" data-optional-module-id="'+esc(item.id)+'">'+(installed?'Kaldır':'Yükle')+'</button>'+(installed?'<button class="plugin-store-source" type="button" data-optional-module-open="'+esc(item.id)+'">Aç</button>':'')+'</div></article>';
+  }).join('');
+  list.insertAdjacentHTML('afterbegin','<section class="plugin-built-in-modules"><div class="section-head"><div><div class="eyebrow">OFFICIAL OPTIONAL MODULES</div><h3>İsteğe bağlı modüller</h3></div><span class="pill">Varsayılan: 0 kurulu</span></div><div class="plugin-marketplace-list">'+optionalModuleCards+'</div></section>');
   const notice=$('pluginStoreNotice');
-  if(notice)notice.textContent=entries.length+' / 32 kaynak gösteriliyor · '+installedPluginRepoIds.length+' depo içeriğinden AI Studio’ya Skill/prompt kuruldu. ZIP’i indirdikten sonra “ZIP’i seç ve kur” düğmesiyle seç. Skill ve Plugin türündeki depolardan SKILL.md, agents/*.md, commands/*.md, prompts/*.md veya ai-studio.plugins.json metinleri aktarılabilir. Koleksiyon, MCP, CLI ve masaüstü paketleri yalnızca kaynak olarak görüntülenir.';
+  if(notice)notice.textContent=entries.length+' / 32 topluluk kaynağı · '+installedPluginRepoIds.length+' depo içeriği işlendi · '+installedOptionalModuleIds.length+'/'+OPTIONAL_MODULES.length+' isteğe bağlı modül kurulu. Resmî modüller yalnızca Yükle düğmesine basınca yüklenir; kaldırınca ekranları ve gezinme bağlantıları silinir. Topluluk ZIP dosyaları yalnızca güvenli metin/Skill içeriği olarak içe aktarılır.';
 }
+
+function dispatchOptionalModulesChanged(){
+  window.dispatchEvent(new CustomEvent('aistudio:optional-modules-changed',{detail:{installed:installedOptionalModuleIds.slice()}}));
+}
+async function mountOptionalModule(id){
+  if(optionalModuleCleanups.has(id))return true;
+  if(id==='social-media-studio'){
+    const {mountSocialStudio}=await import('./social-studio.js');
+    const cleanup=await mountSocialStudio({
+      generateText:async prompt=>{
+        const providerId=$('chatProvider').value||'gemini';
+        if(!providerIsReady(providerId)){openFirstRunSetup(providerId);throw new Error('Önce bir AI bağlantısı kur.');}
+        const freeOrLocal=providerId==='gemini'||providerId==='groq'||providerId==='ollama'||providerId==='device'||(providerId==='openrouter'&&isFreeOpenRouterModel(providerModel(providerId)))||(providerId==='apinex'&&isFreeApinexModelId(providerModel(providerId)));
+        if(!freeOrLocal)throw new Error('Social Media Studio yalnızca doğrulanmış ücretsiz veya yerel motorlarla çalışır.');
+        return callProvider(providerId,prompt,[]);
+      },
+      openShorts:{available:name=>openShortsToolNames.has(name),call:(name,args)=>requireOpenShortsTool(name,args)},
+      videoKeyStore:{isNative:nativeApp,get:()=>getSecret('runway'),save:key=>saveSecret('runway',key),remove:()=>deleteSecret('runway')},
+      go,notify:showToast,getAiMode:()=>($('chatProvider').selectedOptions[0]?.textContent||'Seçili AI modeli')
+    });
+    if(typeof cleanup!=='function'&&!document.getElementById('social'))throw new Error('Social Media Studio ekranı oluşturulamadı.');
+    optionalModuleCleanups.set(id,typeof cleanup==='function'?cleanup:()=>{});
+    return true;
+  }
+  if(id==='automation-center'){
+    const {mountAutomationCenter}=await import('./automation-center.js');
+    const cleanup=await mountAutomationCenter({
+      generateText:async prompt=>{
+        const providerId=$('chatProvider')?.value||'gemini';
+        if(!providerIsReady(providerId)){openFirstRunSetup(providerId);throw new Error('Önce hazır bir ücretsiz veya yerel AI motoru bağla.');}
+        const freeOrLocal=providerId==='gemini'||providerId==='groq'||providerId==='ollama'||providerId==='device'||(providerId==='openrouter'&&isFreeOpenRouterModel(providerModel(providerId)))||(providerId==='apinex'&&isFreeApinexModelId(providerModel(providerId)));
+        if(!freeOrLocal)throw new Error('Automation Center yalnızca doğrulanmış ücretsiz veya yerel motorlarla çalışır.');
+        return callProvider(providerId,prompt,[]);
+      },
+      scanPrompt:scanPromptBeforeSend,
+      readWorkflows:()=>getPref(DB.automationWorkflows,[]),
+      saveWorkflows:value=>setPref(DB.automationWorkflows,value),
+      notify:showToast,logActivity:logAgentActivity,
+      getAiMode:()=>($('chatProvider')?.selectedOptions[0]?.textContent||'Seçili AI modeli')
+    });
+    optionalModuleCleanups.set(id,typeof cleanup==='function'?cleanup:()=>{});
+    return true;
+  }
+  return false;
+}
+async function installOptionalModule(id){
+  if(!OPTIONAL_MODULES.some(item=>item.id===id))return;
+  if(!installedOptionalModuleIds.includes(id))installedOptionalModuleIds.push(id);
+  installedOptionalModuleIds=normalizeInstalledOptionalModules(installedOptionalModuleIds);
+  await setPref(DB.optionalModules,installedOptionalModuleIds);
+  try{
+    await mountOptionalModule(id);
+    dispatchOptionalModulesChanged();
+    renderPluginMarketplace();
+    showToast(OPTIONAL_MODULES.find(item=>item.id===id)?.title+' yüklendi.');
+  }catch(error){
+    installedOptionalModuleIds=installedOptionalModuleIds.filter(item=>item!==id);
+    await setPref(DB.optionalModules,installedOptionalModuleIds);
+    dispatchOptionalModulesChanged();renderPluginMarketplace();
+    showToast('Modül yüklenemedi: '+(error?.message||'Bilinmeyen hata'));
+  }
+}
+async function uninstallOptionalModule(id){
+  if(!OPTIONAL_MODULES.some(item=>item.id===id)||!installedOptionalModuleIds.includes(id))return;
+  optionalModuleCleanups.get(id)?.();optionalModuleCleanups.delete(id);
+  installedOptionalModuleIds=installedOptionalModuleIds.filter(item=>item!==id);
+  await setPref(DB.optionalModules,installedOptionalModuleIds);
+  dispatchOptionalModulesChanged();renderPluginMarketplace();
+  showToast(OPTIONAL_MODULES.find(item=>item.id===id)?.title+' kaldırıldı.');
+}
+async function mountInstalledOptionalModules(){
+  installedOptionalModuleIds=normalizeInstalledOptionalModules(await getPref(DB.optionalModules,[]));
+  await setPref(DB.optionalModules,installedOptionalModuleIds);
+  dispatchOptionalModulesChanged();
+  for(const id of installedOptionalModuleIds){
+    try{await mountOptionalModule(id);}catch(error){console.warn('Optional module unavailable:',id,error);}
+  }
+}
+
 async function installMarketplaceArchive(file,id){
   const item=getPluginRepositoryById(id);
   if(!item||!['skill','plugin'].includes(item.kind)||!getPluginRepositoryArchiveUrl(id)||!file)return;
@@ -2082,6 +2170,15 @@ async function clearAllLocal(){if(!confirm('Proje notları, sohbet, özel eklent
 function copyText(text){if(navigator.clipboard?.writeText){navigator.clipboard.writeText(text).then(()=>showToast('Kopyalandı.')).catch(()=>fallbackCopy(text));}else fallbackCopy(text);}
 function fallbackCopy(text){const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.append(t);t.select();try{document.execCommand('copy');showToast('Kopyalandı.');}catch(_){showToast('Kopyalanamadı; dosya olarak dışa aktarabilirsin.');}t.remove();}
 document.addEventListener('click',async e=>{
+  const optionalModuleAction=e.target.closest('[data-optional-module-action]');
+  if(optionalModuleAction){
+    const id=optionalModuleAction.dataset.optionalModuleId;
+    if(optionalModuleAction.dataset.optionalModuleAction==='install')await installOptionalModule(id);
+    else await uninstallOptionalModule(id);
+    return;
+  }
+  const optionalModuleOpen=e.target.closest('[data-optional-module-open]');
+  if(optionalModuleOpen){const item=OPTIONAL_MODULES.find(module=>module.id===optionalModuleOpen.dataset.optionalModuleOpen);if(item)go(item.screenId);return;}
   const firstRunButton=e.target.closest('[data-first-run-setup]');
   if(firstRunButton){openFirstRunSetup(firstRunButton.dataset.firstRunSetup);return;}
   const projectTemplate=e.target.closest('[data-project-template]');
@@ -2363,20 +2460,9 @@ async function init(){
     if(settings.models.openrouter==='openai/gpt-5-mini')settings.models.openrouter='openrouter/free';if(!isFreeApinexModelId(settings.models.apinex))settings.models.apinex=APINEX_DEFAULT_FREE_MODEL;const savedTeam=Array.isArray(settings.team)?settings.team:null;settings.team=normalizeTeamSelection(settings.team||defaultSettings.team,Object.keys(providers));if(savedTeam&&LEGACY_FULL_TEAM.every(id=>settings.team.includes(id))&&!settings.team.includes('device'))settings.team.push('device');settings.vaultBaseUrl=typeof settings.vaultBaseUrl==='string'?settings.vaultBaseUrl.slice(0,500):'';settings.localCoderEngine=['auto','device','api','ollama'].includes(settings.localCoderEngine)?settings.localCoderEngine:'auto';settings.localCoderApiProvider=providers[settings.localCoderApiProvider]&&settings.localCoderApiProvider!=='ollama'?settings.localCoderApiProvider:'openai';if(settings.ollamaUrl==='http://192.168.1.100:11434')settings.ollamaUrl='';}catch(_){}
   try{await setPref(DB.settings,settings);}catch(_){}
   if(!nativeApp){showToast('Tarayıcıda API anahtarları yalnızca açık oturumda tutulur.');}
-  await initKeys();await initOpenShortsKey(); projectList=await getPref(DB.projects,[]);activeProjectId=await getPref(DB.activeProject,'');chatHistory=await getPref(DB.chat,[]);const savedThreadState=await getPref(DB.threads,{});chatThreads=Array.isArray(savedThreadState?.items)?savedThreadState.items:[];downloadedPluginRepoIds=(await getPref(DB.pluginDownloads,[])).filter(id=>getPluginRepositoryById(id)?.repository);installedPluginRepoIds=(await getPref(DB.pluginInstallations,[])).filter(id=>getPluginRepositoryById(id)?.repository);activeChatThreadId=typeof savedThreadState?.activeId==='string'?savedThreadState.activeId:'';userPlugins=await getPref(DB.plugins,[]);const storedSkills=await getPref(DB.skills,{});customSkills=(Array.isArray(storedSkills?.customSkills)?storedSkills.customSkills:[]).map(skill=>normalizeSkill(skill)).filter(Boolean).slice(-100);skillLibrary=[...SKILL_CATALOG,...customSkills];skillProfileId=storedSkills?.profileId==='custom'?'custom':(SKILL_PROFILES[storedSkills?.profileId]?storedSkills.profileId:'karpathy');const validSkillIds=new Set(skillLibrary.map(skill=>skill.id));selectedSkillIds=(Array.isArray(storedSkills?.selectedSkillIds)?storedSkills.selectedSkillIds:[]).filter(id=>validSkillIds.has(id)).slice(0,MAX_SELECTED_SKILLS);if(!selectedSkillIds.length)selectedSkillIds=getProfileSkillIds(skillProfileId);reusableSnippets=await getPref(DB.snippets,[]);agentActivity=await getPref(DB.activity,[]);agentMemoryRecords=normalizeProjectMemoryRecords(await getPref(DB.agentMemory,[]));codeFiles=normalizeCodeFileList(await getPref(DB.codeFiles,[]),true);if(!codeFiles.length)codeFiles=[makeCodeFile()];activeCodeFileId=codeFiles[0].id;await setPref(DB.codeFiles,codeFiles);
+  await initKeys();await initOpenShortsKey(); projectList=await getPref(DB.projects,[]);activeProjectId=await getPref(DB.activeProject,'');chatHistory=await getPref(DB.chat,[]);const savedThreadState=await getPref(DB.threads,{});chatThreads=Array.isArray(savedThreadState?.items)?savedThreadState.items:[];downloadedPluginRepoIds=(await getPref(DB.pluginDownloads,[])).filter(id=>getPluginRepositoryById(id)?.repository);installedPluginRepoIds=(await getPref(DB.pluginInstallations,[])).filter(id=>getPluginRepositoryById(id)?.repository);installedOptionalModuleIds=normalizeInstalledOptionalModules(await getPref(DB.optionalModules,[]));activeChatThreadId=typeof savedThreadState?.activeId==='string'?savedThreadState.activeId:'';userPlugins=await getPref(DB.plugins,[]);const storedSkills=await getPref(DB.skills,{});customSkills=(Array.isArray(storedSkills?.customSkills)?storedSkills.customSkills:[]).map(skill=>normalizeSkill(skill)).filter(Boolean).slice(-100);skillLibrary=[...SKILL_CATALOG,...customSkills];skillProfileId=storedSkills?.profileId==='custom'?'custom':(SKILL_PROFILES[storedSkills?.profileId]?storedSkills.profileId:'karpathy');const validSkillIds=new Set(skillLibrary.map(skill=>skill.id));selectedSkillIds=(Array.isArray(storedSkills?.selectedSkillIds)?storedSkills.selectedSkillIds:[]).filter(id=>validSkillIds.has(id)).slice(0,MAX_SELECTED_SKILLS);if(!selectedSkillIds.length)selectedSkillIds=getProfileSkillIds(skillProfileId);reusableSnippets=await getPref(DB.snippets,[]);agentActivity=await getPref(DB.activity,[]);agentMemoryRecords=normalizeProjectMemoryRecords(await getPref(DB.agentMemory,[]));codeFiles=normalizeCodeFileList(await getPref(DB.codeFiles,[]),true);if(!codeFiles.length)codeFiles=[makeCodeFile()];activeCodeFileId=codeFiles[0].id;await setPref(DB.codeFiles,codeFiles);
   if(!Array.isArray(projectList))projectList=[];if(!projectList.some(p=>p&&p.id===activeProjectId))activeProjectId=projectList[0]?.id||'';await setPref(DB.activeProject,activeProjectId);if(!Array.isArray(chatHistory))chatHistory=[];if(!Array.isArray(userPlugins))userPlugins=[];if(!Array.isArray(reusableSnippets))reusableSnippets=[];if(!Array.isArray(agentActivity))agentActivity=[];
-  await ensureChatThreads();renderProviderCards();renderProjects();renderChat();renderSidebarChats();renderBuiltinTools();renderPlugins();renderComposerPlugins();renderOpenShortsPanel();await mountSocialStudio({
-    generateText:async prompt=>{
-      const providerId=$('chatProvider').value||'gemini';
-      if(!providerIsReady(providerId)){openFirstRunSetup(providerId);throw new Error('Önce bir AI bağlantısı kur.');}
-      const freeOrLocal=providerId==='gemini'||providerId==='groq'||providerId==='ollama'||providerId==='device'||(providerId==='openrouter'&&isFreeOpenRouterModel(providerModel(providerId)))||(providerId==='apinex'&&isFreeApinexModelId(providerModel(providerId)));
-      if(!freeOrLocal)throw new Error('Social Studio yalnızca Gemini, Groq, APInex free/*, OpenRouter :free veya yerel Ollama/GGUF modeliyle çalışır. Ücretli sağlayıcı çağrısı yapılmadı.');
-      return callProvider(providerId,prompt,[]);
-    },
-    openShorts:{available:name=>openShortsToolNames.has(name),call:(name,args)=>requireOpenShortsTool(name,args)},
-    videoKeyStore:{isNative:nativeApp,get:()=>getSecret('runway'),save:key=>saveSecret('runway',key),remove:()=>deleteSecret('runway')},
-    go,notify:showToast,getAiMode:()=>($('chatProvider').selectedOptions[0]?.textContent||'Seçili AI modeli')
-  });
+  await ensureChatThreads();renderProviderCards();renderProjects();renderChat();renderSidebarChats();renderBuiltinTools();renderPlugins();renderComposerPlugins();renderOpenShortsPanel();
   await mountAiPowerHub({
     root:$('tools'),getSettings:()=>settings,saveSettings:()=>setPref(DB.settings,settings),
     getSkillSelection:()=>({skills:skillLibrary,preferredSkillIds:selectedSkillIds}),
@@ -2384,7 +2470,8 @@ async function init(){
     getSecret,saveSecret,deleteSecret,isDemo:()=>false,notify:showToast,
     logActivity:logAgentActivity,go,getDeviceInfo:()=>deviceLocalState?.device||null,nativeApp,getSystemPrompt:()=>settings.systemPrompt
   });
-  await mountComputerControl({root:$('computerControlPanel'),callProvider,getProviderId:()=> $('chatProvider')?.value||'gemini',getSecret,saveSecret,deleteSecret,nativeApp,scanPrompt:scanPromptBeforeSend,logActivity:logAgentActivity});
+  await mountInstalledOptionalModules();
+  await mountComputerControl({root:$('computerControlPanel'),callProvider,getProviderId:()=> $('chatProvider')?.value||'gemini',getSecret,saveSecret,deleteSecret,nativeApp,scanPrompt:scanPromptBeforeSend,logActivity:logAgentActivity,go});
   renderSkillLibrary();renderPluginMarketplace();renderReuseCatalog();renderSnippetVault();renderAgentActivity();renderAgentSystems();loadActiveCodeFile();
   await mountCodeMode({
     root:$('codeModePanel'),callProvider,

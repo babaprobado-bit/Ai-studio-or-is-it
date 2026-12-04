@@ -40,6 +40,9 @@ jobs:
       - name: Test hybrid Local Coder routing
         working-directory: AI-Studio
         run: npm run test:local-coder-router
+      - name: Test optional Plugin Market modules
+        working-directory: AI-Studio
+        run: npm run test:optional-modules
       - name: Build web UI
         working-directory: AI-Studio
         run: npm run build

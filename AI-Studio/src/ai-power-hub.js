@@ -59,7 +59,7 @@ export async function mountAiPowerHub(options={}){
       '<div class="ai-power-heading"><div><div class="eyebrow">MULTI-AGENT ORCHESTRATOR</div><h3>AI Swarm</h3><p>Görevi uzman ajanlara böl, paralel çalıştır, ortak panoda bulguları paylaş ve sonuçları birleştir.</p></div><span class="pill">En fazla 10 ajan</span></div>'+
       '<label class="field-label" for="swarmTask">Ana görev</label><textarea id="swarmTask" class="input" rows="3" maxlength="3000" placeholder="Ajanların birlikte incelemesini istediğin görevi yaz..."></textarea>'+
       '<div class="ai-power-options"><label class="field-label" for="swarmAgentLimit">Ajan sayısı<select id="swarmAgentLimit" class="input"></select></label><label class="field-label" for="swarmConcurrency">Paralel çalışma<select id="swarmConcurrency" class="input"><option value="1">1 eşzamanlı</option><option value="2">2 eşzamanlı</option><option value="3">3 eşzamanlı</option><option value="4">4 eşzamanlı</option></select></label><div class="ai-power-call-budget"><span>Hesaplanan çağrı bütçesi</span><strong id="swarmCallBudget">5 beklenen · en fazla 8</strong><small id="swarmTeamState">Hazır motorlar kontrol ediliyor…</small></div></div>'+
-      '<div class="row-actions"><button type="button" class="btn primary" id="swarmRun">Swarm çalıştır</button><span class="grow"></span><span class="fineprint" id="swarmStatus" role="status">Gerçek model modu ve en az iki hazır AI motoru gerekir.</span></div>'+
+      '<div class="row-actions"><button type="button" class="btn primary" id="swarmRun">Swarm çalıştır</button><button type="button" class="btn secondary" id="swarmComputerRequest">Bilgisayar ajanına gönder</button><span class="grow"></span><span class="fineprint" id="swarmStatus" role="status">Gerçek model modu ve en az iki hazır AI motoru gerekir.</span></div>'+
       '<div id="swarmBoard" class="ai-power-board" aria-live="polite"><p class="fineprint">Ajan ilerlemesi ve ortak pano notları burada görünür.</p></div><div id="swarmResults" class="stack"></div>'+
       '<p class="fineprint">Swarm plan ve kod önerisi üretir; otomatik dosya yazmaz, komut çalıştırmaz ve test sonucu uydurmaz. API çağrıları model kotası kullanabilir.</p></section>'+
     '<section class="ai-power-panel" data-power-panel="plugins" hidden>'+
@@ -138,6 +138,14 @@ export async function mountAiPowerHub(options={}){
   $('swarmConcurrency').value=String(settings.swarmConcurrency);
   $('swarmAgentLimit').addEventListener('change',async()=>{settings.swarmMaxAgents=clamp($('swarmAgentLimit').value,2,10,3);await save();renderSwarmBudget();});
   $('swarmConcurrency').addEventListener('change',async()=>{settings.swarmConcurrency=clamp($('swarmConcurrency').value,1,4,2);await save();renderSwarmBudget();});
+  $('swarmComputerRequest').addEventListener('click',()=>{
+    const task=$('swarmTask').value.trim();
+    if(!task){setStatus('swarmStatus','Önce bilgisayar ajanına gönderilecek görevi yaz.','error');return;}
+    if(!window.confirm('Görev, AI Studio bilgisayar kontrol panelindeki seçili ajan profiline gönderilecek. Ekranı okuma izni ve her eylem için ayrı Onayla/Uygula adımları geçerlidir. Devam?'))return;
+    document.dispatchEvent(new CustomEvent('aistudio:computer-agent-request',{detail:{task,agentId:'orchestrator'}}));
+    go('computerControl');
+    setStatus('swarmStatus','Görev bilgisayar ajanına aktarıldı. İzin profili ve bağlantı kontrol edilecek.');
+  });
   $('swarmRun').addEventListener('click',async()=>{
     const task=$('swarmTask').value.trim(),team=getConfiguredTeam();
     if(isDemo()){setStatus('swarmStatus','Demo modu açık. Gerçek Swarm için Demo modunu kapat.','error');return;}
