@@ -88,6 +88,7 @@ const defaultSettings = {
   ollamaUrl: '',
   ollamaModel: 'qwen2.5-coder:1.5b',
   localCoderEngine: 'auto',
+  localCoderHybridV1: false,
   localCoderApiProvider: 'openai',
   shareReusableContext: false,
   shareVaultContext: false,
@@ -1304,7 +1305,7 @@ function syncAiTeamProviderUI(){
   if($('dashboard'))updateDashboard();
 }
 async function refreshDeviceLocalModels(quiet=false){
-  if(!nativeApp){deviceLocalState=null;if(settings.localCoderEngine==='device'){settings.localCoderEngine='ollama';await setPref(DB.settings,settings);}renderDeviceLocalModelManager();syncAiTeamProviderUI();return null;}
+  if(!nativeApp){deviceLocalState=null;if(settings.localCoderEngine==='device'){settings.localCoderEngine='auto';await setPref(DB.settings,settings);}renderDeviceLocalModelManager();syncAiTeamProviderUI();return null;}
   try{
     deviceLocalState=await deviceLocalCoder.refresh();
     if(!deviceLocalState.device?.supported&&settings.localCoderEngine==='device'){settings.localCoderEngine='ollama';await setPref(DB.settings,settings);}
@@ -2357,9 +2358,9 @@ async function prepareBrowserFeatures(){
 }
 async function init(){
   mountStudioNavigation({go});
-  try{settings={...clone(defaultSettings),...(await getPref(DB.settings,{}))};settings.demoMode=false;settings.models={...clone(defaultSettings.models),...(settings.models||{})};
+  try{const storedSettings=await getPref(DB.settings,{});settings={...clone(defaultSettings),...(storedSettings||{})};if(storedSettings?.localCoderHybridV1!==true){if(settings.localCoderEngine==='ollama')settings.localCoderEngine='auto';settings.localCoderHybridV1=true;}settings.demoMode=false;settings.models={...clone(defaultSettings.models),...(settings.models||{})};
     normalizeSharedSettingRules(settings);
-    if(settings.models.openrouter==='openai/gpt-5-mini')settings.models.openrouter='openrouter/free';if(!isFreeApinexModelId(settings.models.apinex))settings.models.apinex=APINEX_DEFAULT_FREE_MODEL;const savedTeam=Array.isArray(settings.team)?settings.team:null;settings.team=normalizeTeamSelection(settings.team||defaultSettings.team,Object.keys(providers));if(savedTeam&&LEGACY_FULL_TEAM.every(id=>settings.team.includes(id))&&!settings.team.includes('device'))settings.team.push('device');settings.vaultBaseUrl=typeof settings.vaultBaseUrl==='string'?settings.vaultBaseUrl.slice(0,500):'';settings.localCoderEngine=['device','api'].includes(settings.localCoderEngine)?settings.localCoderEngine:'ollama';settings.localCoderApiProvider=providers[settings.localCoderApiProvider]&&settings.localCoderApiProvider!=='ollama'?settings.localCoderApiProvider:'openai';if(settings.ollamaUrl==='http://192.168.1.100:11434')settings.ollamaUrl='';}catch(_){}
+    if(settings.models.openrouter==='openai/gpt-5-mini')settings.models.openrouter='openrouter/free';if(!isFreeApinexModelId(settings.models.apinex))settings.models.apinex=APINEX_DEFAULT_FREE_MODEL;const savedTeam=Array.isArray(settings.team)?settings.team:null;settings.team=normalizeTeamSelection(settings.team||defaultSettings.team,Object.keys(providers));if(savedTeam&&LEGACY_FULL_TEAM.every(id=>settings.team.includes(id))&&!settings.team.includes('device'))settings.team.push('device');settings.vaultBaseUrl=typeof settings.vaultBaseUrl==='string'?settings.vaultBaseUrl.slice(0,500):'';settings.localCoderEngine=['auto','device','api','ollama'].includes(settings.localCoderEngine)?settings.localCoderEngine:'auto';settings.localCoderApiProvider=providers[settings.localCoderApiProvider]&&settings.localCoderApiProvider!=='ollama'?settings.localCoderApiProvider:'openai';if(settings.ollamaUrl==='http://192.168.1.100:11434')settings.ollamaUrl='';}catch(_){}
   try{await setPref(DB.settings,settings);}catch(_){}
   if(!nativeApp){showToast('Tarayıcıda API anahtarları yalnızca açık oturumda tutulur.');}
   await initKeys();await initOpenShortsKey(); projectList=await getPref(DB.projects,[]);activeProjectId=await getPref(DB.activeProject,'');chatHistory=await getPref(DB.chat,[]);const savedThreadState=await getPref(DB.threads,{});chatThreads=Array.isArray(savedThreadState?.items)?savedThreadState.items:[];downloadedPluginRepoIds=(await getPref(DB.pluginDownloads,[])).filter(id=>getPluginRepositoryById(id)?.repository);installedPluginRepoIds=(await getPref(DB.pluginInstallations,[])).filter(id=>getPluginRepositoryById(id)?.repository);activeChatThreadId=typeof savedThreadState?.activeId==='string'?savedThreadState.activeId:'';userPlugins=await getPref(DB.plugins,[]);const storedSkills=await getPref(DB.skills,{});customSkills=(Array.isArray(storedSkills?.customSkills)?storedSkills.customSkills:[]).map(skill=>normalizeSkill(skill)).filter(Boolean).slice(-100);skillLibrary=[...SKILL_CATALOG,...customSkills];skillProfileId=storedSkills?.profileId==='custom'?'custom':(SKILL_PROFILES[storedSkills?.profileId]?storedSkills.profileId:'karpathy');const validSkillIds=new Set(skillLibrary.map(skill=>skill.id));selectedSkillIds=(Array.isArray(storedSkills?.selectedSkillIds)?storedSkills.selectedSkillIds:[]).filter(id=>validSkillIds.has(id)).slice(0,MAX_SELECTED_SKILLS);if(!selectedSkillIds.length)selectedSkillIds=getProfileSkillIds(skillProfileId);reusableSnippets=await getPref(DB.snippets,[]);agentActivity=await getPref(DB.activity,[]);agentMemoryRecords=normalizeProjectMemoryRecords(await getPref(DB.agentMemory,[]));codeFiles=normalizeCodeFileList(await getPref(DB.codeFiles,[]),true);if(!codeFiles.length)codeFiles=[makeCodeFile()];activeCodeFileId=codeFiles[0].id;await setPref(DB.codeFiles,codeFiles);
