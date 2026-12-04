@@ -13,7 +13,7 @@ const ROLE_ALIASES = Object.freeze({
   auditor: ['auditor','audit','son denetçi','son denetci']
 });
 const normalize = value => String(value ?? '').trim().toLocaleLowerCase('tr-TR').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
-const aliases = new Map(Object.entries(ROLE_ALIASES).flatMap(([id, values]) => [[id,id],...values.map(value=>[normalize(value),id]]));
+const aliases = new Map(Object.entries(ROLE_ALIASES).flatMap(([id, values]) => [[id,id],...values.map(value=>[normalize(value),id])]));
 export function normalizeAgentRoleOverrides(values,{maxRoles=10}={}) {
   const list=(Array.isArray(values)?values:String(values??'').split(',')).flatMap(value=>String(value??'').split(',')).map(value=>value.trim()).filter(Boolean);
   const roles=[],invalidValues=[];

@@ -12,7 +12,7 @@ assert.match(ui,/background:#111a2d!important;color:var\(--text\)!important/,'Pl
 for(const id of ['pcPermissionAgent','pcPermissionScreen','pcPermissionMouse','pcPermissionKeyboard','pcPermissionText'])assert.match(html,new RegExp('id=\"'+id+'\"'));
 assert.match(html,/AI STUDIO · COMPUTER CONTROL/);assert.doesNotMatch(html,/POCKETPC AI · DESKTOP VIEW/);
 assert.match(nav,/\['agents','Ajanlar'/);assert.doesNotMatch(nav,/\['social'|\['automation'/);assert.match(sidebar,/ECC Skills/);assert.match(sidebar,/Agent Orchestrator/);assert.match(sidebar,/Plugin Market & MCP/);assert.match(nav,/Social Media Studio/);assert.match(nav,/Automation Center/);
-assert.doesNotMatch(sidebar,/Creator Studio|Automation Center/);assert.match(nav,/göreve özel ajanlar ekle ve görev dağılımını kendin değiştir/i);
+assert.match(sidebar,/const OPTIONAL_NAV/);assert.match(sidebar,/'social-media-studio'/);assert.match(sidebar,/'automation-center'/);assert.match(sidebar,/installedOptionalModules\.map/);assert.match(nav,/göreve özel ajanlar ekle ve görev dağılımını kendin değiştir/i);
 assert.match(computer,/requireComputerPermission\('screen'\)/);assert.match(computer,/requireComputerPermission\(permissionForTool\(tool\),proposal.permissionAgentId/);assert.match(computer,/permissionAgentId};/);
 assert.match(computer,/aistudio:computer-agent-request/,'Agent Orchestrator must be able to route a task to the computer-control agent');
 assert.match(html,/value="orchestrator"/,'Agent Orchestrator must have its own permission profile');
