@@ -6,7 +6,25 @@ import {selectSkillsForTask,buildTaskSkillContext,refreshTaskSkillContext,resolv
 import {createAgentHookBus} from '../src/agent-hooks.js';
 import {createProjectMemoryRecord,normalizeProjectMemoryRecords,findRelevantProjectMemories,buildProjectMemoryContext,createProjectMemoryBackup,restoreProjectMemoryBackup} from '../src/agent-memory.js';
 import {scanAgentContent} from '../src/agent-shield.js';
-import {runAgentSwarm,parseSkillNeeds,fallbackSwarmTasks,resolveSwarmProviderCallLimit,buildSwarmPlanPrompt} from '../src/agent-swarm.js';
+import {runAgentSwarm,parseSkillNeeds,fallbackSwarmTasks,resolveSwarmProviderCallLimit,buildSwarmPlanPrompt,applyManualAgentRoleOverrides} from '../src/agent-swarm.js';
+import {normalizeAgentRoleOverrides,mergeAgentRoleOverrides} from '../src/agent-role-overrides.js';
+const manualPins=normalizeAgentRoleOverrides(['mimar','builder','testçi','unknown']);
+assert.deepEqual(manualPins.roles,['architect','builder','tester']);
+assert.deepEqual(manualPins.invalidValues,['unknown']);
+const roleMerge=mergeAgentRoleOverrides({suggestedRoles:['architect','builder','tester','reviewer'],pinnedRoles:['security','integrator'],excludedRoles:['reviewer','security'],requiredRoles:['security'],maxRoles:5});
+assert.deepEqual(roleMerge.suggestedRoles,['security','integrator','architect','builder','tester']);
+assert.deepEqual(roleMerge.excludedRoles,['reviewer']);
+assert.deepEqual(roleMerge.ignoredRequiredExclusions,['security']);
+const overriddenPlan=applyManualAgentRoleOverrides({tasks:[
+ {id:'implement',title:'Implement',role:'builder',objective:'Build feature'},
+ {id:'review',title:'Review',role:'reviewer',objective:'Review result'},
+ {id:'optimize',title:'Optimize',role:'optimizer',objective:'Tune performance'}
+]},{task:'Create a project',maxTasks:4,pinnedRoles:['security','researcher'],excludedRoles:['optimizer']});
+assert.deepEqual(overriddenPlan.manualRoleOverrides.pinnedRoles,['security','researcher']);
+assert.deepEqual(overriddenPlan.manualRoleOverrides.excludedRoles,['optimizer']);
+assert.ok(overriddenPlan.tasks.some(item=>item.role==='security'),'manually added security specialist must be present');
+assert.ok(overriddenPlan.tasks.some(item=>item.role==='researcher'),'manually added researcher must be present');
+assert.ok(!overriddenPlan.tasks.some(item=>item.role==='optimizer'),'excluded expert role must be removed');
 const basic='Merhaba, nasılsın?';
 const complex='Plan a multi-agent architecture. Implement orchestration and project memory. Add hooks and security checks, write tests, update docs, then verify the workflow.';
 assert.ok(scoreTaskComplexity(complex)>scoreTaskComplexity(basic));

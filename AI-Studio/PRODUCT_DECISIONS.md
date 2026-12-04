@@ -27,7 +27,7 @@ These optional modules must not be treated as default core modules. Plugin Marke
 
 ## Selected operating modes
 
-- **Agent Orchestrator: B** — automatic task routing with user override.
+- **Agent Orchestrator: B** — automatic task routing with per-run manual expert-role additions and exclusions; security review remains mandatory on security-sensitive tasks.
 - **ECC Skills: B** — automatic Skill selection plus manual add/remove and pin/exclude controls.
 - **Local Coder: B** — hybrid local + API engines; choose by task suitability, while allowing a manual engine override. API calls must retain the existing user-consent step.
 - **AI Studio computer control: C** — both a dedicated control panel and agent-accessible capabilities.

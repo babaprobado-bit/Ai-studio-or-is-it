@@ -479,7 +479,9 @@
           <p class="fineprint">Gerçek sağlayıcı istekleri merkezi sınırda sayılır. Planlama ve son sentez için birer çağrı korunur; sınır dolarsa tamamlanan ajan sonuçları saklanır. Yalnızca ücretsiz izinden geçen sağlayıcılar veya yerel motorlar kullanılır.</p>
           <div class="row-actions"><label class="field-label" for="agentSkillPins">Bu çalıştırmada sabitle (Skill adı veya ID)</label><input id="agentSkillPins" class="input" maxlength="500" placeholder="ECC Agent Security, sp-test-first"></div>
           <div class="row-actions"><label class="field-label" for="agentSkillExcludes">Bu çalıştırmada hariç tut</label><input id="agentSkillExcludes" class="input" maxlength="500" placeholder="sp-docs-sync, karpathy-guidelines"></div>
-          <p class="fineprint">Virgülle ayır. Bu seçimler yalnızca bir sonraki Agent Swarm çalıştırmasında geçerlidir; Skill profillerini değiştirmez. Sekiz Skill ve karakter sınırı korunur. Aşama ile uyuşmayan sabitlemeler uygulanmaz.</p>
+          <div class="row-actions"><label class="field-label" for="agentRolePins">Bu çalıştırmada uzman ekle (rol adı)</label><input id="agentRolePins" class="input" maxlength="300" placeholder="researcher, integrator, auditor"></div>
+          <div class="row-actions"><label class="field-label" for="agentRoleExcludes">Bu çalıştırmada rol hariç tut</label><input id="agentRoleExcludes" class="input" maxlength="300" placeholder="optimizer, documenter"></div>
+          <p class="fineprint">Skill ve ajan rolleri bu çalıştırmaya özeldir. Otomatik roller korunur; elle eklediklerin uzman planına eklenir. Güvenlik incelemesi gereken görevlerde güvenlik rolü zorunlu kalır.</p>
           <div class="divider"></div>
           <label class="team-check"><input id="agentMemoryEnabled" type="checkbox" checked> Proje hafızasını bu cihazda etkinleştir</label>
           <label class="team-check"><input id="shareAgentMemory" type="checkbox"> Eşleşen hafıza kayıtlarını seçili AI modeline gönder</label>

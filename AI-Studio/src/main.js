@@ -7,6 +7,7 @@ import { mountAiPowerHub } from './ai-power-hub.js';
 import './ai-power-hub.css';
 import { runApiLocalCoderSequence } from './local-coder-api.js';
 import { resolveLocalCoderRoute } from './local-coder-router.js';
+import { normalizeAgentRoleOverrides, mergeAgentRoleOverrides } from './agent-role-overrides.js';
 import { normalizeTeamSelection, normalizeOpenAiEndpoint, normalizeOllamaEndpoint, confirmTeamLiveCalls, runParallelTeamCalls, runSequentialTeamCalls } from './ai-team.js';
 import { DeviceLocalCoder, DEVICE_MODEL_CATALOG, assessDeviceModel, formatModelBytes } from './device-local-coder.js';
 import { Preferences } from '@capacitor/preferences';
@@ -1059,14 +1060,21 @@ async function submitChat(prompt,providerId,{forceSwarm=false}={}){
       const invalidSkillNames=[...pinResolution.invalidValues,...excludeResolution.invalidValues];
       if(invalidSkillNames.length)showToast('Tanımadığım Skill adları yok sayıldı: '+invalidSkillNames.slice(0,3).join(', '));
       const skillOverrideSummary=(pinnedSkillIds.length?'\nSabitlenecek Skill: '+pinnedSkillIds.length:'')+(excludedSkillIds.length?'\nHariç tutulacak Skill: '+excludedSkillIds.length:'');
-      const approved=confirm((forceSwarm?'AI Team otomatik görevlendirme':'Otomatik uzman ataması')+': '+decision.score+'/100. Koordinatör: '+providers[providerId].name+'. Hazır model havuzu: '+pool.length+' motor. Her görev için uzman ve farklı yedek model otomatik seçilir.\n\nBeklenen istek: '+budget.expected+'. Önerilen üst sınır: '+budget.maximumWithRetries+'. Kesin sınır: '+maxProviderCalls+' gerçek istek. Yedek devralması da bu sınıra dahildir.\n\nBaşlatılsın mı?');
+      const rolePinResolution=normalizeAgentRoleOverrides(($('agentRolePins')?.value||'').split(','));
+      const roleExcludeResolution=normalizeAgentRoleOverrides(($('agentRoleExcludes')?.value||'').split(','));
+      const roleOverrides=mergeAgentRoleOverrides({suggestedRoles:decision.roles,pinnedRoles:rolePinResolution.roles,excludedRoles:roleExcludeResolution.roles,requiredRoles:decision.intent.requiresSecurityReview?['security']:[],maxRoles:workerCount});
+      const invalidRoleNames=[...rolePinResolution.invalidValues,...roleExcludeResolution.invalidValues];
+      if(invalidRoleNames.length)showToast('Tanımadığım ajan rolleri yok sayıldı: '+invalidRoleNames.slice(0,3).join(', '));
+      if(roleOverrides.ignoredRequiredExclusions.length)showToast('Güvenlik incelemesi gereken görevde güvenlik rolü zorunlu tutuldu.');
+      const roleOverrideSummary=(rolePinResolution.roles.length?'\nElle eklenen roller: '+rolePinResolution.roles.join(', '):'')+(roleExcludeResolution.roles.length?'\nHariç tutulacak roller: '+roleOverrides.excludedRoles.join(', '):'');
+      const approved=confirm((forceSwarm?'AI Team otomatik görevlendirme':'Otomatik uzman ataması')+': '+decision.score+'/100. Koordinatör: '+providers[providerId].name+'. Hazır model havuzu: '+pool.length+' motor. Her görev için uzman ve farklı yedek model otomatik seçilir.'+skillOverrideSummary+roleOverrideSummary+'\n\nBeklenen istek: '+budget.expected+'. Önerilen üst sınır: '+budget.maximumWithRetries+'. Kesin sınır: '+maxProviderCalls+' gerçek istek. Yedek devralması da bu sınıra dahildir.\n\nBaşlatılsın mı?');
       if(approved){
         loading.querySelector('p').textContent='Görev uzman ajanlara dağıtılıyor…';
         const result=await runAgentSwarm({
           providerIds:pool,task:text,history:chatContext().slice(0,-1),maxAgents:workerCount,maxProviderCalls,
           skills:skillLibrary,preferredSkillIds:selectedSkillIds,pinnedSkillIds,excludedSkillIds,
           maxConcurrency:nativeApp?2:3,isNative:nativeApp,deviceInfo:deviceLocalState?.device||null,
-          shieldEnabled:settings.agentShieldEnabled!==false,suggestedRoles:decision.roles,
+          shieldEnabled:settings.agentShieldEnabled!==false,suggestedRoles:roleOverrides.suggestedRoles,pinnedRoles:roleOverrides.pinnedRoles,excludedRoles:roleOverrides.excludedRoles,
           callProvider:(id,prompt,history)=>callProvider(id,prompt,history,{includeTaskSkills:false}),assignProviders:assignAgentProviders,
           onEvent:async event=>{
             if(event.type==='assignment_made')await logAgentActivity('Uzman ataması · '+event.taskId,'Ana + yedek',providers[event.providerId]?.name+' → yedek: '+(providers[event.backupProviderId]?.name||'yok')+' · '+event.roleGroup+' · '+(event.reason||''));
@@ -1083,7 +1091,7 @@ async function submitChat(prompt,providerId,{forceSwarm=false}={}){
           }
         });
         answer=result.summary;answerProvider='AI Studio Agent Swarm';
-        if($('agentSkillPins'))$('agentSkillPins').value='';if($('agentSkillExcludes'))$('agentSkillExcludes').value='';
+        if($('agentSkillPins'))$('agentSkillPins').value='';if($('agentSkillExcludes'))$('agentSkillExcludes').value='';if($('agentRolePins'))$('agentRolePins').value='';if($('agentRoleExcludes'))$('agentRoleExcludes').value='';
         await logAgentActivity('Otomatik Agent Atama',result.status==='partial'?'Kısmi başarı':'Tamamlandı',result.metrics.completed+'/'+result.metrics.workerCount+' uzman · '+result.budget.usedCalls+'/'+result.budget.maxProviderCalls+' gerçek istek · '+result.metrics.retryCount+' tekrar');
       }else if(forceSwarm){
         loading.remove();

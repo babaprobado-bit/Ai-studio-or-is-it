@@ -8,6 +8,8 @@ const ROLES = [
   ['architect','Mimar','Mimari ve plan','Görevi ayrıştır, bağımlılıkları ve kabul ölçütlerini belirle.'],
   ['builder','Uygulayıcı','Uygulama taslağı','En küçük uygulanabilir çözümü ve kod taslağını üret.'],
   ['reviewer','İnceleyici','Bağımsız inceleme','Doğruluk, güvenlik ve bakım risklerini bul.'],
+  ['security','Güvenlik uzmanı','Güvenlik incelemesi','İzin, gizlilik ve güvenli varsayılanları ayrıca denetle.'],
+  ['researcher','Araştırmacı','Kanıt ve kaynak incelemesi','Gereksinimleri ve seçenekleri doğrula.'],
   ['tester','Testçi','Test planı','Normal, sınır ve hata senaryolarını tasarla.'],
   ['optimizer','Performans','Kaynak bütçesi','RAM, CPU, pil, ağ ve gecikme maliyetlerini incele.'],
   ['documenter','Dokümantasyon','Kullanım ve teslim','Kurulum, kullanım ve sınırlamaları yaz.'],
@@ -42,6 +44,32 @@ export function fallbackSwarmTasks(task,maxTasks=3){
   }
   return organizeTaskPlan(tasks,{maxTasks:limit}).tasks.map((item,order)=>({...item,order:item.order??order}));
 }
+
+const ROLE_GROUP_TO_ID={architecture:'architect',code:'builder',general:'reviewer',security:'security',research:'researcher',test:'tester',performance:'optimizer',docs:'documenter',ux:'ux',automation:'integrator',data:'integrator'};
+function roleIdForTask(task){
+ const values=[task?.id,task?.role,task?.title].map(value=>String(value||'').trim().toLowerCase());
+ for(const value of values){const match=ROLES.find(([id,name])=>value===id||value===name.toLowerCase());if(match)return match[0];}
+ return ROLE_GROUP_TO_ID[task?.roleGroup||classifyAgentRole(task)]||'reviewer';
+}
+export function applyManualAgentRoleOverrides(plan,{task='',maxTasks=3,pinnedRoles=[],excludedRoles=[]}={}){
+ const limit=clamp(maxTasks,2,MAX_AGENTS,3),valid=new Set(ROLES.map(item=>item[0]));
+ const pins=[...new Set((Array.isArray(pinnedRoles)?pinnedRoles:[]).filter(role=>valid.has(role)))].slice(0,limit);
+ const excludes=new Set((Array.isArray(excludedRoles)?excludedRoles:[]).filter(role=>valid.has(role)));
+ const required=pins.filter(role=>!excludes.has(role));
+ const candidates=(Array.isArray(plan?.tasks)?plan.tasks:[]).filter(item=>!excludes.has(roleIdForTask(item)));
+ const forced=[];
+ for(const roleId of required){
+  if(candidates.some(item=>roleIdForTask(item)===roleId))continue;
+  const [id,title,label,objective]=ROLES.find(item=>item[0]===roleId);
+  forced.push({id:'manual-'+id,title:'Elle eklenen: '+title,role:roleId,roleGroup:classifyAgentRole({role:roleId}),objective:objective+' Ana görev: '+clean(task,800),acceptance:['Somut uzman çıktısı ver','Varsayım ve riski belirt','Kontrol adımı yaz'],files:[],dependsOn:[],priority:4,order:-1});
+ }
+ let tasks=[...forced,...candidates.filter(item=>!required.includes(roleIdForTask(item)))];
+ for(const [id,title,role,objective] of ROLES){if(tasks.length>=Math.max(2,required.length))break;if(excludes.has(id)||tasks.some(item=>roleIdForTask(item)===id))continue;tasks.push({id,title,role,roleGroup:classifyAgentRole({role}),objective:objective+' Ana görev: '+clean(task,800),acceptance:['Somut çıktı ver','Varsayım ve riski belirt','Kontrol adımı yaz'],files:[],dependsOn:[],priority:3,order:tasks.length});}
+ tasks=tasks.slice(0,limit).map((item,index)=>({...item,order:index}));
+ const organized=organizeTaskPlan(tasks,{maxTasks:limit});
+ return {...plan,...organized,manualRoleOverrides:{pinnedRoles:required,excludedRoles:[...excludes]}};
+}
+
 function createFallbackPlan(task,limit,reason){
   const organized=organizeTaskPlan(fallbackSwarmTasks(task,limit),{maxTasks:limit});
   return {...organized,usedFallback:true,reason};
@@ -148,7 +176,7 @@ function buildSynthesisPrompt(task,plan,results,board,skillContext=''){
     skillContext
   ].filter(Boolean).join('\n\n');
 }
-export async function runAgentSwarm({providerIds,task,history=[],maxAgents=3,maxConcurrency=2,maxProviderCalls, isNative=false,deviceInfo=null,callProvider,onEvent=async()=>{},assignProviders=null,skills=[],preferredSkillIds=[],pinnedSkillIds=[],excludedSkillIds=[],shieldEnabled=true,suggestedRoles=[]}){
+export async function runAgentSwarm({providerIds,task,history=[],maxAgents=3,maxConcurrency=2,maxProviderCalls, isNative=false,deviceInfo=null,callProvider,onEvent=async()=>{},assignProviders=null,skills=[],preferredSkillIds=[],pinnedSkillIds=[],excludedSkillIds=[],shieldEnabled=true,suggestedRoles=[],pinnedRoles=[],excludedRoles=[]}){
   if(!Array.isArray(providerIds)||typeof callProvider!=='function')throw new TypeError('Swarm için providerIds ve callProvider gerekir.');
   const providers=[...new Set(providerIds.filter(item=>typeof item==='string'&&item.trim()))];
   const mainTask=clean(task,3000),workerCount=clamp(maxAgents,2,MAX_AGENTS,3);
@@ -178,7 +206,8 @@ export async function runAgentSwarm({providerIds,task,history=[],maxAgents=3,max
   await emit('skills_selected',{taskId:'coordinator-plan',role:'architect',stage:planningSkills.stage,skillIds:planningSkills.includedIds,skillNames:planningSkills.skills.map(item=>item.name),skillTrace:planningSkills.skillTrace,omittedSkills:planningSkills.omittedSkills,pinnedSkillIds:planningSkills.pinnedSkillIds,excludedSkillIds:planningSkills.excludedSkillIds});
   let plan;
   try{
-    const raw=await requestProvider('planning',providers[0],buildSwarmPlanPrompt(mainTask,workerCount,planningSkills.promptText,suggestedRoles),history);
+    const roleOverridePrompt=(pinnedRoles.length?'\n\nKULLANICI TARAFINDAN ELLE EKLENEN ZORUNLU UZMAN ROLLER: '+pinnedRoles.join(', ')+'. Bu rolleri görev listesinde ayrı uzman görevleri olarak dahil et.':'')+(excludedRoles.length?'\n\nKULLANICININ HARİÇ TUTTUĞU ROLLER: '+excludedRoles.join(', ')+'. Bu rollere görev atama.':'');
+    const raw=await requestProvider('planning',providers[0],buildSwarmPlanPrompt(mainTask,workerCount,planningSkills.promptText,[...suggestedRoles,...pinnedRoles])+roleOverridePrompt,history);
     if(shieldEnabled){
       const report=scanAgentContent(raw,{source:'swarm-plan'});
       if(report.blocked){
@@ -189,6 +218,10 @@ export async function runAgentSwarm({providerIds,task,history=[],maxAgents=3,max
     }
     plan=parseSwarmPlan(raw,{task:mainTask,maxTasks:workerCount});
   }catch(error){plan={tasks:fallbackSwarmTasks(mainTask,workerCount),usedFallback:true,shieldBlocked:error?.code==='SWARM_SHIELD_BLOCKED',reason:clean(error?.message||'Koordinatör yanıt vermedi.',300)};}
+  if(pinnedRoles.length||excludedRoles.length){
+    plan=applyManualAgentRoleOverrides(plan,{task:mainTask,maxTasks:workerCount,pinnedRoles,excludedRoles});
+    await emit('manual_role_overrides_applied',{pinnedRoles:plan.manualRoleOverrides.pinnedRoles,excludedRoles:plan.manualRoleOverrides.excludedRoles});
+  }
   if(plan.usedFallback)await emit('plan_fallback',{reason:plan.reason});
   const tasks=plan.tasks.slice(0,workerCount);
   const taskIndex=new Map(tasks.map((item,index)=>[item.id,index]));
