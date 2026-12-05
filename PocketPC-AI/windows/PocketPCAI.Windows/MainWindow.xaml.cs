@@ -167,8 +167,8 @@ public partial class MainWindow : Window
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshServerInfoAsync();
-    private void CopyAddress_Click(object sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(ServerAddressText.Text) && ServerAddressText.Text != "Sunucu kapalı") Clipboard.SetText(ServerAddressText.Text); }
-    private void CopyCode_Click(object sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(PairingCodeText.Text) && PairingCodeText.Text != "------") Clipboard.SetText(PairingCodeText.Text); }
+    private void CopyAddress_Click(object sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(ServerAddressText.Text) && ServerAddressText.Text != "Sunucu kapalı") System.Windows.Clipboard.SetText(ServerAddressText.Text); }
+    private void CopyCode_Click(object sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(PairingCodeText.Text) && PairingCodeText.Text != "------") System.Windows.Clipboard.SetText(PairingCodeText.Text); }
 
     private async void Revoke_Click(object sender, RoutedEventArgs e)
     {
@@ -194,7 +194,7 @@ public partial class MainWindow : Window
 
     private void SetRunningState()
     {
-        StatusDot.Fill = new SolidColorBrush(Color.FromRgb(67, 195, 130));
+        StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(67, 195, 130));
         StatusText.Text = "Çalışıyor";
         StartButton.IsEnabled = false; StopButton.IsEnabled = true;
         if (_trayIcon is not null) _trayIcon.Text = "PocketPC Server | Çalışıyor";
@@ -202,7 +202,7 @@ public partial class MainWindow : Window
 
     private void SetStoppedState()
     {
-        StatusDot.Fill = new SolidColorBrush(Color.FromRgb(104, 117, 129));
+        StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(104, 117, 129));
         StatusText.Text = "Sunucu kapalı";
         StartButton.IsEnabled = true; StopButton.IsEnabled = false;
         ServerAddressText.Text = "Sunucu kapalı"; PairingCodeText.Text = "------"; QrImage.Source = null;
