@@ -1,112 +1,59 @@
-using System.IO;
 using System.ComponentModel;
-using System.Diagnostics;
-using Microsoft.Web.WebView2.Core;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using System.IO;
+using System.Diagnostics;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 using WpfMessageBox = System.Windows.MessageBox;
 using WpfMessageBoxButton = System.Windows.MessageBoxButton;
 using WpfMessageBoxImage = System.Windows.MessageBoxImage;
-using WpfMessageBoxResult = System.Windows.MessageBoxResult;
 
 namespace PocketPCAI.Windows;
 
 public partial class MainWindow : Window
 {
     private readonly NodeBackendHost _backend = new();
+    private readonly HttpClient _localClient = new() { Timeout = TimeSpan.FromSeconds(3) };
+    private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private Forms.NotifyIcon? _trayIcon;
-    private Forms.ToolStripMenuItem? _trayStatusItem;
-    private Forms.ToolStripMenuItem? _disablePhoneTrayItem;
-    private bool _isLanMode;
-    private bool _webViewReady;
     private bool _isClosing;
-    private bool _allowClose;
+    private bool _isStarting;
 
     public MainWindow()
     {
         InitializeComponent();
-        DisablePhoneButton.IsEnabled = false;
+        _refreshTimer.Tick += async (_, _) => await RefreshServerInfoAsync();
     }
 
-    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            StatusText.Text = "Starting local service…";
-            await _backend.StartAsync(lanMode: false);
-            await InitializeWebViewAsync();
-            SetupTrayIcon();
-            ConnectionModeText.Text = "LOCAL ONLY";
-            StatusText.Text = "Windows service is running";
-            EnablePhoneButton.IsEnabled = true;
-            UpdateTrayStatus();
-        }
-        catch (Exception error)
-        {
-            await _backend.StopAsync();
-            StatusText.Text = "Startup failed";
-            EnablePhoneButton.IsEnabled = false;
-            WpfMessageBox.Show(this,
-                error.Message + Environment.NewLine + Environment.NewLine +
-                "The Windows package must include the Runtime and PocketPC-AI folders.",
-                "PocketPC AI could not start", WpfMessageBoxButton.OK, WpfMessageBoxImage.Error);
-        }
+        SetStoppedState();
+        SetupTrayIcon();
+        FooterStatusText.Text = "Sunucu otomatik başlatılmaz. Başlat düğmesine basınca QR ve lobi kodu oluşturulur.";
     }
 
     private void SetupTrayIcon()
     {
         var menu = new Forms.ContextMenuStrip();
-        var openItem = new Forms.ToolStripMenuItem("Open PocketPC AI");
+        var openItem = new Forms.ToolStripMenuItem("PocketPC Server panelini aç");
         openItem.Click += (_, _) => Dispatcher.Invoke(RestoreFromTray);
         menu.Items.Add(openItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
-
-        _trayStatusItem = new Forms.ToolStripMenuItem("Mode: Local only") { Enabled = false };
-        menu.Items.Add(_trayStatusItem);
-
-        _disablePhoneTrayItem = new Forms.ToolStripMenuItem("Disable phone access");
-        _disablePhoneTrayItem.Click += (_, _) => Dispatcher.Invoke(() =>
-        {
-            RestoreFromTray();
-            _ = DisablePhoneAccessAsync();
-        });
-        menu.Items.Add(_disablePhoneTrayItem);
+        var stopItem = new Forms.ToolStripMenuItem("Sunucuyu durdur");
+        stopItem.Click += async (_, _) => await Dispatcher.InvokeAsync(StopServerAsync);
+        menu.Items.Add(stopItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
-
-        var exitItem = new Forms.ToolStripMenuItem("Exit and stop service");
-        exitItem.Click += (_, _) => Dispatcher.Invoke(new Action(Close));
+        var exitItem = new Forms.ToolStripMenuItem("Çıkış");
+        exitItem.Click += (_, _) => Dispatcher.Invoke(Close);
         menu.Items.Add(exitItem);
-
-        _trayIcon = new Forms.NotifyIcon
-        {
-            Icon = Drawing.SystemIcons.Application,
-            Text = "PocketPC AI | Local only",
-            ContextMenuStrip = menu,
-            Visible = false
-        };
+        _trayIcon = new Forms.NotifyIcon { Icon = Drawing.SystemIcons.Shield, Text = "PocketPC Server | Kapalı", ContextMenuStrip = menu, Visible = false };
         _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(RestoreFromTray);
-    }
-
-    private void UpdateTrayStatus()
-    {
-        var mode = _isLanMode ? "Phone access ON" : "Local only";
-        if (_trayStatusItem is not null) _trayStatusItem.Text = "Mode: " + mode;
-        if (_disablePhoneTrayItem is not null) _disablePhoneTrayItem.Enabled = _isLanMode;
-        if (_trayIcon is not null) _trayIcon.Text = "PocketPC AI | " + mode;
-    }
-
-    private void Window_StateChanged(object? sender, EventArgs e)
-    {
-        if (WindowState != WindowState.Minimized || _trayIcon is null || _isClosing) return;
-        ShowInTaskbar = false;
-        Hide();
-        _trayIcon.Visible = true;
-        _trayIcon.ShowBalloonTip(
-            2500,
-            "PocketPC AI is still running",
-            "The service stays active in the notification area. Double-click the icon to reopen it.",
-            Forms.ToolTipIcon.Info);
     }
 
     private void RestoreFromTray()
@@ -118,244 +65,161 @@ public partial class MainWindow : Window
         if (_trayIcon is not null) _trayIcon.Visible = false;
     }
 
-    private async Task InitializeWebViewAsync()
+    private async void Start_Click(object sender, RoutedEventArgs e) => await StartServerAsync();
+    private async void Stop_Click(object sender, RoutedEventArgs e) => await StopServerAsync();
+
+    private async Task StartServerAsync()
     {
-        Directory.CreateDirectory(_backend.WebViewDataDirectory);
-        var environment = await CoreWebView2Environment.CreateAsync(
-            browserExecutableFolder: null, userDataFolder: _backend.WebViewDataDirectory);
-        await AppWebView.EnsureCoreWebView2Async(environment);
-        var core = AppWebView.CoreWebView2;
-
-        core.Settings.AreDefaultContextMenusEnabled = false;
-        core.Settings.AreDevToolsEnabled = false;
-        core.Settings.IsStatusBarEnabled = false;
-        core.Settings.IsZoomControlEnabled = false;
-        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-        core.Settings.IsBuiltInErrorPageEnabled = false;
-
-        if (!File.Exists(Path.Combine(_backend.AiStudioWebDirectory, "index.html")))
-            throw new FileNotFoundException("AI Studio web application files are missing from the Windows package.", _backend.AiStudioWebDirectory);
-        core.SetVirtualHostNameToFolderMapping(
-            "aistudio.local",
-            _backend.AiStudioWebDirectory,
-            CoreWebView2HostResourceAccessKind.Allow);
-
-        core.PermissionRequested += (_, args) =>
-        {
-            if (args.PermissionKind != CoreWebView2PermissionKind.Microphone) return;
-            var isAiStudioOrigin =
-                Uri.TryCreate(args.Uri, UriKind.Absolute, out var permissionUri) &&
-                permissionUri.Scheme == Uri.UriSchemeHttps &&
-                permissionUri.Host.Equals("aistudio.local", StringComparison.OrdinalIgnoreCase);
-            var allowMicrophone = false;
-            if (isAiStudioOrigin && args.IsUserInitiated)
-            {
-                var answer = WpfMessageBox.Show(this,
-                    "AI Studio wants to use the microphone for local Turkish voice commands. " +
-                    "Audio is processed on this device. Allow microphone access?",
-                    "Allow AI Studio microphone", WpfMessageBoxButton.YesNo,
-                    WpfMessageBoxImage.Question, WpfMessageBoxResult.No);
-                allowMicrophone = answer == WpfMessageBoxResult.Yes;
-            }
-            args.State = allowMicrophone
-                ? CoreWebView2PermissionState.Allow
-                : CoreWebView2PermissionState.Deny;
-            args.SavesInProfile = false;
-            args.Handled = true;
-        };
-
-        core.NavigationStarting += (_, args) =>
-        {
-            if (!IsAllowedLocalNavigation(args.Uri))
-            {
-                args.Cancel = true;
-                StatusText.Text = "Blocked navigation outside AI Studio and its local PocketPC service";
-            }
-        };
-        core.NewWindowRequested += (_, args) =>
-        {
-            args.Handled = true;
-            StatusText.Text = "External pop-up blocked";
-        };
-        core.ScreenCaptureStarting += (_, args) =>
-        {
-            var answer = WpfMessageBox.Show(this,
-                "A connected phone is requesting a live view of a Windows screen or window. " +
-                "Continue to the Windows screen-selection prompt?",
-                "Allow screen sharing", WpfMessageBoxButton.YesNo, WpfMessageBoxImage.Question, WpfMessageBoxResult.No);
-            args.Cancel = answer != WpfMessageBoxResult.Yes;
-        };
-        core.ProcessFailed += (_, _) =>
-        {
-            Dispatcher.Invoke(() => StatusText.Text = "The embedded web view stopped unexpectedly");
-        };
-
-        AppWebView.Source = new Uri("https://aistudio.local/index.html");
-        _webViewReady = true;
-    }
-
-    private static bool IsAllowedLocalNavigation(string value)
-    {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)) return false;
-        if (uri.Scheme == Uri.UriSchemeHttps &&
-            uri.Host.Equals("aistudio.local", StringComparison.OrdinalIgnoreCase) &&
-            uri.Port == 443) return true;
-        if (uri.Scheme != Uri.UriSchemeHttp || uri.Port is not (8787 or 8788)) return false;
-        return uri.IsLoopback &&
-            (uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
-             uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase));
-    }
-
-    private async void EnablePhone_Click(object sender, RoutedEventArgs e)
-    {
-        if (_isLanMode || !_backend.IsRunning) return;
-        var answer = WpfMessageBox.Show(this,
-            "This enables an HTTPS endpoint for paired Android phones on your private Wi-Fi network. " +
-            "The Windows panel remains loopback-only, and each phone still needs a one-time pairing code. Continue?",
-            "Enable Android connection", WpfMessageBoxButton.YesNo, WpfMessageBoxImage.Warning, WpfMessageBoxResult.No);
-        if (answer != WpfMessageBoxResult.Yes) return;
-
-        EnablePhoneButton.IsEnabled = false;
-        StatusText.Text = "Preparing this Windows device for secure pairing…";
+        if (_backend.IsRunning || _isStarting) return;
+        _isStarting = true;
+        StartButton.IsEnabled = false;
+        StopButton.IsEnabled = false;
+        StatusText.Text = "Güvenli sunucu hazırlanıyor…";
+        FooterStatusText.Text = "Yerel ağ sertifikası hazırlanıyor.";
         try
         {
             await RunLanCertificateSetupAsync();
             await _backend.StartAsync(lanMode: true);
-            _isLanMode = true;
-            ConnectionModeText.Text = "HTTPS LAN ENABLED";
-            DisablePhoneButton.IsEnabled = true;
-            StatusText.Text = "Secure phone endpoint is running";
-            NavigateToLocalPanel(lanMode: true);
+            await RefreshServerInfoAsync();
+            _refreshTimer.Start();
+            SetRunningState();
+            FooterStatusText.Text = "Sunucu açık. Yalnızca eşleştirilmiş telefonlar erişebilir.";
         }
         catch (Exception error)
         {
-            _isLanMode = false;
-            ConnectionModeText.Text = "LOCAL ONLY";
-            DisablePhoneButton.IsEnabled = false;
-            StatusText.Text = "Phone access was not enabled";
-            WpfMessageBox.Show(this, error.Message, "Could not enable phone access",
-                WpfMessageBoxButton.OK, WpfMessageBoxImage.Error);
+            await _backend.StopAsync();
+            SetStoppedState();
+            FooterStatusText.Text = "Sunucu başlatılamadı: " + error.Message;
+            WpfMessageBox.Show(this, error.Message, "PocketPC sunucusu başlatılamadı", WpfMessageBoxButton.OK, WpfMessageBoxImage.Error);
         }
         finally
         {
-            EnablePhoneButton.IsEnabled = !_isLanMode && _backend.IsRunning;
-            UpdateTrayStatus();
+            _isStarting = false;
+            StartButton.IsEnabled = !_backend.IsRunning;
+            StopButton.IsEnabled = _backend.IsRunning;
         }
     }
 
     private async Task RunLanCertificateSetupAsync()
     {
         var script = Path.Combine(_backend.ProjectRoot, "tools", "setup-lan.ps1");
-        if (!File.Exists(script)) throw new FileNotFoundException("The LAN certificate setup script is missing.", script);
+        if (!File.Exists(script)) throw new FileNotFoundException("LAN sertifika kurulum dosyası bulunamadı.", script);
         var configFile = Path.Combine(_backend.DataDirectory, "lan-config.json");
         if (File.Exists(configFile)) return;
-
-        var powershell = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-            @"System32\WindowsPowerShell\v1.0\powershell.exe");
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = powershell,
-            WorkingDirectory = _backend.ProjectRoot,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
+        var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\WindowsPowerShell\v1.0\powershell.exe");
+        var startInfo = new ProcessStartInfo { FileName = powershell, WorkingDirectory = _backend.ProjectRoot, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         startInfo.ArgumentList.Add("-NoProfile");
         startInfo.ArgumentList.Add("-ExecutionPolicy");
         startInfo.ArgumentList.Add("Bypass");
         startInfo.ArgumentList.Add("-File");
         startInfo.ArgumentList.Add(script);
         startInfo.Environment["POCKETPC_DATA_DIR"] = _backend.DataDirectory;
-
-        using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("Could not start Windows certificate setup.");
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Sertifika işlemi başlatılamadı.");
+        var output = process.StandardOutput.ReadToEndAsync();
+        var errors = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
-        var errorOutput = await errorTask;
-        _ = await outputTask; // Local certificate fingerprint output is not persisted.
-        if (process.ExitCode != 0)
-        {
-            var safeError = string.IsNullOrWhiteSpace(errorOutput)
-                ? "Windows certificate setup did not complete."
-                : errorOutput.Trim();
-            throw new InvalidOperationException(safeError);
-        }
+        var errorText = await errors;
+        _ = await output;
+        if (process.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(errorText) ? "Sertifika kurulumu tamamlanamadı." : errorText.Trim());
     }
 
-    private async void DisablePhone_Click(object sender, RoutedEventArgs e)
+    private async Task RefreshServerInfoAsync()
     {
-        await DisablePhoneAccessAsync();
-    }
-
-    private async Task DisablePhoneAccessAsync()
-    {
-        if (!_isLanMode) return;
-        var answer = WpfMessageBox.Show(this,
-            "This stops the HTTPS phone endpoint and closes active remote viewing sessions. " +
-            "The local Windows application remains available.",
-            "Disable phone access", WpfMessageBoxButton.YesNo, WpfMessageBoxImage.Warning, WpfMessageBoxResult.No);
-        if (answer != WpfMessageBoxResult.Yes) return;
-
-        DisablePhoneButton.IsEnabled = false;
-        StatusText.Text = "Stopping remote phone access…";
+        if (!_backend.IsRunning) return;
         try
         {
-            await _backend.StartAsync(lanMode: false);
-            _isLanMode = false;
-            ConnectionModeText.Text = "LOCAL ONLY";
-            StatusText.Text = "Remote access is off";
-            NavigateToLocalPanel(lanMode: false);
+            using var response = await _localClient.GetAsync("http://127.0.0.1:8788/api/lan-info");
+            response.EnsureSuccessStatusCode();
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var root = document.RootElement;
+            var addresses = root.GetProperty("addresses");
+            ServerAddressText.Text = addresses.GetArrayLength() > 0 ? addresses[0].GetString() ?? "" : "";
+            PairingCodeText.Text = root.GetProperty("pairing").GetProperty("code").GetString() ?? "------";
+            if (root.TryGetProperty("qrDataUrl", out var qr) && qr.ValueKind == JsonValueKind.String)
+                QrImage.Source = DecodeQr(qr.GetString());
+            QrPlaceholder.Text = "Telefon kamerasıyla QR kodu tara";
+            var devices = new List<PairedDevice>();
+            foreach (var device in root.GetProperty("devices").EnumerateArray())
+            {
+                var created = device.TryGetProperty("createdAt", out var createdAt) ? createdAt.GetString() : null;
+                var label = "Eşleştirildi";
+                if (DateTime.TryParse(created, out var date)) label = "Eşleştirildi: " + date.ToLocalTime().ToString("g");
+                devices.Add(new PairedDevice { Id = device.GetProperty("id").GetString() ?? "", Name = device.GetProperty("name").GetString() ?? "Telefon", CreatedLabel = label });
+            }
+            DevicesList.ItemsSource = devices;
+            DeviceCountText.Text = devices.Count + " cihaz";
+            NoDevicesText.Visibility = devices.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            StatusText.Text = "Çalışıyor · " + devices.Count + " cihaz bağlı";
         }
-        catch (Exception error)
-        {
-            StatusText.Text = "Could not restart local service";
-            WpfMessageBox.Show(this, error.Message, "PocketPC AI", WpfMessageBoxButton.OK, WpfMessageBoxImage.Error);
-        }
-        finally
-        {
-            EnablePhoneButton.IsEnabled = !_isLanMode && _backend.IsRunning;
-            DisablePhoneButton.IsEnabled = _isLanMode && _backend.IsRunning;
-            UpdateTrayStatus();
-        }
+        catch (Exception error) { FooterStatusText.Text = "Sunucu bilgileri alınamadı: " + error.Message; }
     }
 
-    private void NavigateToLocalPanel(bool lanMode)
+    private static BitmapImage? DecodeQr(string? dataUrl)
     {
-        if (!_webViewReady) return;
-        StatusText.Text = lanMode
-            ? "AI Studio is running · secure Wi-Fi lobby is enabled"
-            : "AI Studio is running · phone access is local-only";
+        if (string.IsNullOrWhiteSpace(dataUrl)) return null;
+        var comma = dataUrl.IndexOf(',');
+        if (comma < 0) return null;
+        var bytes = Convert.FromBase64String(dataUrl[(comma + 1)..]);
+        using var stream = new MemoryStream(bytes);
+        var bitmap = new BitmapImage();
+        bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad; bitmap.StreamSource = stream; bitmap.EndInit(); bitmap.Freeze();
+        return bitmap;
+    }
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshServerInfoAsync();
+    private void CopyAddress_Click(object sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(ServerAddressText.Text) && ServerAddressText.Text != "Sunucu kapalı") Clipboard.SetText(ServerAddressText.Text); }
+    private void CopyCode_Click(object sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(PairingCodeText.Text) && PairingCodeText.Text != "------") Clipboard.SetText(PairingCodeText.Text); }
+
+    private async void Revoke_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button button || button.Tag is not string deviceId) return;
+        var answer = WpfMessageBox.Show(this, "Bu telefonun eşleşmesi kaldırılacak. Devam edilsin mi?", "Cihazı kaldır", WpfMessageBoxButton.YesNo, WpfMessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+        try
+        {
+            using var response = await _localClient.PostAsJsonAsync("http://127.0.0.1:8788/api/device/revoke", new { deviceId });
+            response.EnsureSuccessStatusCode();
+            await RefreshServerInfoAsync();
+        }
+        catch (Exception error) { WpfMessageBox.Show(this, error.Message, "Cihaz kaldırılamadı", WpfMessageBoxButton.OK, WpfMessageBoxImage.Error); }
+    }
+
+    private async Task StopServerAsync()
+    {
+        _refreshTimer.Stop();
+        await _backend.StopAsync();
+        SetStoppedState();
+        FooterStatusText.Text = "Sunucu durduruldu. Telefon bağlantıları kapatıldı.";
+    }
+
+    private void SetRunningState()
+    {
+        StatusDot.Fill = new SolidColorBrush(Color.FromRgb(67, 195, 130));
+        StatusText.Text = "Çalışıyor";
+        StartButton.IsEnabled = false; StopButton.IsEnabled = true;
+        if (_trayIcon is not null) _trayIcon.Text = "PocketPC Server | Çalışıyor";
+    }
+
+    private void SetStoppedState()
+    {
+        StatusDot.Fill = new SolidColorBrush(Color.FromRgb(104, 117, 129));
+        StatusText.Text = "Sunucu kapalı";
+        StartButton.IsEnabled = true; StopButton.IsEnabled = false;
+        ServerAddressText.Text = "Sunucu kapalı"; PairingCodeText.Text = "------"; QrImage.Source = null;
+        QrPlaceholder.Text = "Sunucuyu başlatınca QR oluşur"; DevicesList.ItemsSource = null;
+        DeviceCountText.Text = "0 cihaz"; NoDevicesText.Visibility = Visibility.Visible;
+        if (_trayIcon is not null) _trayIcon.Text = "PocketPC Server | Kapalı";
     }
 
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (_allowClose) return;
-        e.Cancel = true;
         if (_isClosing) return;
-        _isClosing = true;
-
-        EnablePhoneButton.IsEnabled = false;
-        DisablePhoneButton.IsEnabled = false;
-        StatusText.Text = "Stopping PocketPC AI…";
-        try
-        {
-            await _backend.DisposeAsync();
-            AppWebView.CoreWebView2?.Stop();
-        }
-        catch { }
-        finally
-        {
-            if (_trayIcon is not null)
-            {
-                _trayIcon.Visible = false;
-                _trayIcon.Dispose();
-                _trayIcon = null;
-            }
-            _allowClose = true;
-            Close();
-        }
+        e.Cancel = true; _isClosing = true; _refreshTimer.Stop();
+        StartButton.IsEnabled = false; StopButton.IsEnabled = false;
+        await _backend.DisposeAsync(); _localClient.Dispose();
+        if (_trayIcon is not null) { _trayIcon.Visible = false; _trayIcon.Dispose(); _trayIcon = null; }
+        Close();
     }
+
+    private sealed class PairedDevice { public string Id { get; init; } = ""; public string Name { get; init; } = ""; public string CreatedLabel { get; init; } = ""; }
 }

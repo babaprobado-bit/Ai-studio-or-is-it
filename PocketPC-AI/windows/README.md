@@ -1,33 +1,26 @@
-# AI Studio Windows desktop
+# PocketPC Windows Server
 
-This portable Windows package runs the complete AI Studio application inside a native WPF/WebView2 desktop window and starts the local PocketPC service beside it.
-
-## Package contents
-
-- **AI Studio.exe**: full AI Studio UI, all nine workspaces, chat, PocketPC computer control, and Local Coder.
-- `AI-Studio/dist`: the built web application and speech inference runtime code. Speech model weights are not bundled.
-- `PocketPC-AI`: local PocketPC service, Wi-Fi lobby, TLS setup script and production dependencies.
-- `Runtime/node.exe`: bundled Node.js runtime.
-- Self-contained .NET desktop runtime.
+The Windows EXE is only the PocketPC host/server. The Android APK is the primary app: model selection, AI settings, AgentShield permissions, suggestions, and the separate Approve/Apply controls stay on the phone.
 
 ## First run
+1. Extract the complete ZIP package.
+2. Run **PocketPC Server.exe**.
+3. Press **Sunucuyu Başlat**. The server does not start automatically.
+4. Keep the phone and PC on the same private Wi-Fi network.
+5. Scan the QR code in the PocketPC APK, or enter the six-digit one-time lobby code.
+6. Stop the server from this panel when remote access is no longer needed.
 
-1. Extract the complete package to a folder.
-2. Run **AI Studio.exe**.
-3. AI Studio starts its local PocketPC service and opens the full application.
-4. The computer-control panel connects to the loopback service. To connect an Android phone, use **Create Wi-Fi lobby** and pair from the Android app using the QR code and six-digit code.
-5. Allow microphone access when Windows prompts you. Turkish speech models are downloaded only after pressing their in-app download buttons.
+## Windows server responsibilities
+- Start/stop the local PocketPC service.
+- Create the LAN TLS configuration and show the QR code, server URL, and temporary pairing code.
+- Show paired devices and allow revoking a device.
+- Stream/control signaling is hosted by this server. AI decisions and settings are not configured here.
 
-## Local Coder
+## Security
+- LAN access is opt-in and uses HTTPS/TLS.
+- Pairing codes expire and have attempt limits.
+- Only paired devices can access authenticated endpoints.
+- Remote write actions still require a separate user approval and apply step in the Android app.
+- The Windows EXE does not expose a terminal or PowerShell interface to the AI.
 
-- Windows provides the Local Coder workflow through a configured Ollama service or a configured API provider.
-- Android includes the native llama.kt/GGUF Local Coder engine with model downloads managed inside AI Studio.
-- GGUF and speech model weights are not bundled into the Windows EXE or Android APK.
-
-## Privacy and requirements
-
-- Microsoft Edge WebView2 Evergreen Runtime must be installed on Windows.
-- The local PocketPC API stays on loopback port 8788. Android phone access is opt-in and uses the separate HTTPS LAN endpoint on port 8787.
-- Microphone access is requested only when a user starts voice input. Recognition and TTS run on-device after the user downloads the selected model.
-- Remote GUI actions keep separate proposal, approval and execute steps.
-- The Windows app uses a local virtual HTTPS origin for microphone access and persistent on-device model cache.
+Microsoft Windows x64 and the bundled Node.js runtime are required.

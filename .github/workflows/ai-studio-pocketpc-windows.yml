@@ -1,4 +1,4 @@
-name: AI Studio PocketPC Windows EXE
+name: PocketPC Windows Server EXE
 
 on:
   workflow_dispatch:
@@ -6,7 +6,6 @@ on:
     branches: [feature/pocketpc-hybrid-foundation]
     paths:
       - ".github/workflows/ai-studio-pocketpc-windows.yml"
-      - "AI-Studio/**"
       - "PocketPC-AI/**"
 
 permissions:
@@ -14,43 +13,27 @@ permissions:
 
 jobs:
   build-pocketpc-windows:
-    name: Build portable PocketPC AI Windows x64 EXE
+    name: Build PocketPC Windows Server x64
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
-
       - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-
       - name: Set up Node.js runtime for packaging
         uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Build complete AI Studio Windows UI
-        working-directory: AI-Studio
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          npm install --no-audit --no-fund
-          npm run build
-          if (-not (Test-Path "dist/index.html")) { throw "AI Studio web UI build is missing." }
-          if (Test-Path "dist/voice/models/vosk-model-small-tr-0.3.tar.gz") { throw "ASR model weights must not be bundled." }
-          if (Test-Path "dist/voice/tts/model.onnx") { throw "TTS model weights must not be bundled." }
-
-
-      - name: Install PocketPC AI production dependencies
+      - name: Install PocketPC production dependencies
         working-directory: PocketPC-AI
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           npm install --omit=dev --no-audit --no-fund
-
-      - name: Publish self-contained Windows desktop application
+      - name: Publish Windows server panel
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -59,12 +42,9 @@ jobs:
           if (Test-Path $publishRoot) { Remove-Item $publishRoot -Recurse -Force }
           New-Item -ItemType Directory -Path $publishRoot -Force | Out-Null
           dotnet publish $project -c Release -r win-x64 --self-contained true -o $publishRoot
-          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
-          if (-not (Test-Path (Join-Path $publishRoot "AI Studio.exe"))) {
-            throw "Published AI Studio.exe was not found."
-          }
-
-      - name: Bundle Node.js and PocketPC service files
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed." }
+          if (-not (Test-Path (Join-Path $publishRoot "PocketPC Server.exe"))) { throw "PocketPC Server.exe was not produced." }
+      - name: Bundle PocketPC service and Node.js
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -74,59 +54,34 @@ jobs:
           $runtimeRoot = Join-Path $publishRoot "Runtime"
           New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
           New-Item -ItemType Directory -Path $runtimeRoot -Force | Out-Null
-          $aiStudioRoot = Join-Path $publishRoot "AI-Studio"
-          New-Item -ItemType Directory -Path $aiStudioRoot -Force | Out-Null
-          $aiStudioDist = Join-Path $env:GITHUB_WORKSPACE "AI-Studio\dist"
-          if (-not (Test-Path (Join-Path $aiStudioDist "index.html"))) { throw "Built AI Studio UI is missing." }
-          Copy-Item -LiteralPath $aiStudioDist -Destination $aiStudioRoot -Recurse -Force
-          if (Test-Path (Join-Path $aiStudioRoot "dist\voice\models\vosk-model-small-tr-0.3.tar.gz")) { throw "ASR weights were bundled by mistake." }
-          if (Test-Path (Join-Path $aiStudioRoot "dist\voice\tts\model.onnx")) { throw "TTS weights were bundled by mistake." }
-
-
           foreach ($name in @("src", "web", "tools", "node_modules")) {
             $source = Join-Path $sourceRoot $name
-            if (-not (Test-Path $source)) { throw "Required PocketPC package folder is missing: $name" }
+            if (-not (Test-Path $source)) { throw "Required service folder missing: $name" }
             Copy-Item -LiteralPath $source -Destination $packageRoot -Recurse -Force
           }
-
           foreach ($name in @("package.json", "README.md", "THIRD_PARTY_NOTICES.md")) {
             $source = Join-Path $sourceRoot $name
             if (Test-Path $source) { Copy-Item -LiteralPath $source -Destination $packageRoot -Force }
           }
-
           $nodeVersion = (node -p "process.versions.node").Trim()
-          if (-not $nodeVersion.StartsWith("22.")) { throw "Unexpected bundled Node.js version: $nodeVersion" }
+          if (-not $nodeVersion.StartsWith("22.")) { throw "Unexpected Node.js version: $nodeVersion" }
           $archiveName = "node-v$nodeVersion-win-x64.zip"
           $archivePath = Join-Path $env:RUNNER_TEMP $archiveName
           $extractRoot = Join-Path $env:RUNNER_TEMP "pocketpc-node-runtime"
-          $downloadUrl = "https://nodejs.org/dist/v$nodeVersion/$archiveName"
-          Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath
+          Invoke-WebRequest -Uri "https://nodejs.org/dist/v$nodeVersion/$archiveName" -OutFile $archivePath
           if (Test-Path $extractRoot) { Remove-Item $extractRoot -Recurse -Force }
           Expand-Archive -LiteralPath $archivePath -DestinationPath $extractRoot -Force
           $nodeRoot = Join-Path $extractRoot "node-v$nodeVersion-win-x64"
           Copy-Item -LiteralPath (Join-Path $nodeRoot "node.exe") -Destination (Join-Path $runtimeRoot "node.exe") -Force
           Copy-Item -LiteralPath (Join-Path $nodeRoot "LICENSE") -Destination (Join-Path $runtimeRoot "NODE-LICENSE.txt") -Force
-
-          $windowsReadme = Join-Path $sourceRoot "windows\README.md"
-          Copy-Item -LiteralPath $windowsReadme -Destination (Join-Path $publishRoot "README-Windows.txt") -Force
-          @(
-            "AI Studio Windows desktop package",
-            "Commit: $env:GITHUB_SHA",
-            "Architecture: win-x64",
-            "Node.js: $nodeVersion",
-            "",
-            "Run: AI Studio.exe",
-            "The Microsoft Edge WebView2 Evergreen Runtime must be installed."
-          ) | Set-Content -LiteralPath (Join-Path $publishRoot "BUILD-INFO.txt") -Encoding utf8
-
-          if (-not (Test-Path (Join-Path $runtimeRoot "node.exe"))) { throw "Bundled Node.js executable is missing." }
-          if (-not (Test-Path (Join-Path $packageRoot "src\server.mjs"))) { throw "PocketPC AI server entry point is missing." }
-          if (-not (Test-Path (Join-Path $packageRoot "node_modules\ws"))) { throw "Production Node.js dependencies were not packaged." }
-
-      - name: Upload PocketPC AI Windows EXE package
+          Copy-Item -LiteralPath (Join-Path $sourceRoot "windows\README.md") -Destination (Join-Path $publishRoot "README-Windows.txt") -Force
+          @("PocketPC Windows Server package", "Commit: $env:GITHUB_SHA", "Architecture: win-x64", "Node.js: $nodeVersion", "", "Run: PocketPC Server.exe") | Set-Content -LiteralPath (Join-Path $publishRoot "BUILD-INFO.txt") -Encoding utf8
+          if (-not (Test-Path (Join-Path $packageRoot "src\server.mjs"))) { throw "PocketPC server entry point missing." }
+          if (-not (Test-Path (Join-Path $packageRoot "node_modules\ws"))) { throw "Node production dependencies missing." }
+      - name: Upload PocketPC Windows Server package
         uses: actions/upload-artifact@v4
         with:
-          name: AI-Studio-Windows-EXE-Desktop-win-x64
+          name: PocketPC-Windows-Server-win-x64
           path: ${{ runner.temp }}/pocketpc-win-x64/
           if-no-files-found: error
           retention-days: 14
