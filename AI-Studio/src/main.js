@@ -24,7 +24,7 @@ import { SKILL_CATALOG, SKILL_PROFILES, normalizeSkill, prepareSkillImportQueue,
 import { buildTaskSkillContext, resolveSkillOverrideIds } from './skill-selector.js';
 import { PLUGIN_REPOSITORY_CATALOG, getPluginRepositoryArchiveUrl, getPluginRepositoryById, isAllowedPluginRepositoryDownload, extractPluginMarketplaceArchive } from './plugin-marketplace.js';
 import { runAgentSwarm, estimateSwarmCallBudget } from './agent-swarm.js';
-import { shouldAutoDelegate, assignAgentProviders, createDefaultTaskPlan } from './agent-orchestrator.js';
+import { shouldAutoDelegate, selectAgentWorkflow, assignAgentProviders, createDefaultTaskPlan } from './agent-orchestrator.js';
 import { createAgentHookBus } from './agent-hooks.js';
 import { createProjectMemoryRecord, normalizeProjectMemoryRecords, getProjectMemories, buildProjectMemoryContext, createProjectMemoryBackup, restoreProjectMemoryBackup } from './agent-memory.js';
 import { scanAgentContent } from './agent-shield.js';

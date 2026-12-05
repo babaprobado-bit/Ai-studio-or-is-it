@@ -52,6 +52,9 @@ jobs:
       - name: Test computer control contract
         working-directory: AI-Studio
         run: npm run test:computer-control
+      - name: Test AI Power Hub integration
+        working-directory: AI-Studio
+        run: npm run test:ai-power-hub
       - name: Build web UI
         working-directory: AI-Studio
         run: npm run build
