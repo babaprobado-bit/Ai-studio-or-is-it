@@ -188,7 +188,7 @@ assert.ok(main.includes('runParallelTeamCalls({')&&main.includes('providerIds:se
 assert.ok(html.includes('id="selectAllTeam"'));
 assert.ok(html.includes('id="aiTeam"')&&html.includes('id="aiTeamRun"')&&html.includes('id="aiTeamPreviewTask"'));
 assert.ok(html.includes('Hazır motorları yenile'));
-assert.ok(html.includes('yedek')&&html.includes('rol seçmene gerek yok'));  
+assert.ok(html.includes('yedek')&&html.includes('rol seçmen gerekmiyor'));  
 assert.ok(pkg.scripts['test:ai-team']);
 assert.equal(main.split('function renderCompareResults(').length-1,1,
   'model comparison renderer must be declared only once');
