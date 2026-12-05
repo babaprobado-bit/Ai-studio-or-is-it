@@ -28,6 +28,9 @@ jobs:
       - name: Test AI Studio product UI
         working-directory: AI-Studio
         run: npm run test:product-ui
+      - name: Test PocketPC quality-of-life features
+        working-directory: AI-Studio
+        run: npm run test:workspace-qol
       - name: Test chat layout contract
         working-directory: AI-Studio
         run: node scripts/test-chat-layout.mjs
