@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
-const [html,ui,nav,computer,sidebar]=await Promise.all([
+const [html,ui,nav,computer,sidebar,hub,main]=await Promise.all([
  readFile(new URL('index.html',root),'utf8'),readFile(new URL('src/ui-refresh.css',root),'utf8'),
- readFile(new URL('src/workspace-ui.js',root),'utf8'),readFile(new URL('src/computer-control.js',root),'utf8'),readFile(new URL('src/studio-navigation.js',root),'utf8')
+ readFile(new URL('src/workspace-ui.js',root),'utf8'),readFile(new URL('src/computer-control.js',root),'utf8'),readFile(new URL('src/studio-navigation.js',root),'utf8'),
+ readFile(new URL('src/ai-power-hub.js',root),'utf8'),readFile(new URL('src/main.js',root),'utf8')
 ]);
 assert.match(ui,/#workspaceNav\{position:fixed;inset:auto 0 0/,'Android navigation must be bottom-fixed');
 assert.match(ui,/@media\(min-width:900px\)[\s\S]*grid-template-areas:/,'Desktop must use a sidebar/workspace layout');
