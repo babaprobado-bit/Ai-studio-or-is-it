@@ -27,9 +27,10 @@ assert.match(nav,/pocketpcWorkspace/,'PocketPC composite screen is the primary w
 assert.match(nav,/aiStudioPlugin/,'AI Studio is a secondary plugin route');
 assert.match(main,/collaborativeAgentMode/,'Normal chat routes through collaborative agents by default');
 assert.match(main,/runAgentSwarm/,'Collaborative chat uses the multi-agent swarm');
-assert.match(main,/go\\('pocketpcWorkspace'\\)/,'PocketPC composite home must be selected after application initialization');
-assert.match(pocketShell,/grid-template-columns:minmax\\(0,1\\.55fr\\) minmax\\(340px,\\.92fr\\)/,'Desktop home must show computer view beside chat');
-assert.match(pocketShell,/@media\\(max-width:999px\\)[\\s\\S]*grid-template-columns:1fr/,'Mobile home must stack computer view and chat');
-assert.match(pocketShell,/main>#computerControl\\.active\\{grid-column:1;grid-row:1/,'Computer view must be the first mobile pane');
-assert.match(pocketShell,/main>#chat\\.active\\{grid-column:1;grid-row:2/,'Chat must appear below computer view on mobile');
+assert.ok(main.includes("go('pocketpcWorkspace')"),'PocketPC composite home must be selected after application initialization');
+assert.ok(pocketShell.includes('grid-template-columns:minmax(0,1.55fr) minmax(340px,.92fr)'),'Desktop home must show computer view beside chat');
+assert.ok(pocketShell.includes('@media(max-width:999px)'),'Mobile layout breakpoint must exist');
+assert.ok(pocketShell.includes('grid-template-columns:1fr'),'Mobile home must stack computer view and chat');
+assert.ok(pocketShell.includes('main>#computerControl.active{grid-column:1;grid-row:1'),'Computer view must be the first mobile pane');
+assert.ok(pocketShell.includes('main>#chat.active{grid-column:1;grid-row:2'),'Chat must appear below computer view on mobile');
 console.log('Product UI contract passed: mobile navigation, desktop workspace, dark theme, separate product identity, and per-agent computer permissions.');
