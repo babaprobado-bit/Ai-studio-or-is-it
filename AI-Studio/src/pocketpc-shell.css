@@ -1,0 +1,94 @@
+:root{color-scheme:dark}
+body.pocketpc-shell,body.pocketpc-shell #app{background:radial-gradient(ellipse at 85% -20%,rgba(70,75,147,.27),transparent 42%),#080d18!important;color:#e8edfa!important}
+body.pocketpc-shell #app .topbar{background:#080d18!important;border-bottom:1px solid #26334b!important;color:#eff3ff!important}
+body.pocketpc-shell #app .brand,body.pocketpc-shell #app .brand strong{color:#eff3ff!important}
+body.pocketpc-shell #app .brand small{color:#8393b2!important}
+body.pocketpc-shell #app .icon-button{background:#172238!important;border:1px solid #2b3a58!important;color:#e9efff!important}
+body.pocketpc-shell #app .app-sidebar{background:#0c1423!important;border-right:1px solid #26334b!important;color:#e8edfa!important}
+body.pocketpc-shell #app .sidebar-heading,body.pocketpc-shell #app .sidebar-section-title{color:#c7d2e8!important}
+body.pocketpc-shell #app .sidebar-new-chat,body.pocketpc-shell #app .sidebar-search{background:#131e32!important;border-color:#2b3a58!important;color:#e8edfa!important}
+body.pocketpc-shell #app .sidebar-feature-list button{color:#e8edfa!important}
+body.pocketpc-shell #app .sidebar-feature-list button.active{background:#1a2840!important;color:#fff!important}
+body.pocketpc-shell #app #workspaceNav{background:#090f1b!important;border-color:#26334b!important}
+body.pocketpc-shell #app #workspaceNav button{color:#9eacc7!important}
+body.pocketpc-shell #app #workspaceNav button.active{background:linear-gradient(135deg,#302a53,#1c2d43)!important;border-color:#5b5690!important;color:#f3f1ff!important}
+body.pocketpc-shell #app main{display:grid!important;grid-template-columns:minmax(0,1.55fr) minmax(340px,.92fr);gap:14px;width:100%;max-width:none!important;min-width:0;margin:0;padding:14px 16px 28px}
+body.pocketpc-shell #app main>.screen:not(.active){display:none!important}
+body.pocketpc-shell #app main>.screen.active{display:flex!important;flex-direction:column;min-width:0;min-height:0;width:auto!important;max-width:none!important;margin:0!important;padding:14px!important;overflow:hidden;border:1px solid #273651;border-radius:18px;background:linear-gradient(160deg,#121c2e,#0a111e)!important;color:#e8edfa!important;box-shadow:0 16px 44px #0004}
+body.pocketpc-shell #app main>#computerControl.active{grid-column:1;grid-row:1;overflow-y:auto;overscroll-behavior:contain}
+body.pocketpc-shell #app main>#chat.active{grid-column:2;grid-row:1;height:calc(100dvh - 120px);min-height:520px;overflow:hidden}
+body.pocketpc-shell #app main:has(>#computerControl.active):not(:has(>#chat.active)){grid-template-columns:minmax(0,1fr)}
+body.pocketpc-shell #app #computerControl>.page-title{display:none!important}
+body.pocketpc-shell #app .computer-control-layout{display:grid;grid-template-columns:1fr;grid-template-areas:"desktop" "connect" "proposal";gap:12px;max-width:none;margin:0}
+body.pocketpc-shell #app .computer-control-layout>section:first-child{grid-area:connect;margin:0;background:#111d31!important}
+body.pocketpc-shell #app .pc-live-assist-grid{grid-area:desktop;display:grid;grid-template-columns:1fr;gap:12px}
+body.pocketpc-shell #app .pc-live-assist-grid>.panel{margin:0;min-width:0;background:#111d31!important}
+body.pocketpc-shell #app .pc-desktop-panel{order:-1;min-height:300px;background:linear-gradient(145deg,#0b1322,#101a2b)!important}
+body.pocketpc-shell #app .computer-control-screenshot{width:100%;max-height:55vh;min-height:220px;object-fit:contain;margin:0;background:#050912}
+body.pocketpc-shell #app .computer-control-windows{min-height:230px;max-height:58vh;margin:0;background:radial-gradient(ellipse at 50% 40%,#1a2941,#080e19 70%);border:1px solid #2b3c59;color:#b8c9e5;font-size:12px}
+body.pocketpc-shell #app .computer-control-layout .input,body.pocketpc-shell #app .computer-control-layout select,body.pocketpc-shell #app .computer-control-layout textarea,body.pocketpc-shell #app .screen .input,body.pocketpc-shell #app .screen textarea,body.pocketpc-shell #app .screen select{background:#0b1424!important;border-color:#344663!important;color:#edf2ff!important}
+body.pocketpc-shell #app .computer-control-layout .panel h2,body.pocketpc-shell #app .computer-control-layout .panel strong{color:#edf2ff}
+body.pocketpc-shell #app .computer-control-layout .fineprint,body.pocketpc-shell #app .computer-control-layout .muted,body.pocketpc-shell #app .screen .muted,body.pocketpc-shell #app .screen .fineprint{color:#98a9c7!important}
+body.pocketpc-shell #app .computer-control-layout .btn{background:#1d2b44!important;border-color:#384c6c!important;color:#e9efff!important}
+body.pocketpc-shell #app .computer-control-layout .btn.primary{background:linear-gradient(120deg,#7769cb,#438db4)!important;border:0!important;color:#fff!important}
+body.pocketpc-shell #app .pc-permission-grid label{background:#0c1627!important;border-color:#2b3c59!important;color:#e8edfa!important}
+body.pocketpc-shell #app .chat-shell{display:flex;flex:1;flex-direction:column;gap:10px;width:100%;max-width:none;min-height:0;margin:0}
+body.pocketpc-shell #app .chat-header{display:flex;flex-shrink:0;padding:7px 4px 5px;text-align:left;border-bottom:1px solid #293750}
+body.pocketpc-shell #app .chat-heading .eyebrow{color:#a69bff!important;font-size:9px;letter-spacing:1.3px}
+body.pocketpc-shell #app .chat-heading h1{margin:4px 0;color:#f0f3ff!important;font-size:clamp(20px,2vw,26px);font-weight:750}
+body.pocketpc-shell #app .chat-heading p{color:#9baac5!important;font-size:11px}
+body.pocketpc-shell #app .chat-window.chat-messages{display:flex;flex:1;min-height:80px;margin:0;padding:12px 5px;overflow:auto;background:transparent!important}
+body.pocketpc-shell #app .chat-empty h2{color:#e9efff!important}
+body.pocketpc-shell #app .chat-empty p{color:#9aa9c5!important}
+body.pocketpc-shell #app .chat-bubble{max-width:94%;border:1px solid #31415f!important;border-radius:15px;padding:11px 13px;background:#162238!important;color:#edf2ff!important}
+body.pocketpc-shell #app .chat-bubble.user{background:#272445!important;border-color:#4c477b!important}
+body.pocketpc-shell #app .chat-bubble.assistant{background:#111d30!important}
+body.pocketpc-shell #app .chat-meta{color:#8ddce5!important}
+body.pocketpc-shell #app .chat-text{color:#e4ebfa!important;font-size:13px;line-height:1.6}
+body.pocketpc-shell #app .chat-composer{position:relative;z-index:20;flex-shrink:0;margin:0;padding:10px 11px;border:1px solid #354762!important;border-radius:18px;background:linear-gradient(145deg,#17243a,#101b2d)!important;box-shadow:0 12px 30px #0005}
+body.pocketpc-shell #app .chat-composer .compose-input{min-height:48px;max-height:150px;padding:7px 4px;border:0!important;background:transparent!important;color:#f2f5ff!important;font-size:14px}
+body.pocketpc-shell #app .chat-composer .compose-input::placeholder{color:#8394b3!important}
+body.pocketpc-shell #app .composer-controls{display:flex;align-items:center;gap:8px;min-width:0}
+body.pocketpc-shell #app .composer-plus{width:38px;height:38px;border:1px solid #40516d!important;border-radius:12px;background:#202e48!important;color:#e8edfa!important}
+body.pocketpc-shell #app .model-picker{display:grid;grid-template-columns:auto minmax(100px,1fr);gap:5px 7px;min-width:0}
+body.pocketpc-shell #app .model-picker .input{min-width:0;max-width:210px;min-height:34px;border:1px solid #3b4e6c!important;border-radius:10px;background:#0c1728!important;color:#eaf0ff!important;font-size:11px}
+body.pocketpc-shell #app .model-picker .status-dot{grid-column:2;color:#8ea1bf!important;font-size:9px}
+body.pocketpc-shell #app .team-mode-toggle{display:flex;align-items:center;gap:5px;grid-column:1/-1;color:#d7d0ff!important;font-size:10px;font-weight:750}
+body.pocketpc-shell #app .team-mode-toggle input{accent-color:#a99aff}
+body.pocketpc-shell #app .team-mode-status{grid-column:1/-1;color:#89d8c0;font-size:9px}
+body.pocketpc-shell #app .route-chat-toggle{grid-column:1/-1;color:#9eacc6!important;font-size:9px}
+body.pocketpc-shell #app .chat-send{width:40px;height:40px;min-width:40px;border:0;border-radius:13px;background:linear-gradient(135deg,#8272d7,#467fbf)!important;color:#fff!important}
+body.pocketpc-shell #app .chat-more-menu,body.pocketpc-shell #app .composer-menu,body.pocketpc-shell #app .composer-plugin-dialog{background:#111c30!important;border-color:#34435f!important;color:#ecf1ff!important}
+body.pocketpc-shell #app .chat-menu-item,body.pocketpc-shell #app .composer-menu>button,body.pocketpc-shell #app .composer-plugin-option{background:transparent!important;border-color:#2b3c58!important;color:#e8edfa!important}
+body.pocketpc-shell #app .plugin-store-card,body.pocketpc-shell #app .plugin-store-controls .input{background:#162238!important;border-color:#30425f!important;color:#eaf0ff!important}
+body.pocketpc-shell #app .plugin-store-featured{background:linear-gradient(135deg,#252449,#17263b)!important;border-color:#514e82!important}
+body.pocketpc-shell #app .screen .panel,body.pocketpc-shell #app .screen .result-card{background:linear-gradient(145deg,#17243a,#101a2c)!important;border-color:#2d3e5b!important;color:#e8edfa!important}
+@media(min-width:1000px){
+ body.pocketpc-shell #app{display:grid!important;grid-template-columns:252px minmax(0,1fr);grid-template-rows:64px 52px minmax(0,1fr);grid-template-areas:"top top" "side nav" "side main";min-height:100dvh}
+ body.pocketpc-shell #app .topbar{grid-area:top;position:sticky;top:0;z-index:80;min-height:64px;padding:8px 18px}
+ body.pocketpc-shell #app #sidebarToggleBtn{display:none!important}
+ body.pocketpc-shell #app #workspaceNav{grid-area:nav;position:sticky;top:64px;justify-content:flex-start;min-width:0;padding:7px 14px;overflow-x:auto;border-top:0}
+ body.pocketpc-shell #app .app-sidebar{grid-area:side;position:sticky;top:64px;inset:auto;width:100%;height:calc(100dvh - 64px);padding:15px 12px;transform:none!important;overflow:auto;box-shadow:none}
+ body.pocketpc-shell #app .sidebar-scrim{display:none!important}
+ body.pocketpc-shell #app main{grid-area:main;height:calc(100dvh - 116px);min-height:0}
+ body.pocketpc-shell #app main>#computerControl.active,body.pocketpc-shell #app main>#chat.active{height:100%;max-height:100%;min-height:0}
+}
+@media(max-width:999px){
+ body.pocketpc-shell #app{display:block!important;min-height:100dvh}
+ body.pocketpc-shell #app .topbar{position:sticky;top:0;z-index:80;min-height:60px;padding:7px 11px}
+ body.pocketpc-shell #app #workspaceNav{position:fixed;inset:auto 0 0;z-index:100;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:6px 4px calc(6px + env(safe-area-inset-bottom));border:0;border-top:1px solid #293750;background:rgba(8,13,24,.98)!important}
+ body.pocketpc-shell #app #workspaceNav button{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:5px 2px;border:1px solid transparent;border-radius:10px;font-size:9px;white-space:nowrap}
+ body.pocketpc-shell #app main{grid-template-columns:1fr;gap:12px;padding:10px 10px calc(86px + env(safe-area-inset-bottom))}
+ body.pocketpc-shell #app main>.screen.active{padding:11px!important;border-radius:15px}
+ body.pocketpc-shell #app main>#computerControl.active{grid-column:1;grid-row:1;max-height:none;overflow:visible}
+ body.pocketpc-shell #app main>#chat.active{grid-column:1;grid-row:2;height:68vh;min-height:470px}
+ body.pocketpc-shell #app .pc-desktop-panel{min-height:230px}
+ body.pocketpc-shell #app .computer-control-screenshot{max-height:45vh;min-height:160px}
+ body.pocketpc-shell #app .computer-control-windows{min-height:180px;max-height:45vh}
+ body.pocketpc-shell #app .model-picker .input{max-width:42vw}
+}
+@media(max-width:420px){
+ body.pocketpc-shell #app .topbar-actions .pill{display:none}
+ body.pocketpc-shell #app .model-picker{grid-template-columns:1fr}
+ body.pocketpc-shell #app .team-mode-toggle,body.pocketpc-shell #app .team-mode-status,body.pocketpc-shell #app .route-chat-toggle{grid-column:1}
+}

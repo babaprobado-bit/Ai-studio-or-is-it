@@ -96,9 +96,10 @@ const defaultSettings = {
   shareReusableContext: false,
   shareVaultContext: false,
   autoAgentAssignment: true,
-  autoAgentMinComplexity: 55,
-  autoAgentMaxWorkers: 3,
-  autoAgentMaxProviderCalls: 14,
+  collaborativeAgentMode: true,
+  autoAgentMinComplexity: 45,
+  autoAgentMaxWorkers: 5,
+  autoAgentMaxProviderCalls: 22,
   agentMemoryEnabled: true,
   shareAgentMemory: false,
   agentHooksEnabled: true,
@@ -156,23 +157,28 @@ const builtinTools = [
 function clone(x){ return JSON.parse(JSON.stringify(x)); }
 function esc(x){ return String(x ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function showToast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),3200); }
-const STUDIO_ROUTE_ALIASES=Object.freeze({agentCenter:'agents',pluginCenter:'plugins',codingCenter:'coding',memoryCenter:'memory',automationCenter:'automation',shieldCenter:'shield'});
+const STUDIO_ROUTE_ALIASES=Object.freeze({pocketpcWorkspace:'computerControl',aiStudioPlugin:'chat',agentCenter:'agents',pluginCenter:'plugins',codingCenter:'coding',memoryCenter:'memory',automationCenter:'automation',shieldCenter:'shield'});
 function go(id){
+ const isPocketPcHome=id==='pocketpcWorkspace';
  const screenId=STUDIO_ROUTE_ALIASES[id]||id;
  const target=document.getElementById(screenId);
  if(!target||!target.classList.contains('screen')){showToast('Bu çalışma alanı bulunamadı: '+String(id||''));return;}
- document.querySelectorAll('.screen').forEach(screen=>screen.classList.toggle('active',screen===target));
- document.querySelectorAll('.nav-btn').forEach(button=>button.classList.toggle('active',button.dataset.tab===screenId));
+ const navId=id==='chat'?'aiStudioPlugin':id;
+ const visibleScreens=isPocketPcHome?new Set(['computerControl','chat']):new Set([screenId]);
+ document.querySelectorAll('.screen').forEach(screen=>screen.classList.toggle('active',visibleScreens.has(screen.id)));
+ document.querySelectorAll('.nav-btn').forEach(button=>button.classList.toggle('active',button.dataset.tab===navId));
  document.querySelectorAll('[data-workspace-nav]').forEach(button=>{
-  const active=button.dataset.workspaceNav===screenId;button.classList.toggle('active',active);
+  const active=button.dataset.workspaceNav===navId;button.classList.toggle('active',active);
   if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
  });
  document.querySelectorAll('.studio-nav-item,.studio-nav-extra').forEach(button=>{
-  const active=(STUDIO_ROUTE_ALIASES[button.dataset.go]||button.dataset.go)===screenId;button.classList.toggle('active',active);
+  const alias=STUDIO_ROUTE_ALIASES[button.dataset.go]||button.dataset.go;
+  const active=button.dataset.go===navId||alias===screenId;button.classList.toggle('active',active);
   if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
  });
+ document.body.classList.toggle('pocketpc-home',isPocketPcHome);
  if(screenId==='tools'&&typeof renderAgentSystems==='function')renderAgentSystems();
- window.dispatchEvent(new CustomEvent('aistudio:navigated',{detail:{id:screenId}}));
+ window.dispatchEvent(new CustomEvent('aistudio:navigated',{detail:{id:navId,screenId,isPocketPcHome}}));
  window.scrollTo({top:0,behavior:'smooth'});
 }
 window.addEventListener('aistudio:navigate-request',event=>{const id=event.detail?.id;if(typeof id==='string'&&id)go(id);});
@@ -331,7 +337,7 @@ function getReadyTeamProviderIds(preferredProviderId=''){
   const ready=Object.keys(providers).filter(providerIsReady);
   const order=settings.routeLlmEnabled===true
     ?[preferredProviderId,'gemini',...TEAM_COORDINATOR_PRIORITY,...ready]
-    :['gemini',preferredProviderId,...TEAM_COORDINATOR_PRIORITY,...ready];
+    :[preferredProviderId,'gemini',...TEAM_COORDINATOR_PRIORITY,...ready];
   return [...new Set(order)].filter(id=>ready.includes(id));
 }
 function getTeamCoordinatorId(preferredProviderId=''){
@@ -380,7 +386,7 @@ function renderAiTeamOverview(){
     list.innerHTML='<div class="ai-team-empty">Henüz yeterli model bağlı değil. Bir koordinatör ve en az bir uzman/yedek model bağlandığında otomatik görev dağıtımı açılır.</div>';
     return;
   }
-  const maxAgents=Math.max(2,Math.min(5,Number(settings.autoAgentMaxWorkers)||3));
+  const maxAgents=Math.max(2,Math.min(5,Number(settings.autoAgentMaxWorkers)||5));
   const tasks=createDefaultTaskPlan(task,{maxTasks:maxAgents});
   const assignments=assignAgentProviders(tasks,[coordinatorId,...pool.filter(id=>id!==coordinatorId)]);
   const byTask=new Map(assignments.map(item=>[item.taskId,item]));
@@ -404,6 +410,11 @@ function syncModeUI(){
     :current==='ollama'?(providerIsReady('ollama')?'Ollama bağlantısı ayarlı':'Ollama adresi gerekli')
     :(providerIsReady(current)?'Bağlantı hazır':'API anahtarı gerekli');
   $('providerState').textContent=status;
+  const teamToggle=$('collaborativeAgentModeToggle');
+  if(teamToggle)teamToggle.checked=settings.collaborativeAgentMode!==false;
+  const readyTeam=getReadyTeamProviderIds(current);
+  const teamStatus=$('collaborativeAgentModeStatus');
+  if(teamStatus)teamStatus.textContent=readyTeam.length>=2?readyTeam.length+' motor hazır · ajanlar birlikte çalışacak':(readyTeam.length===1?'1 / 2 motor hazır · bir uzman modeli daha bağla':'2 hazır model bağla');
   const ready=Object.keys(providers).some(providerIsReady);
   $('firstRunSetup')?.classList.toggle('hidden',ready);
   const setupStatus=$('firstRunSetupStatus');
@@ -1034,6 +1045,11 @@ async function submitChat(prompt,providerId,{forceSwarm=false}={}){
     }catch(error){showToast('Route LLM yönlendiremedi: '+(error?.message||'hata'));return;}
     finally{routeLlmResolving=false;}
   }
+  if(settings.collaborativeAgentMode!==false&&!forceSwarm){
+    const readyAgents=getReadyTeamProviderIds(providerId);
+    if(readyAgents.length>=2)forceSwarm=true;
+    else if(readyAgents.length===1){showToast('Ajan ekibi için ikinci bir hazır AI motoru bağla. Tek modelle ekip çalışıyormuş gibi davranmayacağız.');go('models');return;}
+  }
   if(forceSwarm&&settings.routeLlmEnabled!==true)providerId=getTeamCoordinatorId(providerId)||providerId;
   if(!providerIsReady(providerId)){
     showToast(providers[providerId].name+' bağlantısı hazır değil. Önce kurulumunu tamamla; mesaj gönderilmedi.');
@@ -1043,7 +1059,7 @@ async function submitChat(prompt,providerId,{forceSwarm=false}={}){
   busy=true;$('chatInput').disabled=true;$('chatForm').querySelector('[type=submit]').disabled=true;
   pushMessage('user',text,{mode:'live'});
   const out=$('chatMessages'),loading=document.createElement('article');
-  loading.className='result-card';loading.innerHTML='<div class="result-label">GERÇEK MODEL YANITI</div><p>Seçili sağlayıcıdan yanıt bekleniyor…</p>';out.append(loading);
+  loading.className='result-card';loading.innerHTML='<div class="result-label">'+(forceSwarm?'POCKETPC · AI TEAM':'POCKETPC · AI ASSISTANT')+'</div><p>'+(forceSwarm?'Ajanlar görevi analiz ediyor…':'Model yanıtı hazırlanıyor…')+'</p>';out.append(loading);
   await logAgentActivity('Tekli sohbet · '+providers[providerId].name,'Başladı','Görev uzunluğu: '+text.length);
   try{
     await agentHooks.emit('beforeAgentRun',{providerId,source:'chat',taskLength:text.length});
@@ -1078,6 +1094,12 @@ async function submitChat(prompt,providerId,{forceSwarm=false}={}){
           shieldEnabled:settings.agentShieldEnabled!==false,suggestedRoles:roleOverrides.suggestedRoles,pinnedRoles:roleOverrides.pinnedRoles,excludedRoles:roleOverrides.excludedRoles,
           callProvider:(id,prompt,history)=>callProvider(id,prompt,history,{includeTaskSkills:false}),assignProviders:assignAgentProviders,
           onEvent:async event=>{
+            const progress=loading.querySelector('p');
+            if(event.type==='swarm_started'&&progress)progress.textContent='Koordinatör plan hazırlıyor; uzman görevleri oluşturuluyor…';
+            if(event.type==='assignment_made'&&progress)progress.textContent='Uzman ve yedek ajanlar atanıyor…';
+            if(event.type==='agent_started'&&progress)progress.textContent=(event.role||'Uzman')+' ajanı çalışıyor · '+(providers[event.providerId]?.name||'AI motoru');
+            if(event.type==='agent_completed'&&progress)progress.textContent='Bir uzman görevini tamamladı. Diğer ajanların çıktıları birleştiriliyor…';
+            if(event.type==='backup_activated'&&progress)progress.textContent='Bir yedek uzman görevi devraldı…';
             if(event.type==='assignment_made')await logAgentActivity('Uzman ataması · '+event.taskId,'Ana + yedek',providers[event.providerId]?.name+' → yedek: '+(providers[event.backupProviderId]?.name||'yok')+' · '+event.roleGroup+' · '+(event.reason||''));
             if(event.type==='backup_activated')await logAgentActivity('Yedek uzman devraldı · '+event.taskId,'Devraldı',providers[event.primaryProviderId]?.name+' başarısız oldu; '+providers[event.backupProviderId]?.name+' görevi sürdürdü. '+event.primaryError);
             if(event.type==='skills_selected')await logAgentActivity('Otomatik Skill seçimi · '+event.taskId,'Seçildi',(event.skillTrace||[]).map(item=>item.name+' ['+item.source+']: '+item.reasons.join(', ')).join(' · ')+' | Atlanan: '+(event.omittedSkills||[]).map(item=>item.name+' ('+item.reason+')').join(', '));
@@ -1128,7 +1150,7 @@ async function runTeam(prompt){
     go('models');return;
   }
   const coordinator=getTeamCoordinatorId($('chatProvider')?.value||'gemini');
-  go('chat');
+  go('pocketpcWorkspace');
   return submitChat(task,coordinator,{forceSwarm:true});
 }
 async function runPipeline(prompt){
@@ -2336,6 +2358,12 @@ async function saveRouteLlmEnabled(value){
 }
 $('routeLlmEnabled')?.addEventListener('change',e=>saveRouteLlmEnabled(e.target.checked));
 $('routeLlmChatToggle')?.addEventListener('change',e=>saveRouteLlmEnabled(e.target.checked));
+$('collaborativeAgentModeToggle')?.addEventListener('change',async e=>{
+ settings.collaborativeAgentMode=Boolean(e.target.checked);
+ await setPref(DB.settings,settings);
+ syncModeUI();
+ if(settings.collaborativeAgentMode&&getReadyTeamProviderIds($('chatProvider')?.value||'gemini').length<2)showToast('Ajan ekibi açık. Birlikte çalışmaları için en az iki hazır model bağla.');
+});
 $('projectForm').addEventListener('submit',saveProject);
 $('sharedVaultForm').addEventListener('submit',saveSharedVaultItem);
 $('nativeVaultConnect').addEventListener('click',connectNativeVault);

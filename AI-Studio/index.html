@@ -4,19 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a0f1d">
-  <meta name="description" content="AI Studio - çoklu model ve yazılım geliştirme çalışma alanı">
-  <meta name="application-name" content="AI Studio">
+  <meta name="description" content="PocketPC - bilgisayar görünümü, güvenli kontrol ve birlikte çalışan AI ajanları">
+  <meta name="application-name" content="PocketPC">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <title>AI Studio</title>
+  <title>PocketPC</title>
 </head>
 <body>
   <div id="app">
     <header class="topbar">
-      <button id="sidebarToggleBtn" type="button" class="icon-button" aria-label="Sohbetler ve GPT özellikleri" aria-expanded="false">☰</button>
-      <a class="brand" href="#chat" data-go="chat" aria-label="AI Studio sohbet"><span class="brand-mark">✳</span><span><strong>AI Studio</strong><small>MOBILE WORKSPACE</small></span></a>
+      <button id="sidebarToggleBtn" type="button" class="icon-button" aria-label="PocketPC menüsünü aç" aria-expanded="false>☰</button>
+      <a class="brand" href="#pocketpcWorkspace" data-go="pocketpcWorkspace" aria-label="PocketPC ana ekran"><span class="brand-mark">▣</span><span><strong>PocketPC</strong><small>COMPUTER WORKSPACE</small></span></a>
       <div class="topbar-actions">
         <button id="installWebAppBtn" type="button" class="btn ghost small hidden">Uygulamayı yükle</button>
         <button id="webLogoutBtn" type="button" class="btn ghost small hidden">Güvenli çıkış</button>
@@ -36,13 +36,13 @@
       </div>
     </header>
     <div id="sidebarScrim" class="sidebar-scrim hidden"></div>
-    <aside id="appSidebar" class="app-sidebar" aria-label="Sohbetler ve GPT özellikleri" aria-hidden="true">
-      <div class="sidebar-heading"><strong>AI Studio</strong><button id="sidebarCloseBtn" type="button" class="icon-button sidebar-close" aria-label="Menüyü kapat">×</button></div>
+    <aside id="appSidebar" class="app-sidebar" aria-label="PocketPC modülleri ve görev geçmişi" aria-hidden="true">
+      <div class="sidebar-heading"><strong>PocketPC</strong><button id="sidebarCloseBtn" type="button" class="icon-button sidebar-close" aria-label="Menüyü kapat">×</button></div>
       <button type="button" id="sidebarNewChatBtn" class="sidebar-new-chat"><span>＋</span> Yeni sohbet</button>
       <label class="sidebar-search-label" for="chatSearchInput">Sohbetlerde ara</label>
       <input id="chatSearchInput" class="sidebar-search" type="search" placeholder="Sohbet ara..." autocomplete="off">
-      <div class="sidebar-section-title">Sohbetler</div><div id="chatThreadList" class="chat-thread-list" aria-live="polite"></div>
-      <div class="sidebar-divider"></div><div class="sidebar-section-title">GPT özellikleri</div>
+      <div class="sidebar-section-title">Görev geçmişi</div><div id="chatThreadList" class="chat-thread-list" aria-live="polite"></div>
+      <div class="sidebar-divider"></div><div class="sidebar-section-title">PocketPC modülleri</div>
       <nav class="sidebar-feature-list" aria-label="GPT özellikleri">
         <button type="button" data-go="compare"><span>⇄</span><span><strong>Model karşılaştırma</strong><small>Birden fazla modeli dene</small></span></button>
         <button type="button" data-go="models"><span>✳</span><span><strong>Modeller ve bağlantılar</strong><small>Sağlayıcıları ve API anahtarlarını yönet</small></span></button>
@@ -83,7 +83,7 @@
 
       <section class="screen active" id="chat">
         <div class="chat-shell">
-          <header class="chat-header"><div class="chat-heading"><div class="eyebrow">AI STUDIO</div><h1 id="chatScreenTitle">Ne üzerinde çalışıyoruz?</h1><p>Bir soru sor, fikir geliştir veya kod üzerinde çalış.</p></div></header>
+          <header class="chat-header"><div class="chat-heading"><div class="eyebrow">AI STUDIO EKLENTİSİ · POCKETPC AI TEAM</div><h1 id="chatScreenTitle">Bilgisayarın için ne yapalım?</h1><p>Görevi yaz. Uzman ajanlar planlasın, birlikte çalışsın ve sonucu tek yanıtta birleştirsin.</p></div></header>
           <section id="firstRunSetup" class="first-run-setup hidden" aria-labelledby="firstRunSetupTitle">
             <div class="eyebrow">İLK KURULUM · GERÇEK MODEL</div>
             <h2 id="firstRunSetupTitle">AI motorunu bağla</h2>
@@ -105,10 +105,10 @@
           </div>
           <form id="chatForm" class="compose chat-composer">
             <label class="sr-only" for="chatInput">Mesajın</label>
-            <textarea id="chatInput" class="input compose-input" rows="1" maxlength="12000" placeholder="AI Studio'ya mesaj gönder..." autocomplete="off" required></textarea>
+            <textarea id="chatInput" class="input compose-input" rows="1" maxlength="12000" placeholder="PocketPC ajan ekibine görev ver..." autocomplete="off" required></textarea>
             <div class="compose-actions">
               <div class="composer-controls"><button id="plusMenuToggle" type="button" class="composer-plus" aria-label="Dosya ve eklenti ekle" aria-expanded="false">＋</button>
-                <div class="model-picker"><span class="model-picker-label">Model</span><label class="sr-only" for="chatProvider">Yanıt modeli</label><select class="input" id="chatProvider" aria-label="Yanıt modeli"></select><span id="providerState" class="status-dot" aria-live="polite">Bağlantı gerekli</span><label class="route-chat-toggle" for="routeLlmChatToggle"><input id="routeLlmChatToggle" type="checkbox" disabled><span>Route LLM ile otomatik model seç</span></label></div>
+                <div class="model-picker"><span class="model-picker-label">Koordinatör</span><label class="sr-only" for="chatProvider">Koordinatör modeli</label><select class="input" id="chatProvider" aria-label="Koordinatör modeli"></select><span id="providerState" class="status-dot" aria-live="polite">Bağlantı gerekli</span><label class="team-mode-toggle" for="collaborativeAgentModeToggle"><input id="collaborativeAgentModeToggle" type="checkbox" checked><span>Ajan ekibi</span></label><span id="collaborativeAgentModeStatus" class="team-mode-status" role="status">En az iki hazır model gerekir</span><label class="route-chat-toggle" for="routeLlmChatToggle"><input id="routeLlmChatToggle" type="checkbox" disabled><span>Route LLM ile otomatik model seç</span></label></div>
               </div>
               <button type="submit" class="chat-send" aria-label="Mesajı gönder" title="Gönder">↑</button>
             </div>
@@ -526,7 +526,7 @@
         <div class="panel"><h2>Proje verileri / gizlilik</h2><p class="muted">Proje notları, sohbet geçmişi ve prompt eklentileri bu cihazda saklanır. Yedekler API anahtarlarını içermez. Sohbeti gerçek modele gönderdiğinde, yazdığın içerik seçili sağlayıcıya iletilir.</p><button class="btn danger" id="resetLocal">Cihazdaki notları ve geçmişi sil</button></div>
       </section>
       <section class="screen" id="computerControl">
-        <div class="page-title"><div class="eyebrow">AI STUDIO · COMPUTER CONTROL</div><h1>Bilgisayar kontrolü</h1><p>AI Studio'nun kendi bilgisayar kontrol paneli. PocketPC ayrı üründür; bu panelde ajanlar yalnızca seçtiğin izin profiliyle görev isteyebilir ve her eylem ayrı onaya tabidir.</p></div>
+        <div class="page-title"><div class="eyebrow">POCKETPC · LIVE DESKTOP</div><h1>Bilgisayar ekranı</h1><p>Bağlanan bilgisayarın gerçek ekranı bu alanda görünür. AI ajanlarının işlemleri ayrı izin ve onay gerektirir.</p></div>
         <div class="computer-control-layout" id="computerControlPanel">
           <section class="panel"><div class="section-head"><div><div class="eyebrow">SECURE COMPUTER LINK</div><h2>Bilgisayar bağlantısı</h2></div><span class="pill" id="pcConnection">Bağlı değil</span></div>
             <label class="field-label" for="pcEndpoint">Bilgisayar kontrol köprüsü adresi</label><input class="input" id="pcEndpoint" value="http://127.0.0.1:8788" readonly placeholder="https://192.168.1.20:8787">
@@ -536,12 +536,12 @@
               <p class="fineprint">Android doğrudan HTTPS ile bağlanır. Sertifika parmak izi eşleşmezse bağlantı reddedilir. QR kullanmak istemezsen bilgileri elle de girebilirsin.</p>
             </div>
             <label class="field-label" for="pcPairCode">Bilgisayar bağlantı kodu</label><input class="input" id="pcPairCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 haneli kod">
-            <div class="row-actions"><button class="btn primary" type="button" id="pcPairConnect">AI Studio’yu bağla</button><button class="btn ghost" type="button" id="pcUnpair">Eşleşmeyi kaldır</button><button class="btn secondary" type="button" id="pcRefresh">Ekranı yenile</button><button class="btn ghost" type="button" id="pcLivePreviewToggle" aria-pressed="false">Canlı yenilemeyi başlat</button></div>
+            <div class="row-actions"><button class="btn primary" type="button" id="pcPairConnect">PocketPC’yi bağla</button><button class="btn ghost" type="button" id="pcUnpair">Eşleşmeyi kaldır</button><button class="btn secondary" type="button" id="pcRefresh">Ekranı yenile</button><button class="btn ghost" type="button" id="pcLivePreviewToggle" aria-pressed="false">Canlı yenilemeyi başlat</button></div>
             <p class="fineprint" id="pcStatus" role="status">Bilgisayar tarafındaki güvenli kontrol köprüsünde bağlantı lobisini aç.</p>
             <p class="fineprint">Web sürümü Windows bilgisayarında localhost üzerinden bağlanır. Android uygulamasında aynı Wi-Fi ağındaki Windows HTTPS adresini ve lobinin SHA-256 sertifika parmak izini kullanabilirsin.</p>
           </section>
           <div class="pc-live-assist-grid">
-            <section class="panel pc-desktop-panel"><div class="section-head"><div><div class="eyebrow">COMPUTER VIEW</div><h2>Kontrol edilen bilgisayar</h2></div><span class="pill">Canlı görünüm</span></div><img id="pcScreenshot" class="computer-control-screenshot hidden" alt="Windows masaüstü ekran görüntüsü"><pre id="pcWindows" class="computer-control-windows">Bağlantı kurulduktan sonra açık pencereler burada görünür.</pre></section>
+            <section class="panel pc-desktop-panel"><div class="section-head"><div><div class="eyebrow">COMPUTER VIEW</div><h2>Canlı bilgisayar görünümü</h2></div><span class="pill">Canlı görünüm</span></div><img id="pcScreenshot" class="computer-control-screenshot hidden" alt="Windows masaüstü ekran görüntüsü"><pre id="pcWindows" class="computer-control-windows">Bağlantı kurulduktan sonra açık pencereler burada görünür.</pre></section>
             <section class="panel pc-permission-panel" aria-labelledby="pcPermissionTitle">
               <div class="section-head"><div><div class="eyebrow">AGENT CAPABILITIES</div><h2 id="pcPermissionTitle">Ajan izin profilleri</h2></div><span class="pill">Sen yönetirsin</span></div>
               <label class="field-label" for="pcPermissionAgent">İzinleri düzenlenecek ajan</label>
@@ -557,7 +557,7 @@
               <p class="fineprint" id="pcPermissionStatus" role="status">Yeni ajan profilleri varsayılan olarak izinsizdir. İzinleri dilediğin zaman kapatabilirsin. Dosya silme, program kurma ve dışarıya veri gönderme bu panelden yetkilendirilemez.</p>
             </section>
             <section class="panel pc-assistant-panel">
-              <div class="eyebrow">AI STUDIO COMPUTER AGENT</div><h2>Bilgisayarının yanındaki AI</h2><p class="muted">Ekranı inceleyen seçili AI modelinle görev hazırla. Sesli komutlar önce metne çevrilir; bilgisayarda işlem başlatmaz.</p>
+              <div class="eyebrow">POCKETPC AI TEAM</div><h2>Birlikte çalışan ajanlar</h2><p class="muted">Ekran bilgisini ve görevi kullanan AI ekibiyle çalış. Sesli komutlar önce metne çevrilir; bilgisayarda işlem başlatmaz.</p>
               <label class="field-label" for="pcTask">Görev</label><textarea class="input" id="pcTask" rows="3" maxlength="1200" placeholder="Örn. açık pencerelerde ayarlar bölümünü bul."></textarea>
               <div class="row-actions"><button class="btn primary" type="button" id="pcNextAction">AI ile sonraki adımı öner</button></div>
               <div class="pc-voice-card"><div class="eyebrow">OFFLINE VOICE INPUT</div><strong>Türkçe sesli komut</strong>

@@ -1,47 +1,48 @@
-# Product decisions (source of truth)
+# PocketPC product decisions
 
-These decisions are product requirements. Do not merge the two products or redesign one as a skin of the other.
+PocketPC is the primary application. AI Studio is an embedded extension, not the main product shell.
 
-## Product boundary
+## Product identity and home screen
 
-- **AI Studio** is the main GPT-style application: a normal chat-first experience on mobile and a wide workspace on desktop.
-- **PocketPC** is a separate computer-control product focused on pairing with and remotely viewing/controlling a computer. It has its own UI and connection flow.
-- AI Studio may include its own computer-control panel and agents may request computer-control capabilities. This does not turn AI Studio into PocketPC. The products may communicate through an explicit integration, but their identity, primary UI, and purpose remain separate.
+- PocketPC is the main product. Its default home screen shows the connected computer's real desktop view and the AI chat beside it.
+- AI Studio is a plugin/extension inside PocketPC. Its model picker, chat experience, Agent Orchestrator, Skills, coding and plugin tools are available through the embedded AI area. It does not replace the PocketPC home screen.
+- Desktop layout: computer view is the dominant pane; AI chat is a persistent side pane. Keep pairing, connection status, refresh and permissions available without hiding the desktop.
+- Android layout: show the computer view first and the chat directly below it on narrow screens; retain a reachable PocketPC navigation bar and avoid white surfaces.
+- Dark visual system only. No white chat screen, white sidebar or light plugin dialogs.
 
-## Core AI Studio modules (installed by default)
+## Core PocketPC capabilities
 
-1. Agent Orchestrator
-2. ECC Skills
-3. Local Coder
-4. Memory Center
-5. AgentShield
-6. PocketPC integration entry / connection capability (not a PocketPC UI replacement)
-7. MCP / Connector Center
+1. Computer screen view and secure Windows pairing, including QR and lobby-code connection.
+2. Embedded AI Studio extension with chat and model selection.
+3. Agent Orchestrator for task planning and specialist assignment.
+4. ECC Skills with automatic selection plus manual pin/exclude.
+5. Local Coder with local GGUF, Ollama and API routing.
+6. Memory Center with per-project context and device storage.
+7. AgentShield checks for prompts and agent-generated content.
+8. Collaborative AI Team: coordinator, specialist agents, backup agents, shared task context and final synthesis.
+9. MCP / Connector Center and Plugin Market.
 
-## Optional modules (install through Plugin Market)
+## Optional extensions
 
-- Social Media Studio
-- Automation Center
+- Social Media Studio and Automation Center remain optional downloads managed through Plugin Market.
+- Optional extensions must not be presented as installed or active until their installation succeeds.
 
-These optional modules must not be treated as default core modules. Plugin Market must own their installation, enable/disable, update, and uninstall lifecycle.
+## Collaborative agent behavior
 
-## Selected operating modes
+- Normal chat uses the AI Team by default when at least two model engines are configured and ready.
+- The coordinator plans the task, assigns specialist work, receives their contributions and produces a consolidated answer. Specialists may work concurrently, share task context and hand off to backups on failure.
+- Keep model-call budgets, provider status, AgentShield checks and user consent visible. A single configured model must not be described as a collaborating team.
+- Users can disable collaborative mode to use one selected model.
 
-- **Agent Orchestrator: B** — automatic task routing with per-run manual expert-role additions and exclusions; security review remains mandatory on security-sensitive tasks.
-- **ECC Skills: B** — automatic Skill selection plus manual add/remove and pin/exclude controls.
-- **Local Coder: B** — hybrid local + API engines; choose by task suitability, while allowing a manual engine override. API calls must retain the existing user-consent step.
-- **AI Studio computer control: C** — both a dedicated control panel and agent-accessible capabilities.
-- **Agent permissions: C** — per-agent capability profiles; sensitive actions require explicit approval and permissions can be revoked.
-- **AI Team: C** — hybrid team: stable expert roles plus task-specific agents selected/created for the current task.
+## Computer-control safety
 
-## UI constraints
+- Computer actions are proposals. AI agents do not execute computer actions directly.
+- Each agent has a deny-by-default permission profile.
+- Approval and Apply remain separate user actions. Preserve the audit trail and revocation controls.
+- Do not expose unrestricted shell or PowerShell commands to the agent.
 
-- Desktop: ChatGPT-like chat and left navigation combined with a workspace-style project/tool area; use wide screens efficiently.
-- Android: mobile-first chat and bottom navigation, with model and tool controls easy to reach.
-- Dark theme only; do not introduce a white page background. Keep surfaces readable and accents restrained.
+## Build and branch rules
 
-## Safety and control boundaries
-
-- Agent-generated computer actions are suggestions, not direct execution. Per-agent permissions and the separate approval/apply flow remain mandatory.
-- Do not expose shell or PowerShell as an unrestricted agent tool.
-- Plugin packages are imported as reviewed, supported content; do not execute arbitrary scripts from downloaded archives.
+- Windows EXE and Android APK must be built from the same shared application revision.
+- Keep platform-specific capabilities behind their native bridges and test them separately.
+- Keep this work on feature/pocketpc-hybrid-foundation; do not modify or merge into main.

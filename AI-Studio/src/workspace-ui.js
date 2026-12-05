@@ -1,8 +1,9 @@
 import './workspace-ui.css';
 import './ui-refresh.css';
+import './pocketpc-shell.css';
 const sections=[
- ['chat','Sohbet','✳',true],['aiTeam','AI Team','✳',true],['agents','Ajanlar','◈'],
- ['models','Modeller','◎',true],['plugins','Eklentiler','▦'],['computerControl','Bilgisayar','▣',true]
+ ['pocketpcWorkspace','PocketPC','▣',true],['aiTeam','AI Team','✳',true],['agents','Ajanlar','◈'],
+ ['models','Modeller','◎',true],['plugins','Plugin Market','▦'],['aiStudioPlugin','AI Studio','✳',true]
 ];
 const pages={
  agents:['AI WORKFORCE','Agent Orchestrator','Görevi analiz et, alt görevlere böl, hazır uzman rolleri ve dinamik ajanlarla ekibi kur; dağılımı elle düzenle.',[
@@ -37,7 +38,8 @@ function makePage(id,p){
  el.innerHTML='<div class="workspace-page-head"><div class="workspace-eyebrow">'+p[0]+'</div><h1>'+p[1]+'</h1><p>'+p[2]+'</p></div><div class="workspace-card-grid">'+cards+'</div>';return el;
 }
 function activate(id){
- const target=document.getElementById(id);if(!target||!target.classList.contains('screen'))return;
+ const targetId=id==='pocketpcWorkspace'?'computerControl':(id==='aiStudioPlugin'?'chat':id);
+ const target=document.getElementById(targetId);if(!target||!target.classList.contains('screen'))return;
  window.dispatchEvent(new CustomEvent('aistudio:navigate-request',{detail:{id}}));
 }
 window.addEventListener('aistudio:navigated',event=>{
@@ -70,11 +72,12 @@ function mount(){
  const syncSidebarMode=()=>{const desktop=window.matchMedia('(min-width:900px)').matches;if(sidebar){sidebar.setAttribute('aria-hidden',String(!desktop&&!sidebar.classList.contains('open')));if(desktop)sidebar.classList.remove('open');}const scrim=document.getElementById('sidebarScrim');if(desktop)scrim?.classList.add('hidden');};
  syncSidebarMode();window.matchMedia('(min-width:900px)').addEventListener?.('change',syncSidebarMode);
  Object.keys(pages).forEach(id=>main.appendChild(makePage(id,pages[id])));
- const nav=document.createElement('nav');nav.id='workspaceNav';nav.className='workspace-nav';nav.setAttribute('aria-label','AI Studio bölümleri');
- nav.innerHTML=sections.map(s=>'<button type="button" data-workspace-nav="'+s[0]+'" class="'+(s[0]==='chat'?'active':'')+'" aria-label="'+s[1]+'" '+(s[0]==='chat'?'aria-current="page"':'')+'><span class="workspace-nav-icon">'+s[2]+'</span><span>'+s[1]+'</span></button>').join('');
+ const nav=document.createElement('nav');nav.id='workspaceNav';nav.className='workspace-nav';nav.setAttribute('aria-label','PocketPC bölümleri');
+ nav.innerHTML=sections.map(s=>'<button type="button" data-workspace-nav="'+s[0]+'" class="'+(s[0]==='pocketpcWorkspace'?'active':'')+'" aria-label="'+s[1]+'" '+(s[0]==='pocketpcWorkspace'?'aria-current="page"':'')+'><span class="workspace-nav-icon">'+s[2]+'</span><span>'+s[1]+'</span></button>').join('');
  topbar.insertAdjacentElement('afterend',nav);
  nav.addEventListener('click',e=>{let b=e.target.closest('[data-workspace-nav]');if(b)activate(b.dataset.workspaceNav);});
  document.body.addEventListener('click',e=>{let b=e.target.closest('[data-open-screen]');if(b)openTarget(b.dataset.openScreen,b.dataset.openTarget||'');});
- document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));document.getElementById('chat')?.classList.add('active');
+ document.body.classList.add('pocketpc-shell');app.classList.add('pocketpc-app');
+ window.dispatchEvent(new CustomEvent('aistudio:navigate-request',{detail:{id:'pocketpcWorkspace'}}));
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();

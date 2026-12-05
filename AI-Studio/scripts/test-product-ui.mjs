@@ -11,7 +11,7 @@ assert.match(ui,/@media\(min-width:900px\)[\s\S]*grid-template-areas:/,'Desktop 
 assert.match(ui,/background:#0d1526!important;color:var\(--text\)!important/,'Sidebar must remain dark');
 assert.match(ui,/background:#111a2d!important;color:var\(--text\)!important/,'Plugin dialog must remain dark');
 for(const id of ['pcPermissionAgent','pcPermissionScreen','pcPermissionMouse','pcPermissionKeyboard','pcPermissionText'])assert.match(html,new RegExp('id=\"'+id+'\"'));
-assert.match(html,/AI STUDIO · COMPUTER CONTROL/);assert.doesNotMatch(html,/POCKETPC AI · DESKTOP VIEW/);
+assert.match(html,/<title>PocketPC<\/title>/);assert.match(html,/POCKETPC · LIVE DESKTOP/);assert.match(html,/AI STUDIO EKLENTİSİ/);
 assert.match(nav,/\['agents','Ajanlar'/);assert.doesNotMatch(nav,/\['social'|\['automation'/);assert.match(sidebar,/ECC Skills/);assert.match(sidebar,/Agent Orchestrator/);assert.match(sidebar,/Plugin Market & MCP/);assert.match(nav,/Social Media Studio/);assert.match(nav,/Automation Center/);
 assert.match(sidebar,/const OPTIONAL_NAV/);assert.match(sidebar,/'social-media-studio'/);assert.match(sidebar,/'automation-center'/);assert.match(sidebar,/installedOptionalModules\.map/);assert.match(nav,/göreve özel ajanlar ekle ve görev dağılımını kendin değiştir/i);
 assert.match(computer,/requireComputerPermission\('screen'\)/);assert.match(computer,/requireComputerPermission\(permissionForTool\(tool\),proposal.permissionAgentId/);assert.match(computer,/permissionAgentId};/);
@@ -21,5 +21,9 @@ assert.match(html,/value="optimizer"/,'Performance expert must have a dedicated 
 assert.match(hub,/id="swarmComputerAgent"/,'AI Power Hub must allow choosing the specialist requesting computer access');
 assert.match(main,/selectAgentWorkflow/,'AI Power Hub role selection must be imported from the task orchestrator');
 assert.match(computer,/optimizer.*documenter.*integrator.*ux.*reliability.*auditor/,'All expert profiles must be recognized by the computer-control bridge');
-assert.match(html,/PocketPC ayrı üründür/,'The AI Studio computer panel must preserve the product boundary');
+assert.doesNotMatch(html,/PocketPC ayrı üründür/,'PocketPC is the main product, not a computer panel inside AI Studio');
+assert.match(nav,/pocketpcWorkspace/,'PocketPC composite screen is the primary workspace');
+assert.match(nav,/aiStudioPlugin/,'AI Studio is a secondary plugin route');
+assert.match(main,/collaborativeAgentMode/,'Normal chat routes through collaborative agents by default');
+assert.match(main,/runAgentSwarm/,'Collaborative chat uses the multi-agent swarm');
 console.log('Product UI contract passed: mobile navigation, desktop workspace, dark theme, separate product identity, and per-agent computer permissions.');

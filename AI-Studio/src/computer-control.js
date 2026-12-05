@@ -442,7 +442,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     if(!option&&permissionAgent){const created=root.ownerDocument.createElement('option');created.value=agentId;created.textContent=agentId;permissionAgent.append(created);}
     if(permissionAgent){permissionAgent.value=agentId;renderPermissionProfile();}
     taskInput.value=task;
-    go('computerControl');
+    go('pocketpcWorkspace');
     addAudit('Ajan → Bilgisayar kontrolü','Görev alındı',agentId+' · Ekran/eylem izinleri ayrıca kontrol ediliyor.','info');
     setBusy(true);
     try{await proposeNextAction();}
