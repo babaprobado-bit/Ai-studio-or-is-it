@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
-const [html,ui,nav,computer,sidebar,hub,main]=await Promise.all([
+const [html,ui,nav,computer,sidebar,hub,main,pocketShell]=await Promise.all([
  readFile(new URL('index.html',root),'utf8'),readFile(new URL('src/ui-refresh.css',root),'utf8'),
  readFile(new URL('src/workspace-ui.js',root),'utf8'),readFile(new URL('src/computer-control.js',root),'utf8'),readFile(new URL('src/studio-navigation.js',root),'utf8'),
- readFile(new URL('src/ai-power-hub.js',root),'utf8'),readFile(new URL('src/main.js',root),'utf8')
+ readFile(new URL('src/ai-power-hub.js',root),'utf8'),readFile(new URL('src/main.js',root),'utf8'),
+ readFile(new URL('src/pocketpc-shell.css',root),'utf8')
 ]);
 assert.match(ui,/#workspaceNav\{position:fixed;inset:auto 0 0/,'Android navigation must be bottom-fixed');
 assert.match(ui,/@media\(min-width:900px\)[\s\S]*grid-template-areas:/,'Desktop must use a sidebar/workspace layout');
@@ -26,4 +27,9 @@ assert.match(nav,/pocketpcWorkspace/,'PocketPC composite screen is the primary w
 assert.match(nav,/aiStudioPlugin/,'AI Studio is a secondary plugin route');
 assert.match(main,/collaborativeAgentMode/,'Normal chat routes through collaborative agents by default');
 assert.match(main,/runAgentSwarm/,'Collaborative chat uses the multi-agent swarm');
+assert.match(main,/go\\('pocketpcWorkspace'\\)/,'PocketPC composite home must be selected after application initialization');
+assert.match(pocketShell,/grid-template-columns:minmax\\(0,1\\.55fr\\) minmax\\(340px,\\.92fr\\)/,'Desktop home must show computer view beside chat');
+assert.match(pocketShell,/@media\\(max-width:999px\\)[\\s\\S]*grid-template-columns:1fr/,'Mobile home must stack computer view and chat');
+assert.match(pocketShell,/main>#computerControl\\.active\\{grid-column:1;grid-row:1/,'Computer view must be the first mobile pane');
+assert.match(pocketShell,/main>#chat\\.active\\{grid-column:1;grid-row:2/,'Chat must appear below computer view on mobile');
 console.log('Product UI contract passed: mobile navigation, desktop workspace, dark theme, separate product identity, and per-agent computer permissions.');

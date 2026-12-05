@@ -2531,6 +2531,7 @@ async function init(){
     }
   });
   mountGameEmulator({root:$('gameEmulatorPanel'),getFiles:()=>codeFiles});
+  go('pocketpcWorkspace');
   syncModeUI();updateDashboard();$('compareSelectionCount').textContent=settings.team.length+' ajan seçili';
   syncLocalCoderEngineUI();await refreshDeviceLocalModels(true);
   if(!nativeApp){$('nativeVaultPanel')?.classList.add('hidden');await loadSharedVault({quiet:true});}else{$('sharedVaultPanel')?.classList.add('hidden');$('nativeVaultPanel')?.classList.remove('hidden');await loadNativeVault({quiet:true});}
