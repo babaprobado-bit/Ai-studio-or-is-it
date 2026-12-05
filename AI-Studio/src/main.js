@@ -1094,6 +1094,7 @@ async function submitChat(prompt,providerId,{forceSwarm=false}={}){
           shieldEnabled:settings.agentShieldEnabled!==false,suggestedRoles:roleOverrides.suggestedRoles,pinnedRoles:roleOverrides.pinnedRoles,excludedRoles:roleOverrides.excludedRoles,
           callProvider:(id,prompt,history)=>callProvider(id,prompt,history,{includeTaskSkills:false}),assignProviders:assignAgentProviders,
           onEvent:async event=>{
+            window.dispatchEvent(new CustomEvent('pocketpc:agent-progress',{detail:event}));
             const progress=loading.querySelector('p');
             if(event.type==='swarm_started'&&progress)progress.textContent='Koordinatör plan hazırlıyor; uzman görevleri oluşturuluyor…';
             if(event.type==='assignment_made'&&progress)progress.textContent='Uzman ve yedek ajanlar atanıyor…';

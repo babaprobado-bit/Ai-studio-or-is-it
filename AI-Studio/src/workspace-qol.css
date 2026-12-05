@@ -20,3 +20,5 @@
 .workspace-qol-toast.visible{opacity:1;transform:translate(-50%,0)}
 .workspace-qol-toast[data-tone=warning]{border-color:#927448}
 @media(max-width:600px){.workspace-qol-toolbar{align-items:flex-start;flex-direction:column;padding:0 12px}.workspace-qol-tools{width:100%}.workspace-qol-tools button{flex:1}.workspace-qol-tools kbd{display:none}}
+
+.workspace-qol-indicators{display:flex;gap:7px 14px;flex-wrap:wrap;align-items:center}.workspace-qol-indicators .workspace-qol-status{font-size:10px}.workspace-qol-status[data-tone=warning]>span{background:#e4b66d}.workspace-qol-status[data-tone=ok]>span{background:#65c99c}body.pocketpc-qol-stacked #app main{grid-template-columns:minmax(0,1fr)!important}body.pocketpc-qol-stacked #app main>#computerControl.active{grid-column:1;grid-row:1}body.pocketpc-qol-stacked #app main>#chat.active{grid-column:1;grid-row:2;height:68vh;min-height:470px}@media(min-width:1000px){body.pocketpc-qol-stacked #app main>#computerControl.active{min-height:60vh}}@media(max-width:600px){.workspace-qol-indicators{gap:6px 10px}.workspace-qol-indicators .workspace-qol-status{font-size:9px}}

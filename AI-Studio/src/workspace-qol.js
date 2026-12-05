@@ -41,9 +41,17 @@ function mountToolbar(){
  const nav=document.getElementById('workspaceNav');
  if(!nav||document.getElementById('workspaceQolToolbar'))return;
  toolbar=document.createElement('div');toolbar.id='workspaceQolToolbar';toolbar.className='workspace-qol-toolbar';
- toolbar.innerHTML='<div class="workspace-qol-status" id="workspaceQolStatus"><span></span><strong>Uygulama hazır</strong></div><div class="workspace-qol-tools"><button type="button" id="workspaceQolChat" title="Sohbete geç (Ctrl/⌘+K)">Sohbet <kbd>Ctrl K</kbd></button><button type="button" id="workspaceQolOpen" title="Hızlı işlemler (Ctrl/⌘+Shift+P)">Hızlı işlemler <kbd>Ctrl ⇧ P</kbd></button></div>';
+ toolbar.innerHTML='<div class="workspace-qol-indicators"><div class="workspace-qol-status" id="workspaceQolStatus"><span></span><strong>Uygulama hazır</strong></div><div class="workspace-qol-status" id="workspaceQolDevice"><span></span><strong>Bilgisayar: durum bekleniyor</strong></div><div class="workspace-qol-status" id="workspaceQolPermission"><span></span><strong>İzinler: kontrol ediliyor</strong></div><div class="workspace-qol-status" id="workspaceQolAgent"><span></span><strong>Ajan ekibi hazır</strong></div></div><div class="workspace-qol-tools"><button type="button" id="workspaceQolLayout" title="Panel düzenini değiştir">Panel düzeni</button><button type="button" id="workspaceQolChat" title="Sohbete geç (Ctrl/⌘+K)">Sohbet <kbd>Ctrl K</kbd></button><button type="button" id="workspaceQolOpen" title="Hızlı işlemler (Ctrl/⌘+Shift+P)">Hızlı işlemler <kbd>Ctrl ⇧ P</kbd></button></div>';
  nav.insertAdjacentElement('afterend',toolbar);
  document.getElementById('workspaceQolChat').addEventListener('click',focusChat);
+ const layoutButton=document.getElementById('workspaceQolLayout');
+ const layoutKey='pocketpc.workspace.layout.v1';
+ let stacked=false;try{stacked=localStorage.getItem(layoutKey)==='stacked';}catch{}
+ const applyLayout=()=>{document.body.classList.toggle('pocketpc-qol-stacked',stacked);layoutButton.textContent=stacked?'Panel düzeni: Alt alta':'Panel düzeni: Yan yana';};
+ layoutButton.addEventListener('click',()=>{stacked=!stacked;try{localStorage.setItem(layoutKey,stacked?'stacked':'split');}catch{}applyLayout();});applyLayout();
+ const observeText=(sourceId,targetId,prefix,attribute)=>{const source=document.getElementById(sourceId),target=document.getElementById(targetId);if(!source||!target)return;const update=()=>{const connected=attribute==='connected'?source.dataset.connected==='true':null;target.querySelector('strong').textContent=prefix+(attribute==='connected'?(connected?'Bağlı':'Bağlı değil'):(source.textContent.trim()||'Durum bilinmiyor'));target.dataset.tone=attribute==='connected'?(connected?'ok':'warning'):'info';};new MutationObserver(update).observe(source,{attributes:true,childList:true,characterData:true,subtree:true});update();};
+ observeText('pcConnection','workspaceQolDevice','Bilgisayar: ','connected');
+ observeText('pcPermissionStatus','workspaceQolPermission','İzinler: ','text');
  document.getElementById('workspaceQolOpen').addEventListener('click',openPalette);
  const online=()=>setStatus(navigator.onLine?'İnternet bağlantısı var':'İnternet bağlantısı yok',navigator.onLine?'ok':'warning');
  window.addEventListener('online',online);window.addEventListener('offline',online);online();
@@ -72,3 +80,6 @@ window.addEventListener('unhandledrejection',event=>{
 window.addEventListener('error',event=>{
  if(event.message)notify('Uygulama hatası: '+event.message.slice(0,150),'warning');
 });
+
+let agentActive=0,agentCompleted=0;
+window.addEventListener('pocketpc:agent-progress',event=>{const data=event.detail||{};const target=document.getElementById('workspaceQolAgent');if(!target)return;const label=target.querySelector('strong');if(data.type==='swarm_started'){agentActive=0;agentCompleted=0;label.textContent='Ajan ekibi planlama yapıyor';target.dataset.tone='info';return;}if(data.type==='agent_started'){agentActive++;label.textContent=agentActive+' ajan çalışıyor · '+agentCompleted+' tamamlandı';target.dataset.tone='ok';return;}if(data.type==='agent_completed'){agentActive=Math.max(0,agentActive-1);agentCompleted++;label.textContent=agentActive?agentActive+' ajan çalışıyor · '+agentCompleted+' tamamlandı':agentCompleted+' ajan adımı tamamlandı';target.dataset.tone= data.status==='failed'?'warning':'ok';return;}if(data.type==='swarm_completed'){label.textContent='Ajan ekibi '+(data.status==='completed'?'tamamlandı':'kısmi sonuç verdi');target.dataset.tone=data.status==='completed'?'ok':'warning';}});
