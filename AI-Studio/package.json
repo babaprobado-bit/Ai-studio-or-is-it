@@ -32,7 +32,8 @@
     "test:computer-control": "node scripts/test-computer-control.mjs",
     "prebuild": "node scripts/prepare-voice-runtime.mjs",
     "test:route-llm": "node scripts/test-route-llm.mjs",
-    "test:product-ui": "node scripts/test-product-ui.mjs"
+    "test:product-ui": "node scripts/test-product-ui.mjs",
+    "test:workspace-qol": "node scripts/test-workspace-qol.mjs"
   },
   "dependencies": {
     "express": "^5.1.0",

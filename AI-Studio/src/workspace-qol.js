@@ -1,3 +1,4 @@
+import './workspace-qol.css';
 const STORAGE_KEY='pocketpc.workspace.last-section.v1';
 const sections=[
  ['pocketpcWorkspace','Bilgisayar çalışma alanı'],
@@ -53,9 +54,10 @@ function setStatus(label,tone='ok'){
 }
 window.addEventListener('aistudio:navigated',event=>{
  const id=event.detail?.id;if(!id)return;
+ const previous=!restored?safeRead():'';
  safeWrite(id);
  mountToolbar();
- if(!restored){restored=true;const previous=safeRead();if(previous&&sections.some(([key])=>key===previous)&&previous!==id){setTimeout(()=>window.dispatchEvent(new CustomEvent('aistudio:navigate-request',{detail:{id:previous}})),0);notify('Son çalışma alanın geri yüklendi.');}}
+ if(!restored){restored=true;if(previous&&sections.some(([key])=>key===previous)&&previous!==id){setTimeout(()=>window.dispatchEvent(new CustomEvent('aistudio:navigate-request',{detail:{id:previous}})),0);notify('Son çalışma alanın geri yüklendi.');}}
 });
 window.addEventListener('keydown',event=>{
  const key=event.key.toLowerCase();const mod=event.ctrlKey||event.metaKey;
