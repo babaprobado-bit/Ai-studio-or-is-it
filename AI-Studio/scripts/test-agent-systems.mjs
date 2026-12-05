@@ -25,6 +25,14 @@ assert.deepEqual(overriddenPlan.manualRoleOverrides.excludedRoles,['optimizer'])
 assert.ok(overriddenPlan.tasks.some(item=>item.role==='security'),'manually added security specialist must be present');
 assert.ok(overriddenPlan.tasks.some(item=>item.role==='researcher'),'manually added researcher must be present');
 assert.ok(!overriddenPlan.tasks.some(item=>item.role==='optimizer'),'excluded expert role must be removed');
+const existingPinnedPlan=applyManualAgentRoleOverrides({tasks:[
+ {id:'architect',title:'Architecture',role:'architect',objective:'Plan the design'},
+ {id:'builder',title:'Implementation',role:'builder',objective:'Build the feature'},
+ {id:'reviewer',title:'Review',role:'reviewer',objective:'Review the result'}
+]},{task:'Implement a feature',maxTasks:4,pinnedRoles:['architect','builder'],excludedRoles:['reviewer']});
+assert.ok(existingPinnedPlan.tasks.some(item=>item.role==='architect'),'a manually pinned role already present in the model plan must be preserved');
+assert.ok(existingPinnedPlan.tasks.some(item=>item.role==='builder'),'a second already-present pinned role must not be dropped');
+assert.ok(!existingPinnedPlan.tasks.some(item=>item.role==='reviewer'),'the explicitly excluded role must be removed');
 const basic='Merhaba, nasılsın?';
 const complex='Plan a multi-agent architecture. Implement orchestration and project memory. Add hooks and security checks, write tests, update docs, then verify the workflow.';
 assert.ok(scoreTaskComplexity(complex)>scoreTaskComplexity(basic));

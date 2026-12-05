@@ -2,6 +2,7 @@ import { runAgentSwarm, resolveSwarmConcurrency, estimateSwarmCallBudget } from 
 import { PROMPT_PLUGIN_CATALOG, EXTERNAL_CONNECTOR_CATALOG, filterPromptPlugins, normalizeEnabledPluginIds } from './plugin-catalog.js';
 import { OPENROUTER_CHAT_MODEL_LIMIT, isFreeOpenRouterModelId, isZeroPriceOpenRouterModel, normalizeOpenRouterModelSelection, runOpenRouterMultiModelCalls } from './openrouter-chat.js';
 import { FREE_API_PROVIDER_CATALOG, CLOUDFLARE_FREE_MODELS } from './free-api-providers.js';
+import { normalizeAgentRoleOverrides, mergeAgentRoleOverrides } from './agent-role-overrides.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(value,min,max,fallback)=>{const n=Number(value);return Number.isFinite(n)?Math.max(min,Math.min(max,Math.floor(n))):fallback;};
@@ -32,6 +33,8 @@ export async function mountAiPowerHub(options={}){
   const getSettings=options.getSettings||(()=>({}));
   const saveSettings=options.saveSettings||(()=>Promise.resolve());
   const getConfiguredTeam=options.getConfiguredTeam||(()=>[]);
+  const assignProviders=options.assignProviders||null;
+  const getRoleDecision=options.getRoleDecision||(()=>({roles:[],requiredRoles:[]}));
   const callProvider=options.callProvider||(()=>Promise.reject(new Error('AI sağlayıcısı bağlı değil.')));
   const getSecret=options.getSecret||(()=>Promise.resolve(''));
   const saveSecret=options.saveSecret||(()=>Promise.resolve());
@@ -59,6 +62,7 @@ export async function mountAiPowerHub(options={}){
       '<div class="ai-power-heading"><div><div class="eyebrow">MULTI-AGENT ORCHESTRATOR</div><h3>AI Swarm</h3><p>Görevi uzman ajanlara böl, paralel çalıştır, ortak panoda bulguları paylaş ve sonuçları birleştir.</p></div><span class="pill">En fazla 10 ajan</span></div>'+
       '<label class="field-label" for="swarmTask">Ana görev</label><textarea id="swarmTask" class="input" rows="3" maxlength="3000" placeholder="Ajanların birlikte incelemesini istediğin görevi yaz..."></textarea>'+
       '<div class="ai-power-options"><label class="field-label" for="swarmAgentLimit">Ajan sayısı<select id="swarmAgentLimit" class="input"></select></label><label class="field-label" for="swarmConcurrency">Paralel çalışma<select id="swarmConcurrency" class="input"><option value="1">1 eşzamanlı</option><option value="2">2 eşzamanlı</option><option value="3">3 eşzamanlı</option><option value="4">4 eşzamanlı</option></select></label><div class="ai-power-call-budget"><span>Hesaplanan çağrı bütçesi</span><strong id="swarmCallBudget">5 beklenen · en fazla 8</strong><small id="swarmTeamState">Hazır motorlar kontrol ediliyor…</small></div></div>'+
+      '<div class="ai-power-options"><label class="field-label" for="swarmComputerAgent">Bilgisayar görevi için uzman ajan<select id="swarmComputerAgent" class="input"><option value="orchestrator">Agent Orchestrator</option><option value="architect">Mimar</option><option value="builder">Uygulayıcı</option><option value="reviewer">İnceleyici</option><option value="security">Güvenlik uzmanı</option><option value="researcher">Araştırmacı</option><option value="tester">Testçi</option><option value="optimizer">Performans uzmanı</option><option value="documenter">Dokümantasyon</option><option value="integrator">Entegratör</option><option value="ux">UX uzmanı</option><option value="reliability">Dayanıklılık uzmanı</option><option value="auditor">Son denetçi</option></select></label></div>'+
       '<div class="row-actions"><button type="button" class="btn primary" id="swarmRun">Swarm çalıştır</button><button type="button" class="btn secondary" id="swarmComputerRequest">Bilgisayar ajanına gönder</button><span class="grow"></span><span class="fineprint" id="swarmStatus" role="status">Gerçek model modu ve en az iki hazır AI motoru gerekir.</span></div>'+
       '<div id="swarmBoard" class="ai-power-board" aria-live="polite"><p class="fineprint">Ajan ilerlemesi ve ortak pano notları burada görünür.</p></div><div id="swarmResults" class="stack"></div>'+
       '<p class="fineprint">Swarm plan ve kod önerisi üretir; otomatik dosya yazmaz, komut çalıştırmaz ve test sonucu uydurmaz. API çağrıları model kotası kullanabilir.</p></section>'+
@@ -142,7 +146,8 @@ export async function mountAiPowerHub(options={}){
     const task=$('swarmTask').value.trim();
     if(!task){setStatus('swarmStatus','Önce bilgisayar ajanına gönderilecek görevi yaz.','error');return;}
     if(!window.confirm('Görev, AI Studio bilgisayar kontrol panelindeki seçili ajan profiline gönderilecek. Ekranı okuma izni ve her eylem için ayrı Onayla/Uygula adımları geçerlidir. Devam?'))return;
-    document.dispatchEvent(new CustomEvent('aistudio:computer-agent-request',{detail:{task,agentId:'orchestrator'}}));
+    const agentId=$('swarmComputerAgent').value||'orchestrator';
+    document.dispatchEvent(new CustomEvent('aistudio:computer-agent-request',{detail:{task,agentId}}));
     go('computerControl');
     setStatus('swarmStatus','Görev bilgisayar ajanına aktarıldı. İzin profili ve bağlantı kontrol edilecek.');
   });
@@ -157,7 +162,13 @@ export async function mountAiPowerHub(options={}){
     await logActivity('AI Swarm','Başladı',count+' ajan · '+team.join(', '));
     try{
       const skillState=getSkillSelection()||{};
-      const result=await runAgentSwarm({providerIds:team,task,history:[],maxAgents:count,maxConcurrency:clamp($('swarmConcurrency').value,1,4,2),isNative,deviceInfo:getDeviceInfo(),callProvider:(id,prompt,history)=>callProvider(id,prompt,history,{includeTaskSkills:false}),skills:skillState.skills||[],preferredSkillIds:skillState.preferredSkillIds||[],
+      const roleDecision=getRoleDecision(task)||{};
+      const pinnedRoles=normalizeAgentRoleOverrides((document.getElementById('agentRolePins')?.value||'').split(',')).roles;
+      const excludedRoles=normalizeAgentRoleOverrides((document.getElementById('agentRoleExcludes')?.value||'').split(',')).roles;
+      const mergedRoles=mergeAgentRoleOverrides({suggestedRoles:roleDecision.roles||[],pinnedRoles,excludedRoles,requiredRoles:roleDecision.requiredRoles||[],maxRoles:count});
+      const pinnedSkillIds=(document.getElementById('agentSkillPins')?.value||'').split(',').map(value=>value.trim()).filter(Boolean);
+      const excludedSkillIds=(document.getElementById('agentSkillExcludes')?.value||'').split(',').map(value=>value.trim()).filter(Boolean);
+      const result=await runAgentSwarm({providerIds:team,task,history:[],maxAgents:count,maxConcurrency:clamp($('swarmConcurrency').value,1,4,2),isNative,deviceInfo:getDeviceInfo(),callProvider:(id,prompt,history)=>callProvider(id,prompt,history,{includeTaskSkills:false}),skills:skillState.skills||[],preferredSkillIds:skillState.preferredSkillIds||[],pinnedSkillIds,excludedSkillIds,pinnedRoles:mergedRoles.pinnedRoles,excludedRoles:mergedRoles.excludedRoles,suggestedRoles:mergedRoles.suggestedRoles,assignProviders,
         onEvent:async event=>{
           if(event.type==='agent_started')setStatus('swarmStatus',event.agentId+' başladı: '+event.title);
           if(event.type==='agent_retry')setStatus('swarmStatus',event.agentId+' geçici hatada yeniden deneniyor.');

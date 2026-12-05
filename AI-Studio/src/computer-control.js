@@ -436,14 +436,14 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     const task=String(event.detail?.task||'').trim().slice(0,1200);
     if(!task)return;
     const requestedAgent=String(event.detail?.agentId||'orchestrator');
-    const allowedAgents=['orchestrator','ai-team','architect','builder','reviewer','planner','coder','researcher','tester','security','computer-control'];
+    const allowedAgents=['orchestrator','ai-team','architect','builder','reviewer','planner','coder','researcher','tester','security','optimizer','documenter','integrator','ux','reliability','auditor','computer-control'];
     const agentId=allowedAgents.includes(requestedAgent)?requestedAgent:'orchestrator';
     const option=[...(permissionAgent?.options||[])].find(item=>item.value===agentId);
     if(!option&&permissionAgent){const created=root.ownerDocument.createElement('option');created.value=agentId;created.textContent=agentId;permissionAgent.append(created);}
     if(permissionAgent){permissionAgent.value=agentId;renderPermissionProfile();}
     taskInput.value=task;
     go('computerControl');
-    addAudit('Agent Orchestrator → Bilgisayar ajanı','Görev alındı',agentId+' · Ekran/eylem izinleri ayrıca kontrol ediliyor.','info');
+    addAudit('Ajan → Bilgisayar kontrolü','Görev alındı',agentId+' · Ekran/eylem izinleri ayrıca kontrol ediliyor.','info');
     setBusy(true);
     try{await proposeNextAction();}
     catch(error){reportError('Ajan bilgisayar isteği',error);}

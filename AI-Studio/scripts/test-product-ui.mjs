@@ -16,5 +16,8 @@ assert.match(sidebar,/const OPTIONAL_NAV/);assert.match(sidebar,/'social-media-s
 assert.match(computer,/requireComputerPermission\('screen'\)/);assert.match(computer,/requireComputerPermission\(permissionForTool\(tool\),proposal.permissionAgentId/);assert.match(computer,/permissionAgentId};/);
 assert.match(computer,/aistudio:computer-agent-request/,'Agent Orchestrator must be able to route a task to the computer-control agent');
 assert.match(html,/value="orchestrator"/,'Agent Orchestrator must have its own permission profile');
+assert.match(html,/value="optimizer"/,'Performance expert must have a dedicated computer permission profile');
+assert.match(hub,/id="swarmComputerAgent"/,'AI Power Hub must allow choosing the specialist requesting computer access');
+assert.match(computer,/optimizer.*documenter.*integrator.*ux.*reliability.*auditor/,'All expert profiles must be recognized by the computer-control bridge');
 assert.match(html,/PocketPC ayrı üründür/,'The AI Studio computer panel must preserve the product boundary');
 console.log('Product UI contract passed: mobile navigation, desktop workspace, dark theme, separate product identity, and per-agent computer permissions.');

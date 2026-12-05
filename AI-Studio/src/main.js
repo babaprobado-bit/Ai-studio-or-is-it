@@ -2475,7 +2475,9 @@ async function init(){
   await mountAiPowerHub({
     root:$('tools'),getSettings:()=>settings,saveSettings:()=>setPref(DB.settings,settings),
     getSkillSelection:()=>({skills:skillLibrary,preferredSkillIds:selectedSkillIds}),
-    getConfiguredTeam:()=>configuredTeam(),callProvider:(id,prompt,history,callOptions)=>callProvider(id,prompt,history,callOptions),
+    getConfiguredTeam:()=>configuredTeam(),assignProviders:assignAgentProviders,
+    getRoleDecision:task=>{const decision=selectAgentWorkflow({task,enabled:true,providerCount:configuredTeam().length,minScore:30});return {roles:decision.roles,requiredRoles:decision.intent?.requiresSecurityReview?['security']:[]};},
+    callProvider:(id,prompt,history,callOptions)=>callProvider(id,prompt,history,callOptions),
     getSecret,saveSecret,deleteSecret,isDemo:()=>false,notify:showToast,
     logActivity:logAgentActivity,go,getDeviceInfo:()=>deviceLocalState?.device||null,nativeApp,getSystemPrompt:()=>settings.systemPrompt
   });

@@ -63,7 +63,9 @@ export function applyManualAgentRoleOverrides(plan,{task='',maxTasks=3,pinnedRol
   const [id,title,label,objective]=ROLES.find(item=>item[0]===roleId);
   forced.push({id:'manual-'+id,title:'Elle eklenen: '+title,role:roleId,roleGroup:classifyAgentRole({role:roleId}),objective:objective+' Ana görev: '+clean(task,800),acceptance:['Somut uzman çıktısı ver','Varsayım ve riski belirt','Kontrol adımı yaz'],files:[],dependsOn:[],priority:4,order:-1});
  }
- let tasks=[...forced,...candidates.filter(item=>!required.includes(roleIdForTask(item)))];
+ const pinnedExisting=candidates.filter(item=>required.includes(roleIdForTask(item)));
+ const remaining=candidates.filter(item=>!required.includes(roleIdForTask(item)));
+ let tasks=[...forced,...pinnedExisting,...remaining];
  for(const [id,title,role,objective] of ROLES){if(tasks.length>=Math.max(2,required.length))break;if(excludes.has(id)||tasks.some(item=>roleIdForTask(item)===id))continue;tasks.push({id,title,role,roleGroup:classifyAgentRole({role}),objective:objective+' Ana görev: '+clean(task,800),acceptance:['Somut çıktı ver','Varsayım ve riski belirt','Kontrol adımı yaz'],files:[],dependsOn:[],priority:3,order:tasks.length});}
  tasks=tasks.slice(0,limit).map((item,index)=>({...item,order:index}));
  const organized=organizeTaskPlan(tasks,{maxTasks:limit});

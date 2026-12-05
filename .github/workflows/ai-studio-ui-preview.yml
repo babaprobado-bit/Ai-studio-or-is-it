@@ -43,6 +43,15 @@ jobs:
       - name: Test optional Plugin Market modules
         working-directory: AI-Studio
         run: npm run test:optional-modules
+      - name: Test Agent Orchestrator, Skill routing and AgentShield
+        working-directory: AI-Studio
+        run: npm run test:agent-systems
+      - name: Test AI Team and provider failover
+        working-directory: AI-Studio
+        run: npm run test:ai-team
+      - name: Test computer control contract
+        working-directory: AI-Studio
+        run: npm run test:computer-control
       - name: Build web UI
         working-directory: AI-Studio
         run: npm run build
