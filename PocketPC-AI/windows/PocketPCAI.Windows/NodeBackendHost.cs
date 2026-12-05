@@ -11,7 +11,20 @@ internal sealed class NodeBackendHost : IAsyncDisposable
     private readonly string _baseDirectory = AppContext.BaseDirectory;
     private readonly HttpClient _healthClient = new() { Timeout = TimeSpan.FromMilliseconds(700) };
     private Process? _process;
+    private readonly object _diagnosticLock = new();
+    private readonly Queue<string> _diagnostics = new();
     private string _lastError = string.Empty;
+
+    private void AddDiagnostic(string? stream, string? line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return;
+        lock (_diagnosticLock)
+        {
+            _diagnostics.Enqueue((stream ?? "node") + ": " + line.Trim());
+            while (_diagnostics.Count > 40) _diagnostics.Dequeue();
+            _lastError = string.Join(Environment.NewLine, _diagnostics);
+        }
+    }
 
     public string DataDirectory { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PocketPC AI", "state");
     public string ProjectRoot { get; private set; }
@@ -34,10 +47,10 @@ internal sealed class NodeBackendHost : IAsyncDisposable
         startInfo.Environment["LOCAL_PANEL_PORT"] = LanLocalPanelPort.ToString();
         startInfo.Environment["POCKETPC_DATA_DIR"] = DataDirectory;
         startInfo.Environment["NO_COLOR"] = "1";
-        _lastError = string.Empty;
+        lock (_diagnosticLock) { _diagnostics.Clear(); _lastError = string.Empty; }
         var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-        process.OutputDataReceived += (_, _) => { };
-        process.ErrorDataReceived += (_, args) => { if (!string.IsNullOrWhiteSpace(args.Data)) _lastError = args.Data.Length > 500 ? args.Data[..500] : args.Data; };
+        process.OutputDataReceived += (_, args) => AddDiagnostic("stdout", args.Data);
+        process.ErrorDataReceived += (_, args) => AddDiagnostic("stderr", args.Data);
         if (!process.Start()) throw new InvalidOperationException("PocketPC server could not be started.");
         process.BeginOutputReadLine(); process.BeginErrorReadLine(); _process = process;
         var healthUri = new Uri("http://127.0.0.1:" + LanLocalPanelPort + "/api/health");
@@ -45,7 +58,8 @@ internal sealed class NodeBackendHost : IAsyncDisposable
         while (DateTime.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (process.HasExited) throw new InvalidOperationException("PocketPC server stopped during startup. " + _lastError);
+            if (process.HasExited) throw new InvalidOperationException("PocketPC server stopped during startup." + Environment.NewLine + Environment.NewLine +
+                    (string.IsNullOrWhiteSpace(_lastError) ? "Node process exited without diagnostic output." : _lastError));
             try
             {
                 using var response = await _healthClient.GetAsync(healthUri, cancellationToken);
