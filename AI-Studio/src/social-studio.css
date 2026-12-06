@@ -109,3 +109,24 @@
  .creator-social-plan-actions{width:100%}
 }
 @media(max-width:390px){.creator-mode-tabs{gap:4px}.creator-mode-tab{font-size:9px;padding:10px 2px}.creator-social-stats{gap:5px}.creator-social-stat{padding:9px}.creator-social-stat strong{font-size:18px}}
+
+
+/* Selectable sequential Social Media Studio pipeline */
+.creator-mode-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+.social-pipeline-panel{display:grid;gap:12px;margin:12px 0 18px;background:#0b1323}
+.social-pipeline-panel[hidden]{display:none!important}
+.social-pipeline-stage-list{display:grid;gap:8px}
+.social-pipeline-stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,150px);align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#101a2c}
+.social-pipeline-stage-main{display:flex;align-items:flex-start;gap:9px;min-width:0}
+.social-pipeline-stage-main input{margin-top:3px;flex-shrink:0}
+.social-pipeline-stage-main span{display:grid;gap:4px;min-width:0}
+.social-pipeline-stage-main strong{font-size:12px}
+.social-pipeline-stage-main small,.social-pipeline-tool{font-size:10px;color:var(--muted);line-height:1.4}
+.social-pipeline-stage .input{padding:8px;font-size:11px;min-width:0}
+.social-pipeline-results{display:grid;gap:10px}
+.social-pipeline-result{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#101a2c}
+.social-pipeline-result>div{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.social-pipeline-result strong{font-size:12px}.social-pipeline-result small{font-size:10px;color:var(--muted)}
+.social-pipeline-result pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;color:#dbe5f7;font:12px/1.55 system-ui,sans-serif;max-height:420px;overflow:auto}
+.social-pipeline-notice{margin:0;padding:10px;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:10px;line-height:1.5}
+@media(max-width:520px){.social-pipeline-stage{grid-template-columns:1fr}.social-pipeline-stage .input{width:100%}.creator-mode-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}

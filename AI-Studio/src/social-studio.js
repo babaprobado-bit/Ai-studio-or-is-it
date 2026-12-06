@@ -8,6 +8,7 @@ import { buildSocialMultiShotPrompt, isSocialAutomationPolling, getSocialAutomat
 import { buildCreatorPrompt, normalizeCreatorMode } from './creator-studio-core.js';
 import { estimateRunwayVideoCost, createRunwayVideo, getRunwayVideoTask, estimateRunwayMultiShotCost, createRunwayMultiShotVideo } from './runway-video.js';
 import './social-studio.css';
+import { mountSocialPipeline } from './social-studio-pipeline.js';
 
 const STORAGE_KEY = 'ai-studio-social-studio-v1';
 const $ = (id) => document.getElementById(id);
@@ -183,6 +184,7 @@ export async function mountSocialStudio({ generateText, openShorts, videoKeyStor
   `;
   const toolsScreen = $('tools');
   main.insertBefore(screen, toolsScreen || null);
+  const cleanupSocialPipeline = mountSocialPipeline({ screen, generateText, notify });
 
   let drafts = [];
   let activeDraftId = '';
@@ -1220,6 +1222,7 @@ export async function mountSocialStudio({ generateText, openShorts, videoKeyStor
   $('socialOpenShortsBadge').textContent = available.includes('publish_clip') ? 'Klip + yayınlama hazır' : (available.length ? 'Klip üretimi hazır · yayınlama aracı yok' : 'Bağlı değil');
   $('socialOpenShortsBadge').className = 'pill ' + (available.length ? 'safe' : '');
   return () => {
+    cleanupSocialPipeline();
     disposed = true;
     if (automationTimer) clearTimeout(automationTimer);
     automationTimer = null;
