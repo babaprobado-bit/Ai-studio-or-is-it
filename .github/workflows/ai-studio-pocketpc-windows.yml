@@ -1,4 +1,4 @@
-name: PocketPC Windows Server EXE
+name: PocketPC Windows + AI Studio EXE
 
 on:
   workflow_dispatch:
@@ -7,13 +7,14 @@ on:
     paths:
       - ".github/workflows/ai-studio-pocketpc-windows.yml"
       - "PocketPC-AI/**"
+      - "AI-Studio/**"
 
 permissions:
   contents: read
 
 jobs:
   build-pocketpc-windows:
-    name: Build PocketPC Windows Server x64
+    name: Build PocketPC Windows + AI Studio x64
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -33,6 +34,28 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           npm install --omit=dev --no-audit --no-fund
+      - name: Verify local models, Social Studio, Skills, and plugins
+        working-directory: AI-Studio
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          npm run test:ollama-models
+          npm run test:social-local-model
+          npm run test:social-pipeline
+          npm run test:social-studio
+          npm run test:skills
+          npm run test:local-coder-router
+          npm run test:ai-team
+          npm run test:plugin-marketplace
+      - name: Build standalone AI Studio web app
+        working-directory: AI-Studio
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          npm install --no-audit --no-fund
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw "AI Studio web build failed." }
+          if (-not (Test-Path "dist\index.html")) { throw "AI Studio dist index missing." }
       - name: Publish Windows server panel
         shell: pwsh
         run: |
@@ -51,6 +74,9 @@ jobs:
           $sourceRoot = Join-Path $env:GITHUB_WORKSPACE "PocketPC-AI"
           $publishRoot = Join-Path $env:RUNNER_TEMP "pocketpc-win-x64"
           $packageRoot = Join-Path $publishRoot "PocketPC-AI"
+          $studioRoot = Join-Path $publishRoot "AI-Studio"
+          New-Item -ItemType Directory -Path $studioRoot -Force | Out-Null
+          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "AI-Studio\dist") -Destination $studioRoot -Recurse -Force
           $runtimeRoot = Join-Path $publishRoot "Runtime"
           New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
           New-Item -ItemType Directory -Path $runtimeRoot -Force | Out-Null
@@ -75,7 +101,8 @@ jobs:
           Copy-Item -LiteralPath (Join-Path $nodeRoot "node.exe") -Destination (Join-Path $runtimeRoot "node.exe") -Force
           Copy-Item -LiteralPath (Join-Path $nodeRoot "LICENSE") -Destination (Join-Path $runtimeRoot "NODE-LICENSE.txt") -Force
           Copy-Item -LiteralPath (Join-Path $sourceRoot "windows\README.md") -Destination (Join-Path $publishRoot "README-Windows.txt") -Force
-          @("PocketPC Windows Server package", "Commit: $env:GITHUB_SHA", "Architecture: win-x64", "Node.js: $nodeVersion", "", "Run: PocketPC Server.exe") | Set-Content -LiteralPath (Join-Path $publishRoot "BUILD-INFO.txt") -Encoding utf8
+          @("PocketPC Windows + AI Studio package", "Commit: $env:GITHUB_SHA", "Architecture: win-x64", "Node.js: $nodeVersion", "AI Studio: embedded standalone + integrated modes", "", "Run: PocketPC Server.exe") | Set-Content -LiteralPath (Join-Path $publishRoot "BUILD-INFO.txt") -Encoding utf8
+          if (-not (Test-Path (Join-Path $studioRoot "dist\index.html"))) { throw "AI Studio web app missing from Windows package." }
           if (-not (Test-Path (Join-Path $packageRoot "src\server.mjs"))) { throw "PocketPC server entry point missing." }
           if (-not (Test-Path (Join-Path $packageRoot "node_modules\ws"))) { throw "Node production dependencies missing." }
       - name: Upload PocketPC Windows Server package

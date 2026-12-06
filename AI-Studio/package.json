@@ -34,7 +34,9 @@
     "test:route-llm": "node scripts/test-route-llm.mjs",
     "test:product-ui": "node scripts/test-product-ui.mjs",
     "test:workspace-qol": "node scripts/test-workspace-qol.mjs",
-    "test:social-pipeline": "node scripts/test-social-pipeline.mjs"
+    "test:social-pipeline": "node scripts/test-social-pipeline.mjs",
+    "test:ollama-models": "node scripts/test-ollama-models.mjs",
+    "test:social-local-model": "node scripts/test-social-local-model.mjs"
   },
   "dependencies": {
     "express": "^5.1.0",

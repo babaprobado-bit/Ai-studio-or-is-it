@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runSocialPipeline } from '../src/social-studio-pipeline.js';
+const app = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+assert.match(app, /providerId==='ollama'\|\|providerId==='device'/, 'Social Studio must allow local Ollama and device providers');
+assert.match(app, /return callProvider\(providerId,prompt,\[\]\)/, 'Social Studio must send prompts through the selected provider');
+const requests=[];
+const localGenerateText=async prompt=>{requests.push(prompt);return 'LOCAL MODEL OUTPUT '+requests.length;};
+const results=await runSocialPipeline({steps:[{id:'director'},{id:'script'},{id:'qa'}],topic:'Original game dev short',platform:'YouTube Shorts',generateText:localGenerateText});
+assert.equal(requests.length,3);
+assert.equal(results.length,3);
+assert.match(results[2].output,/LOCAL MODEL OUTPUT 3/);
+console.log('Social Studio local-model adapter tests passed.');

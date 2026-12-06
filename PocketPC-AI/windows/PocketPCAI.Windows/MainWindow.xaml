@@ -15,6 +15,8 @@
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <StackPanel><TextBlock Text="PocketPC Server" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="WINDOWS HOST · PHONE CONTROL SERVER" Foreground="#82919D" FontSize="10" Margin="0,5,0,0"/></StackPanel>
    <StackPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal">
+    <Button Content="AI Studio" Click="OpenAiStudio_Click" Background="#27394A" BorderBrush="#3B566E" Margin="0,0,8,0"/>
+    <Button Content="AI Studio + PocketPC" Click="OpenAiStudioPocketPc_Click" Background="#176B4A" BorderBrush="#258A61" Margin="0,0,18,0"/>
     <Ellipse x:Name="StatusDot" Width="9" Height="9" Fill="#687581" Margin="0,0,8,0" VerticalAlignment="Center"/>
     <TextBlock x:Name="StatusText" Text="Sunucu kapalı" Foreground="#AAB6C0" VerticalAlignment="Center" Margin="0,0,18,0"/>
     <Button x:Name="StartButton" Content="Sunucuyu Başlat" Click="Start_Click" Background="#176B4A" BorderBrush="#258A61"/>

@@ -7,6 +7,7 @@ import { mountAiPowerHub } from './ai-power-hub.js';
 import './ai-power-hub.css';
 import { runApiLocalCoderSequence } from './local-coder-api.js';
 import { resolveLocalCoderRoute } from './local-coder-router.js';
+import { normalizeOllamaModelList, chooseOllamaModel } from './ollama-models.js';
 import { normalizeAgentRoleOverrides, mergeAgentRoleOverrides } from './agent-role-overrides.js';
 import { normalizeTeamSelection, normalizeOpenAiEndpoint, normalizeOllamaEndpoint, confirmTeamLiveCalls, runParallelTeamCalls, runSequentialTeamCalls } from './ai-team.js';
 import { DeviceLocalCoder, DEVICE_MODEL_CATALOG, assessDeviceModel, formatModelBytes } from './device-local-coder.js';
@@ -2186,6 +2187,7 @@ async function importProjects(file){try{const data=JSON.parse(await file.text())
 async function saveOllama(){const rawUrl=$('ollamaUrl').value.trim();try{settings.ollamaUrl=rawUrl?normalizeOllamaEndpoint(rawUrl):'';}catch(error){showToast('Ollama adresi güvenlik kontrolünden geçmedi: '+error.message);return false;}settings.ollamaModel=$('ollamaModel').value.trim()||providers.ollama.model;settings.models.ollama=settings.ollamaModel;await setPref(DB.settings,settings);renderProviderCards();updateDashboard();showToast('Ollama ayarları kaydedildi.');return true;}
 async function testProvider(id){if(!providerIsReady(id)){showToast(providers[id].name+' bağlantısı hazır değil. Önce anahtarını ve model ayarını kaydet.');openFirstRunSetup(id);return;}try{const result=await callProvider(id,'Yanıt olarak sadece OK yaz.',[]);showToast('Bağlantı yanıt verdi: '+result.slice(0,70));}catch(e){showToast('Bağlantı testi başarısız: '+(e.message||'Hata'));}}
 async function testOllama(){if(!await saveOllama())return;if(!providerIsReady('ollama')){showToast('Önce Ollama sunucu adresini ve modelini doğrula.');return;}try{const result=await callProvider('ollama','Yanıt olarak sadece OK yaz.',[]);showToast('Ollama yanıt verdi: '+result.slice(0,70));}catch(e){showToast('Ollama testi başarısız: '+(e.message||'Hata'));}}
+async function discoverOllamaModels(){const button=$('discoverOllamaModels');const rawUrl=$('ollamaUrl').value.trim();try{if(!rawUrl)throw new Error('Önce Ollama sunucu adresini yaz.');const url=normalizeOllamaEndpoint(rawUrl);if(button){button.disabled=true;button.textContent='Modeller aranıyor…';}const data=await fetchJson(url+'/api/tags',{method:'GET',headers:{Accept:'application/json'},redirect:'error'});const models=normalizeOllamaModelList(data);if(!models.length)throw new Error('Ollama yanıt verdi ancak yüklü model bulamadı. Önce Ollama içine bir model indir.');const list=$('ollamaModelList');if(list)list.innerHTML=models.map(name=>'<option value="'+esc(name)+'"></option>').join('');const current=$('ollamaModel').value.trim();$('ollamaModel').value=chooseOllamaModel(models,current);await saveOllama();showToast(models.length+' yerel model bulundu: '+models.slice(0,5).join(', '));}catch(error){showToast('Yerel model taraması başarısız: '+(error.message||'Ollama bağlantısını kontrol et.'));}finally{if(button){button.disabled=false;button.textContent='Yüklü modelleri bul';}}}
 async function saveProviderCard(id){
   const requestedModel=$('model-'+id).value.trim()||providers[id].model;
   if(providers[id].freeModels&&!providers[id].freeModels.includes(requestedModel)){showToast('Bu sağlayıcıda yalnızca listelenen ücretsiz modeller kullanılabilir.');return;}
@@ -2411,7 +2413,7 @@ bindFilePicker('importPluginsBtn','importPluginsFile',importPlugins);
 $('exportChat').addEventListener('click',()=>downloadText('ai-studio-chat.json',JSON.stringify({exportedAt:new Date().toISOString(),messages:chatHistory},null,2),'application/json;charset=utf-8'));
 $('clearChat').addEventListener('click',async()=>{if(confirm('Bu sohbetin mesajları temizlensin mi?')){chatHistory=[];const current=chatThreads.find(item=>item.id===activeChatThreadId);if(current){current.messages=[];current.title='Yeni sohbet';current.updatedAt=new Date().toISOString();}await setPref(DB.chat,[]);await persistChatThreads();renderChat();renderSidebarChats();closeChatMoreMenu();}});
 $('saveOllama').addEventListener('click',saveOllama);
-$('testOllama').addEventListener('click',testOllama);
+$('testOllama').addEventListener('click',testOllama);$('discoverOllamaModels').addEventListener('click',discoverOllamaModels);$('discoverOllamaModels').addEventListener('click',discoverOllamaModels);
 $('copyCode').addEventListener('click',()=>copyText($('codePad').value));
 $('exportCode').addEventListener('click',async()=>{await saveCurrentCodeFile(false);const f=codeFiles.find(x=>x.id===activeCodeFileId);downloadText(f?.name||'ai-studio-code.txt',$('codePad').value);});
 $('importCode').addEventListener('click',()=>$('codeFile').click());
@@ -2491,11 +2493,26 @@ async function prepareBrowserFeatures(){
     }
   }catch(_){}
 }
+function applyDesktopBranding(){
+  const params=new URLSearchParams(location.search);
+  if(params.get('desktop')!=='1')return;
+  document.title=params.get('pocketpc')==='1'?'AI Studio + PocketPC':'AI Studio';
+  const brand=document.querySelector('.brand');
+  if(brand){const strong=brand.querySelector('strong');const small=brand.querySelector('small');if(strong)strong.textContent='AI Studio';if(small)small.textContent='AI WORKSPACE';}
+  const sidebar=document.querySelector('.sidebar-heading strong');if(sidebar)sidebar.textContent='AI Studio';
+  document.querySelectorAll('.sidebar-section-title').forEach(node=>{if(node.textContent.includes('PocketPC modülleri'))node.textContent='AI Studio özellikleri';});
+  const heading=$('chatScreenTitle');if(heading)heading.textContent='Bugün ne yapmak istiyorsun?';
+  const description=document.querySelector('.chat-heading p');if(description)description.textContent='Sorularını sor, kod geliştir, projelerini yönet veya Social Media Studio ile içerik tasarla.';
+  const input=$('chatInput');if(input)input.placeholder='AI Studio’ya mesaj yaz...';
+}
+
 async function init(){
+  applyDesktopBranding();
   mountStudioNavigation({go});
   try{const storedSettings=await getPref(DB.settings,{});settings={...clone(defaultSettings),...(storedSettings||{})};if(storedSettings?.localCoderHybridV1!==true){if(settings.localCoderEngine==='ollama')settings.localCoderEngine='auto';settings.localCoderHybridV1=true;}settings.demoMode=false;settings.models={...clone(defaultSettings.models),...(settings.models||{})};
     normalizeSharedSettingRules(settings);
     if(settings.models.openrouter==='openai/gpt-5-mini')settings.models.openrouter='openrouter/free';if(!isFreeApinexModelId(settings.models.apinex))settings.models.apinex=APINEX_DEFAULT_FREE_MODEL;const savedTeam=Array.isArray(settings.team)?settings.team:null;settings.team=normalizeTeamSelection(settings.team||defaultSettings.team,Object.keys(providers));if(savedTeam&&LEGACY_FULL_TEAM.every(id=>settings.team.includes(id))&&!settings.team.includes('device'))settings.team.push('device');settings.vaultBaseUrl=typeof settings.vaultBaseUrl==='string'?settings.vaultBaseUrl.slice(0,500):'';settings.localCoderEngine=['auto','device','api','ollama'].includes(settings.localCoderEngine)?settings.localCoderEngine:'auto';settings.localCoderApiProvider=providers[settings.localCoderApiProvider]&&settings.localCoderApiProvider!=='ollama'?settings.localCoderApiProvider:'openai';if(settings.ollamaUrl==='http://192.168.1.100:11434')settings.ollamaUrl='';}catch(_){}
+  if(new URLSearchParams(location.search).get('desktop')==='1'&&!settings.ollamaUrl){settings.ollamaUrl='http://127.0.0.1:11434';}
   try{await setPref(DB.settings,settings);}catch(_){}
   if(!nativeApp){showToast('Tarayıcıda API anahtarları yalnızca açık oturumda tutulur.');}
   await initKeys();await initOpenShortsKey(); projectList=await getPref(DB.projects,[]);activeProjectId=await getPref(DB.activeProject,'');chatHistory=await getPref(DB.chat,[]);const savedThreadState=await getPref(DB.threads,{});chatThreads=Array.isArray(savedThreadState?.items)?savedThreadState.items:[];downloadedPluginRepoIds=(await getPref(DB.pluginDownloads,[])).filter(id=>getPluginRepositoryById(id)?.repository);installedPluginRepoIds=(await getPref(DB.pluginInstallations,[])).filter(id=>getPluginRepositoryById(id)?.repository);installedOptionalModuleIds=normalizeInstalledOptionalModules(await getPref(DB.optionalModules,[]));activeChatThreadId=typeof savedThreadState?.activeId==='string'?savedThreadState.activeId:'';userPlugins=await getPref(DB.plugins,[]);const storedSkills=await getPref(DB.skills,{});customSkills=(Array.isArray(storedSkills?.customSkills)?storedSkills.customSkills:[]).map(skill=>normalizeSkill(skill)).filter(Boolean).slice(-100);skillLibrary=[...SKILL_CATALOG,...customSkills];skillProfileId=storedSkills?.profileId==='custom'?'custom':(SKILL_PROFILES[storedSkills?.profileId]?storedSkills.profileId:'karpathy');const validSkillIds=new Set(skillLibrary.map(skill=>skill.id));selectedSkillIds=(Array.isArray(storedSkills?.selectedSkillIds)?storedSkills.selectedSkillIds:[]).filter(id=>validSkillIds.has(id)).slice(0,MAX_SELECTED_SKILLS);if(!selectedSkillIds.length)selectedSkillIds=getProfileSkillIds(skillProfileId);reusableSnippets=await getPref(DB.snippets,[]);agentActivity=await getPref(DB.activity,[]);agentMemoryRecords=normalizeProjectMemoryRecords(await getPref(DB.agentMemory,[]));codeFiles=normalizeCodeFileList(await getPref(DB.codeFiles,[]),true);if(!codeFiles.length)codeFiles=[makeCodeFile()];activeCodeFileId=codeFiles[0].id;await setPref(DB.codeFiles,codeFiles);

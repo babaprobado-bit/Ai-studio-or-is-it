@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     private Forms.NotifyIcon? _trayIcon;
     private bool _isClosing;
     private bool _isStarting;
+    private AiStudioWindow? _aiStudioWindow;
 
     public MainWindow()
     {
@@ -66,11 +67,30 @@ public partial class MainWindow : Window
     }
 
     private async void Start_Click(object sender, RoutedEventArgs e) => await StartServerAsync();
+    private void OpenAiStudio_Click(object sender, RoutedEventArgs e) => OpenAiStudio(withPocketPc: false);
+    private async void OpenAiStudioPocketPc_Click(object sender, RoutedEventArgs e)
+    {
+        if (await StartServerAsync()) OpenAiStudio(withPocketPc: true);
+    }
+
+    private void OpenAiStudio(bool withPocketPc)
+    {
+        if (_aiStudioWindow is { IsVisible: true })
+        {
+            _aiStudioWindow.NavigateMode(withPocketPc);
+            _aiStudioWindow.Activate();
+            return;
+        }
+        _aiStudioWindow = new AiStudioWindow(withPocketPc);
+        _aiStudioWindow.Closed += (_, _) => _aiStudioWindow = null;
+        _aiStudioWindow.Show();
+    }
     private async void Stop_Click(object sender, RoutedEventArgs e) => await StopServerAsync();
 
-    private async Task StartServerAsync()
+    private async Task<bool> StartServerAsync()
     {
-        if (_backend.IsRunning || _isStarting) return;
+        if (_backend.IsRunning) return true;
+        if (_isStarting) return false;
         _isStarting = true;
         StartButton.IsEnabled = false;
         StopButton.IsEnabled = false;
@@ -84,6 +104,7 @@ public partial class MainWindow : Window
             _refreshTimer.Start();
             SetRunningState();
             FooterStatusText.Text = "Sunucu açık. Yalnızca eşleştirilmiş telefonlar erişebilir.";
+            return true;
         }
         catch (Exception error)
         {
@@ -91,6 +112,7 @@ public partial class MainWindow : Window
             SetStoppedState();
             FooterStatusText.Text = "Sunucu başlatılamadı: " + error.Message;
             WpfMessageBox.Show(this, error.Message, "PocketPC sunucusu başlatılamadı", WpfMessageBoxButton.OK, WpfMessageBoxImage.Error);
+            return false;
         }
         finally
         {

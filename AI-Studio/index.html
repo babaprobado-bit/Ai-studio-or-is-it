@@ -196,9 +196,9 @@
           <h2>Yerel Ollama bağlantısı</h2>
           <p class="muted">Model telefonda değil, aynı güvenilir Wi-Fi ağına bağlı bilgisayarda çalışır. Ollama sunucusunu o bilgisayarda başlat; bilgisayarın yerel IP adresini yaz.</p>
           <label class="field-label" for="ollamaUrl">Sunucu adresi</label><input class="input" id="ollamaUrl" placeholder="http://192.168.1.25:11434" autocomplete="off">
-          <label class="field-label" for="ollamaModel">Model adı</label><input class="input" id="ollamaModel" placeholder="qwen2.5-coder:1.5b" autocomplete="off">
-          <div class="row-actions"><button class="btn secondary" id="saveOllama">Ayarları kaydet</button><button class="btn ghost" id="testOllama">Bağlantıyı test et</button></div>
-          <p class="fineprint">Yerel HTTP trafiği yalnızca güvendiğin ağda kullanılmalı. Bu ayar telefonuna model indirmez ve Ollama kurmaz.</p>
+          <label class="field-label" for="ollamaModel">Model adı</label><input class="input" id="ollamaModel" list="ollamaModelList" placeholder="qwen2.5-coder:1.5b" autocomplete="off"><datalist id="ollamaModelList"></datalist>
+          <div class="row-actions"><button class="btn secondary" id="saveOllama">Ayarları kaydet</button><button class="btn ghost" id="discoverOllamaModels">Yüklü modelleri bul</button><button class="btn ghost" id="testOllama">Bağlantıyı test et</button></div>
+          <p class="fineprint">Düşük RAM’li bilgisayarlar için küçük modeller dene: qwen2.5-coder:1.5b, qwen2.5:1.5b veya llama3.2:1b. Ollama bunları ayrıca indirmelidir. Yerel HTTP trafiğini yalnızca güvendiğin ağda kullan.</p>
         </div>
       </section>
 
