@@ -1,3 +1,4 @@
+const escapeHtml = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const STAGES = Object.freeze([
   { id: 'director', title: 'Görev direktörü', tool: 'AI Studio', description: 'İsteği parçala ve üretim briefini hazırla.' },
   { id: 'strategy', title: 'İçerik stratejisti', tool: 'AI Studio', description: 'Hedef kitle, format ve başarı ölçütlerini belirle.' },
@@ -26,7 +27,7 @@ export function buildSocialPipelinePrompt({ stageId, tool, topic, platform = 'Yo
     'ÖNCEKİ AŞAMALARIN ÇIKTISI:',
     String(previous || 'İlk aşama; henüz önceki çıktı yok.').slice(-14000),
     'KURALLAR: Sadece bu aşamanın çıktısını üret. Önceki aşama kararlarını koru; eksik bilgi varsa varsayımını belirt. Seçilen araç gerçekten bağlı/kurulu değilse onu çalıştırdığını iddia etme; onun yerine araca aktarılabilir net bir görev/prompt ve gerekli dosya/çıktı listesini üret. Kaynak video için kullanım hakkı doğrula. Ücretli render, hesap bağlantısı ve herkese açık yayın için ayrı insan/ebeveyn onayı gerekir. Gizli anahtar veya token isteme.'
-  ].join('\\n\\n');
+  ].join('\n\n');
 }
 
 export async function runSocialPipeline({ steps, topic, platform, generateText, onStep = () => {}, signal }) {
@@ -39,7 +40,7 @@ export async function runSocialPipeline({ steps, topic, platform, generateText, 
     const stage = selected[index];
     const selection = steps.find((step) => step.id === stage.id);
     onStep({ stage, index, total: selected.length, status: 'running' });
-    const previous = results.map((item) => `### ${item.title}\\n${item.output}`).join('\\n\\n');
+    const previous = results.map((item) => `### ${item.title}\n${item.output}`).join('\n\n');
     const output = await generateText(buildSocialPipelinePrompt({
       stageId: stage.id, tool: selection.tool || stage.tool, topic, platform, previous
     }));
@@ -118,7 +119,7 @@ export function mountSocialPipeline({ screen, generateText, notify = () => {} })
         const step = steps[index];
         const stage = STAGES.find((item) => item.id === step.id);
         status.textContent = `${index + 1}/${selectedCount} · ${stage.title} çalışıyor…`;
-        const previous = results.map((item) => `### ${item.title}\\n${item.output}`).join('\\n\\n');
+        const previous = results.map((item) => `### ${item.title}\n${item.output}`).join('\n\n');
         const output = await generateText(buildSocialPipelinePrompt({ stageId: step.id, tool: step.tool, topic, platform: panel.querySelector('#socialPipelinePlatform').value, previous }));
         results.push({ id: step.id, title: stage.title, tool: step.tool, output: String(output ?? '') });
         renderResults();
