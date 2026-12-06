@@ -104,23 +104,74 @@ public partial class MainWindow : Window
     {
         var script = Path.Combine(_backend.ProjectRoot, "tools", "setup-lan.ps1");
         if (!File.Exists(script)) throw new FileNotFoundException("LAN sertifika kurulum dosyası bulunamadı.", script);
-        var configFile = Path.Combine(_backend.DataDirectory, "lan-config.json");
-        if (File.Exists(configFile)) return;
-        var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\WindowsPowerShell\v1.0\powershell.exe");
-        var startInfo = new ProcessStartInfo { FileName = powershell, WorkingDirectory = _backend.ProjectRoot, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+
+        if (IsLanConfigurationUsable(Path.Combine(_backend.DataDirectory, "lan-config.json"))) return;
+
+        var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = powershell,
+            WorkingDirectory = _backend.ProjectRoot,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        startInfo.ArgumentList.Add("-NoLogo");
         startInfo.ArgumentList.Add("-NoProfile");
+        startInfo.ArgumentList.Add("-NonInteractive");
         startInfo.ArgumentList.Add("-ExecutionPolicy");
         startInfo.ArgumentList.Add("Bypass");
         startInfo.ArgumentList.Add("-File");
         startInfo.ArgumentList.Add(script);
         startInfo.Environment["POCKETPC_DATA_DIR"] = _backend.DataDirectory;
+
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Sertifika işlemi başlatılamadı.");
-        var output = process.StandardOutput.ReadToEndAsync();
-        var errors = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        var errorText = await errors;
-        _ = await output;
-        if (process.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(errorText) ? "Sertifika kurulumu tamamlanamadı." : errorText.Trim());
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); } catch { }
+            throw new TimeoutException("LAN sertifika kurulumu 2 dakika içinde tamamlanmadı.");
+        }
+
+        var output = await outputTask;
+        var errorText = await errorTask;
+        if (process.ExitCode != 0)
+        {
+            var details = string.Join(Environment.NewLine, new[] { errorText, output }.Where(value => !string.IsNullOrWhiteSpace(value)));
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(details) ? "Sertifika kurulumu tamamlanamadı." : details.Trim());
+        }
+
+        if (!IsLanConfigurationUsable(Path.Combine(_backend.DataDirectory, "lan-config.json")))
+            throw new InvalidOperationException("Sertifika komutu tamamlandı ancak LAN yapılandırması veya server.pfx dosyası geçersiz/eksik.");
+    }
+
+    private static bool IsLanConfigurationUsable(string configFile)
+    {
+        try
+        {
+            if (!File.Exists(configFile)) return false;
+            using var document = JsonDocument.Parse(File.ReadAllText(configFile));
+            var root = document.RootElement;
+            if (!root.TryGetProperty("version", out var version) || version.GetInt32() != 1) return false;
+            if (!root.TryGetProperty("ip", out var ipValue) || !System.Net.IPAddress.TryParse(ipValue.GetString(), out var ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) return false;
+            if (!root.TryGetProperty("pfxPath", out var pfxValue)) return false;
+            var pfxPath = pfxValue.GetString();
+            if (string.IsNullOrWhiteSpace(pfxPath) || !Path.IsPathFullyQualified(pfxPath) || !File.Exists(pfxPath) || new FileInfo(pfxPath).Length == 0) return false;
+            if (!root.TryGetProperty("passphrase", out var passphrase) || string.IsNullOrWhiteSpace(passphrase.GetString())) return false;
+            if (!root.TryGetProperty("fingerprint", out var fingerprint) || string.IsNullOrWhiteSpace(fingerprint.GetString())) return false;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private async Task RefreshServerInfoAsync()
