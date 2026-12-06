@@ -6,8 +6,11 @@ assert.match(app, /providerId==='ollama'\|\|providerId==='device'/, 'Social Stud
 assert.match(app, /return callProvider\(providerId,prompt,\[\]\)/, 'Social Studio must send prompts through the selected provider');
 const requests=[];
 const localGenerateText=async prompt=>{requests.push(prompt);return 'LOCAL MODEL OUTPUT '+requests.length;};
-const results=await runSocialPipeline({steps:[{id:'director'},{id:'script'},{id:'qa'}],topic:'Original game dev short',platform:'YouTube Shorts',generateText:localGenerateText});
+const results=await runSocialPipeline({steps:[{id:'director'},{id:'script'},{id:'qa'}],topic:'Original game dev short',platform:'YouTube Shorts',generateText:localGenerateText,buildSkillContext:(stage,prompt,stageId)=>`[LOCAL_SKILL:${stageId}]`});
 assert.equal(requests.length,3);
 assert.equal(results.length,3);
+assert.match(requests[0],/\[LOCAL_SKILL:director\]/);
+assert.match(requests[1],/\[LOCAL_SKILL:script\]/);
+assert.match(requests[2],/\[LOCAL_SKILL:qa\]/);
 assert.match(results[2].output,/LOCAL MODEL OUTPUT 3/);
 console.log('Social Studio local-model adapter tests passed.');

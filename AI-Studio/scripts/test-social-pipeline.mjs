@@ -5,10 +5,15 @@ assert.deepEqual(SOCIAL_PIPELINE_STAGES.map((stage) => stage.id), ['director','s
 assert.match(buildSocialPipelinePrompt({stageId:'motion',tool:'Remotion',topic:'test'}), /Remotion/);
 assert.throws(() => buildSocialPipelinePrompt({stageId:'missing'}), /Bilinmeyen/);
 const calls=[];
+const skillCalls=[];
 const steps=[{id:'director',tool:'AI Studio'},{id:'motion',tool:'HyperFrames'},{id:'qa',tool:'AI Studio'}];
-const result=await runSocialPipeline({steps,topic:'test video',generateText:async (prompt)=>{calls.push(prompt);return `output-${calls.length}`;}});
+const result=await runSocialPipeline({steps,topic:'test video',generateText:async (prompt)=>{calls.push(prompt);return `output-${calls.length}`;},buildSkillContext:(stage,prompt,stageId)=>{skillCalls.push({stage,stageId});return `[SKILL_CONTEXT:${stageId}]`;}});
 assert.equal(result.length,3);
 assert.equal(calls.length,3);
+assert.deepEqual(skillCalls.map(item=>item.stageId),['director','motion','qa']);
+assert.match(calls[0],/\[SKILL_CONTEXT:director\]/);
+assert.match(calls[1],/\[SKILL_CONTEXT:motion\]/);
+assert.match(calls[2],/\[SKILL_CONTEXT:qa\]/);
 assert.match(calls[1], /output-1/);
 assert.match(calls[2], /output-2/);
 assert.match(calls[1], /HyperFrames/);

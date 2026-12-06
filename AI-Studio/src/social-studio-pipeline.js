@@ -13,6 +13,12 @@ const STAGES = Object.freeze([
 
 export const SOCIAL_PIPELINE_STAGES = STAGES;
 
+export function socialSkillStage(stageId) {
+  if (stageId === 'director' || stageId === 'strategy') return 'plan';
+  if (stageId === 'qa' || stageId === 'publish') return 'review';
+  return 'code';
+}
+
 export function buildSocialPipelinePrompt({ stageId, tool, topic, platform = 'YouTube Shorts', previous = '' }) {
   const stage = STAGES.find((item) => item.id === stageId);
   if (!stage) throw new Error('Bilinmeyen Social Media Studio aşaması.');
@@ -30,7 +36,7 @@ export function buildSocialPipelinePrompt({ stageId, tool, topic, platform = 'Yo
   ].join('\n\n');
 }
 
-export async function runSocialPipeline({ steps, topic, platform, generateText, onStep = () => {}, signal }) {
+export async function runSocialPipeline({ steps, topic, platform, generateText, buildSkillContext = () => '', onStep = () => {}, signal }) {
   if (typeof generateText !== 'function') throw new Error('AI metin üreticisi bağlı değil.');
   const selected = STAGES.filter((stage) => steps?.some((step) => step.id === stage.id));
   if (!selected.length) throw new Error('En az bir iş akışı aşaması seç.');
@@ -41,9 +47,11 @@ export async function runSocialPipeline({ steps, topic, platform, generateText, 
     const selection = steps.find((step) => step.id === stage.id);
     onStep({ stage, index, total: selected.length, status: 'running' });
     const previous = results.map((item) => `### ${item.title}\n${item.output}`).join('\n\n');
-    const output = await generateText(buildSocialPipelinePrompt({
+    const prompt = buildSocialPipelinePrompt({
       stageId: stage.id, tool: selection.tool || stage.tool, topic, platform, previous
-    }));
+    });
+    const skillContext = typeof buildSkillContext === 'function' ? buildSkillContext(socialSkillStage(stage.id), prompt, stage.id) : '';
+    const output = await generateText(prompt + (skillContext ? '\n\n' + String(skillContext) : ''));
     const result = { id: stage.id, title: stage.title, tool: selection.tool || stage.tool, output: String(output ?? '') };
     results.push(result);
     onStep({ stage, index, total: selected.length, status: 'complete', result });
@@ -51,7 +59,7 @@ export async function runSocialPipeline({ steps, topic, platform, generateText, 
   return results;
 }
 
-export function mountSocialPipeline({ screen, generateText, notify = () => {} }) {
+export function mountSocialPipeline({ screen, generateText, buildSkillContext = () => '', notify = () => {} }) {
   const tabs = screen.querySelector('.creator-mode-tabs');
   const description = screen.querySelector('#creatorModeDescription');
   if (!tabs || !description) return () => {};
@@ -120,7 +128,9 @@ export function mountSocialPipeline({ screen, generateText, notify = () => {} })
         const stage = STAGES.find((item) => item.id === step.id);
         status.textContent = `${index + 1}/${selectedCount} · ${stage.title} çalışıyor…`;
         const previous = results.map((item) => `### ${item.title}\n${item.output}`).join('\n\n');
-        const output = await generateText(buildSocialPipelinePrompt({ stageId: step.id, tool: step.tool, topic, platform: panel.querySelector('#socialPipelinePlatform').value, previous }));
+        const prompt = buildSocialPipelinePrompt({ stageId: step.id, tool: step.tool, topic, platform: panel.querySelector('#socialPipelinePlatform').value, previous });
+        const skillContext = typeof buildSkillContext === 'function' ? buildSkillContext(socialSkillStage(step.id), prompt, step.id) : '';
+        const output = await generateText(prompt + (skillContext ? '\n\n' + String(skillContext) : ''));
         results.push({ id: step.id, title: stage.title, tool: step.tool, output: String(output ?? '') });
         renderResults();
         status.textContent = `${index + 1}/${selectedCount} · ${stage.title} tamamlandı.`;

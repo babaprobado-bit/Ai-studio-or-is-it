@@ -22,7 +22,7 @@ const statusNames = {
   failed: 'İşlem başarısız'
 };
 
-export async function mountSocialStudio({ generateText, openShorts, videoKeyStore = {}, go, notify = () => {}, getAiMode = () => 'AI sağlayıcısı' }) {
+export async function mountSocialStudio({ generateText, buildSkillContext = () => '', openShorts, videoKeyStore = {}, go, notify = () => {}, getAiMode = () => 'AI sağlayıcısı' }) {
   if ($('social')) return;
   const main = document.querySelector('main');
   const nav = document.querySelector('.bottom-nav');
@@ -184,7 +184,7 @@ export async function mountSocialStudio({ generateText, openShorts, videoKeyStor
   `;
   const toolsScreen = $('tools');
   main.insertBefore(screen, toolsScreen || null);
-  const cleanupSocialPipeline = mountSocialPipeline({ screen, generateText, notify });
+  const cleanupSocialPipeline = mountSocialPipeline({ screen, generateText, buildSkillContext, notify });
 
   let drafts = [];
   let activeDraftId = '';
