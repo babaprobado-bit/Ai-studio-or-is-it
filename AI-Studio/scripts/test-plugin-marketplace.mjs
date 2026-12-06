@@ -8,11 +8,11 @@ import {
   extractPluginMarketplaceArchive
 } from '../src/plugin-marketplace.js';
 
-assert.equal(PLUGIN_REPOSITORY_CATALOG.length, 33, 'REA plus the 32 screenshot repositories must be listed');
+assert.equal(PLUGIN_REPOSITORY_CATALOG.length, 34, 'REA plus the 33 GitHub repositories must be listed');
 assert.equal(PLUGIN_REPOSITORY_CATALOG[0].id, 'rea-companion', 'REA must be the first and featured entry');
-assert.equal(PLUGIN_REPOSITORY_CATALOG.filter(item => item.repository).length, 32, 'Exactly 32 GitHub repositories must be downloadable');
-assert.equal(new Set(PLUGIN_REPOSITORY_CATALOG.map(item => item.id)).size, 33, 'Catalog IDs must be unique');
-assert.equal(new Set(PLUGIN_REPOSITORY_CATALOG.filter(item => item.repository).map(item => item.repository.toLowerCase())).size, 32, 'Repository sources must be unique');
+assert.equal(PLUGIN_REPOSITORY_CATALOG.filter(item => item.repository).length, 33, 'Exactly 33 GitHub repositories must be downloadable');
+assert.equal(new Set(PLUGIN_REPOSITORY_CATALOG.map(item => item.id)).size, 34, 'Catalog IDs must be unique');
+assert.equal(new Set(PLUGIN_REPOSITORY_CATALOG.filter(item => item.repository).map(item => item.repository.toLowerCase())).size, 33, 'Repository sources must be unique');
 
 for (const item of PLUGIN_REPOSITORY_CATALOG.filter(item => item.repository)) {
   assert.match(item.repository, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, item.id + ' must use an owner/repository source');

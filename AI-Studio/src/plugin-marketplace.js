@@ -53,6 +53,7 @@ export const PLUGIN_REPOSITORY_CATALOG = Object.freeze([
   REPO('rtk', 'rtk', 'rtk-ai/rtk', 'cli', 'cli', 'Ajan iş akışlarında komut çıktısı ve token kullanımını azaltmaya yönelik CLI.', { branch: 'develop', desktopRequired: true }),
   REPO('headroom', 'headroom', 'headroomlabs-ai/headroom', 'cli', 'cli', 'LLM bağlamını daha verimli kullanmaya yönelik araç ve örnekler.', { desktopRequired: true }),
   REPO('system-prompts', 'system-prompts-and-models-of-ai-tools', 'x1xhlol/system-prompts-and-models-of-ai-tools', 'collection', 'collection', 'AI araçlarına ait sistem istemleri ve model bilgileri koleksiyonu.')
+  REPO('social-media-studio-pack', 'Social Media Studio Skill Pack', 'babaprobado-bit/social-media-studio-plugin-pack', 'plugin', 'plugin', 'İçerik stratejisi, senaryo, HyperFrames/Remotion/GSAP/Lottie motion design, Blender MCP, AutoClip/yt-dlp, Postiz yayın planlama ve video QA için 8 uzman Skill + 8 prompt. ZIP içe aktarımı yalnızca metin talimatlarını kurar; araçların masaüstü kurulumunu veya hesap bağlantısını otomatik yapmaz.')
 ]);
 
 const BY_ID = new Map(PLUGIN_REPOSITORY_CATALOG.map(item => [item.id, item]));
