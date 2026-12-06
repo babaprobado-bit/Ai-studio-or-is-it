@@ -23,7 +23,7 @@ internal sealed class AiStudioWindow : Window
         MinWidth = 980;
         MinHeight = 680;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = new SolidColorBrush(Color.FromRgb(10, 15, 29));
+        Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(10, 15, 29));
         Content = _browser;
         _dist = Path.Combine(AppContext.BaseDirectory, "AI-Studio", "dist");
         Loaded += async (_, _) => await InitializeAsync();
@@ -66,7 +66,7 @@ internal sealed class AiStudioWindow : Window
         }
         catch (Exception error)
         {
-            MessageBox.Show(this, "AI Studio açılamadı: " + error.Message + "\nMicrosoft Edge WebView2 Runtime kurulu olmalı.", "AI Studio", MessageBoxButton.OK, MessageBoxImage.Error);
+            System.Windows.MessageBox.Show(this, "AI Studio açılamadı: " + error.Message + "\nMicrosoft Edge WebView2 Runtime kurulu olmalı.", "AI Studio", MessageBoxButton.OK, MessageBoxImage.Error);
             Close();
         }
     }
