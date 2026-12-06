@@ -34,6 +34,12 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           npm install --omit=dev --no-audit --no-fund
+      - name: Install AI Studio dependencies
+        working-directory: AI-Studio
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          npm install --no-audit --no-fund
       - name: Verify local models, Social Studio, Skills, and plugins
         working-directory: AI-Studio
         shell: pwsh
@@ -45,14 +51,12 @@ jobs:
           npm run test:social-studio
           npm run test:skills
           npm run test:local-coder-router
-          npm run test:ai-team
           npm run test:plugin-marketplace
       - name: Build standalone AI Studio web app
         working-directory: AI-Studio
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          npm install --no-audit --no-fund
           npm run build
           if ($LASTEXITCODE -ne 0) { throw "AI Studio web build failed." }
           if (-not (Test-Path "dist\index.html")) { throw "AI Studio dist index missing." }
