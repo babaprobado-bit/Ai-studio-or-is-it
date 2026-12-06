@@ -37,6 +37,9 @@ jobs:
       - name: Test Plugin Market ZIP installer
         working-directory: AI-Studio
         run: npm run test:plugin-marketplace
+      - name: Test sequential Social Media Studio pipeline
+        working-directory: AI-Studio
+        run: npm run test:social-pipeline
       - name: Test Skill import contract
         working-directory: AI-Studio
         run: npm run test:skills
