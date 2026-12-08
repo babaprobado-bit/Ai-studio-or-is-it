@@ -92,3 +92,15 @@ body.pocketpc-shell #app .screen .panel,body.pocketpc-shell #app .screen .result
  body.pocketpc-shell #app .model-picker{grid-template-columns:1fr}
  body.pocketpc-shell #app .team-mode-toggle,body.pocketpc-shell #app .team-mode-status,body.pocketpc-shell #app .route-chat-toggle{grid-column:1}
 }
+
+/* PocketPC creator workspace navigation and responsive polish */
+body.pocketpc-shell #app #workspaceNav{scrollbar-width:thin;scrollbar-color:#344663 transparent}
+body.pocketpc-shell #app #workspaceNav button{flex:0 0 auto;min-height:38px;padding-inline:12px;border-radius:11px;transition:background .18s ease,border-color .18s ease,transform .18s ease}
+body.pocketpc-shell #app #workspaceNav button:hover{background:#17243a!important;border-color:#354968!important}
+body.pocketpc-shell #app .workspace-page{background:transparent!important}
+body.pocketpc-shell #app .workspace-page-head{max-width:900px}
+body.pocketpc-shell #app .workspace-card{background:linear-gradient(145deg,#18263d,#101a2b)!important;border:1px solid #30425f!important;border-radius:16px;color:#edf2ff!important;box-shadow:0 12px 32px #0003}
+body.pocketpc-shell #app .workspace-card h2{color:#f1f4ff!important}
+body.pocketpc-shell #app .workspace-card p{color:#a6b5ce!important}
+body.pocketpc-shell #app .workspace-action{background:linear-gradient(120deg,#786bd0,#477fae)!important;color:#fff!important;border:0!important;border-radius:10px}
+@media(max-width:999px){body.pocketpc-shell #app #workspaceNav{grid-template-columns:repeat(7,minmax(0,1fr))}body.pocketpc-shell #app #workspaceNav button{padding:5px 1px;font-size:8px}body.pocketpc-shell #app #workspaceNav .workspace-nav-icon{font-size:16px}}

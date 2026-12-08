@@ -824,6 +824,9 @@ async function uninstallOptionalModule(id){
 }
 async function mountInstalledOptionalModules(){
   installedOptionalModuleIds=normalizeInstalledOptionalModules(await getPref(DB.optionalModules,[]));
+  // Social Media Studio is a built-in PocketPC capability, not an optional download.
+  if(!installedOptionalModuleIds.includes('social-media-studio'))installedOptionalModuleIds.push('social-media-studio');
+  installedOptionalModuleIds=normalizeInstalledOptionalModules(installedOptionalModuleIds);
   await setPref(DB.optionalModules,installedOptionalModuleIds);
   dispatchOptionalModulesChanged();
   for(const id of installedOptionalModuleIds){

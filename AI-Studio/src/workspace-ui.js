@@ -4,7 +4,7 @@ import './ui-refresh.css';
 import './pocketpc-shell.css';
 const sections=[
  ['pocketpcWorkspace','PocketPC','▣',true],['aiTeam','AI Team','✳',true],['agents','Ajanlar','◈'],
- ['models','Modeller','◎',true],['plugins','Plugin Market','▦'],['aiStudioPlugin','AI Studio','✳',true]
+ ['models','Modeller','◎',true],['plugins','Plugin Market','▦'],['socialStudio','Social Media','◉'],['aiStudioPlugin','AI Studio','✳',true]
 ];
 const pages={
  agents:['AI WORKFORCE','Agent Orchestrator','Görevi analiz et, alt görevlere böl, hazır uzman rolleri ve dinamik ajanlarla ekibi kur; dağılımı elle düzenle.',[
@@ -15,7 +15,7 @@ const pages={
  ['◷','Ajan geçmişi','Çalışma kayıtlarını ve sonuçları incele.','tools','agentActivityPanel','Geçmişi görüntüle']]],
  plugins:['EXTENSIONS','Plugin Market','AI Studio eklentilerini tek bir merkezden keşfet, etkinleştir ve yönet.',[
  ['▦','Eklenti kataloğu','Depo tabanlı eklentileri ve mevcut kataloğu görüntüle.','plugins','pluginMarketplacePanel','Kataloğu aç'],
- ['✦','Social Media Studio','İçerik üretimi ve sosyal medya araçları. Varsayılan uygulamaya dahil değil; eklenti paketi yayınlandığında buradan kurulacak.','plugins','pluginMarketplacePanel','Plugin Market'],
+ ['✦','Social Media Studio','PocketPC içine hazır gelen sosyal içerik çalışma alanını aç.','social','', 'Social Media Studio’yu aç'],
  ['⟳','Automation Center','Zamanlanmış görevler ve otomatik iş akışları. Yalnızca kullanıcı kurduğunda etkinleşecek.','plugins','pluginMarketplacePanel','Plugin Market'],
  ['✧','Prompt eklentileri','Kendi prompt eklentilerini düzenle ve sakla.','plugins','promptPluginPanel','Eklentilerim'],
  ['⛓','Bağlantılar','Eklentilerin ihtiyaç duyduğu bağlantıları yönet.','models','','Model bağlantıları']]],
@@ -28,6 +28,9 @@ const pages={
  ['◉','Proje hafızası','Kayıt ekleme, etiketleme ve etkin projeye göre bağlam.','tools','agentSystemsPanel','Hafızayı yönet'],
  ['🔐','Cihaz kasası','Şifreli yedek ve cihaz kasası alanlarını aç.','tools','nativeVaultPanel','Cihaz kasası'],
  ['⇄','Paylaşılan kasa','Paylaşılan bağlam ve erişim ayarları.','tools','sharedVaultPanel','Paylaşılan kasa']]],
+ socialStudio:['CREATOR WORKSPACE','Social Media Studio','Sosyal medya içeriklerini üret, düzenle ve yayın akışını yönet. Bu modül PocketPC ile birlikte hazır gelir.',[
+ ['◉','İçerik stüdyosu','Sosyal medya üretim araçlarını ve mevcut çalışma alanını aç.','social','','Social Media Studio’yu aç'],
+ ['✳','AI destekli üretim','Seçili ücretsiz veya yerel AI motoruyla içerik taslakları hazırla.','social','','Üretime başla']]],
  shield:['SAFETY & POLICY','AgentShield','Ajan içeriklerini ve görevlerini uygulama içi güvenlik ön kontrolünden geçir.',[
  ['⬡','Güvenlik ön kontrolü','Mevcut AgentShield anahtarını ve ajan güvenlik ayarlarını yönet.','tools','agentSystemsPanel','Güvenlik ayarları'],
  ['✓','Görev öncesi tarama','Ajan sistemlerinde ön kontrolü etkin tut.','tools','agentSystemsPanel','Kontrolleri görüntüle'],
@@ -39,7 +42,7 @@ function makePage(id,p){
  el.innerHTML='<div class="workspace-page-head"><div class="workspace-eyebrow">'+p[0]+'</div><h1>'+p[1]+'</h1><p>'+p[2]+'</p></div><div class="workspace-card-grid">'+cards+'</div>';return el;
 }
 function activate(id){
- const targetId=id==='pocketpcWorkspace'?'computerControl':(id==='aiStudioPlugin'?'chat':id);
+ const targetId=id==='pocketpcWorkspace'?'computerControl':(id==='aiStudioPlugin'?'chat':(id==='socialStudio'?'social':id));
  const target=document.getElementById(targetId);if(!target||!target.classList.contains('screen'))return;
  window.dispatchEvent(new CustomEvent('aistudio:navigate-request',{detail:{id}}));
 }
