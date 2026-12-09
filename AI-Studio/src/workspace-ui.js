@@ -38,8 +38,26 @@ const pages={
 };
 function makePage(id,p){
  const el=document.createElement('section');el.className='screen workspace-page';el.id=id;
- let cards=p[3].map(c=>'<article class="workspace-card"><div class="workspace-card-icon">'+c[0]+'</div><h2>'+c[1]+'</h2><p>'+c[2]+'</p><button type="button" class="workspace-action" data-open-screen="'+c[3]+'" '+(c[4]?'data-open-target="'+c[4]+'"':'')+'>'+c[5]+' <span>↗</span></button></article>').join('');
- el.innerHTML='<div class="workspace-page-head"><div class="workspace-eyebrow">'+p[0]+'</div><h1>'+p[1]+'</h1><p>'+p[2]+'</p></div><div class="workspace-card-grid">'+cards+'</div>';return el;
+ const cards=p[3].map((c,i)=>
+  '<article class="workspace-card workspace-window" data-workspace-card="'+i+'">'+
+   '<div class="workspace-window-bar"><span class="workspace-window-led" aria-hidden="true"></span><strong>'+c[1]+'</strong><small>PocketPC</small></div>'+
+   '<div class="workspace-window-body">'+
+    '<div class="workspace-window-kicker">'+p[0]+' / '+String(i+1).padStart(2,'0')+'</div>'+
+    '<div class="workspace-window-title-row"><span class="workspace-card-icon" aria-hidden="true">'+c[0]+'</span><h2>'+c[1]+'</h2></div>'+
+    '<p>'+c[2]+'</p>'+
+    '<div class="workspace-window-meta"><span><i aria-hidden="true"></i> Çalışma alanı</span><span>Hazır</span></div>'+
+    '<button type="button" class="workspace-action" data-open-screen="'+c[3]+'" '+(c[4]?'data-open-target="'+c[4]+'"':'')+'>'+c[5]+' <span>↗</span></button>'+
+   '</div>'+
+  '</article>'
+ ).join('');
+ el.innerHTML=
+  '<div class="workspace-breadcrumb"><span>PocketPC</span><i>/</i><strong>Workshop</strong></div>'+
+  '<div class="workspace-page-head"><div class="workspace-eyebrow">'+p[0]+'</div><h1>'+p[1]+'</h1><p>'+p[2]+'</p></div>'+
+  '<section class="workspace-board" aria-label="'+p[1]+' çalışma panosu">'+
+   '<div class="workspace-board-topline"><div><span class="workspace-board-live" aria-hidden="true"></span><strong>App</strong></div><span>'+p[1]+'</span></div>'+
+   '<div class="workspace-card-grid">'+cards+'</div>'+
+  '</section>';
+ return el;
 }
 function activate(id){
  const targetId=id==='pocketpcWorkspace'?'computerControl':(id==='aiStudioPlugin'?'chat':(id==='socialStudio'?'social':id));
