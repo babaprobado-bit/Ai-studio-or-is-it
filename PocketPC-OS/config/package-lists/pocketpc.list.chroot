@@ -1,0 +1,45 @@
+# Live boot and init
+live-boot
+live-config
+live-config-systemd
+systemd-sysv
+
+# Desktop
+xserver-xorg
+xinit
+x11-xserver-utils
+lightdm
+lightdm-gtk-greeter
+openbox
+dbus-x11
+
+# User applications
+pcmanfm
+xterm
+firefox-esr
+
+# Network and policy
+network-manager
+network-manager-gnome
+wpasupplicant
+policykit-1
+lxpolkit
+ca-certificates
+curl
+wget
+
+# PocketPC desktop shell
+python3
+python3-tk
+fonts-dejavu-core
+fonts-noto-color-emoji
+
+# Audio
+pipewire
+pipewire-pulse
+wireplumber
+pavucontrol
+alsa-utils
+
+# Firmware
+firmware-linux

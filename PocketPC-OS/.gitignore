@@ -1,0 +1,8 @@
+/config
+/.build/
+/.cache/
+/dist/
+*.iso
+*.img
+*.tar
+*.log

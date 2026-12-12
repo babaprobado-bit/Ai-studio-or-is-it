@@ -1,0 +1,50 @@
+name: PocketPC OS ISO
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/pocketpc-hybrid-foundation
+    paths:
+      - "PocketPC-OS/**"
+      - ".github/workflows/pocketpc-os-iso.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "PocketPC-OS/**"
+      - ".github/workflows/pocketpc-os-iso.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pocketpc-os-iso-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-live-iso:
+    name: Build and inspect x86_64 live ISO
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install live-build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build debootstrap squashfs-tools xorriso \
+            grub-pc-bin grub-efi-amd64-bin mtools dosfstools syslinux-common isolinux
+      - name: Build PocketPC OS ISO
+        run: sudo ./PocketPC-OS/scripts/build-iso.sh
+      - name: Validate ISO structure and checksum
+        run: sudo ./PocketPC-OS/scripts/validate-iso.sh PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketPC-OS-live-amd64
+          path: |
+            PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso
+            PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.sha256
+          if-no-files-found: error
+          retention-days: 7

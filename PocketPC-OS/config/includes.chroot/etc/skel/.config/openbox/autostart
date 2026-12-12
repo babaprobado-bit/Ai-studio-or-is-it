@@ -1,0 +1,5 @@
+#!/bin/sh
+xset s off >/dev/null 2>&1 || true
+xset -dpms >/dev/null 2>&1 || true
+# UI only. AI agents are not given shell access.
+exec /usr/local/bin/pocketpc-shell
