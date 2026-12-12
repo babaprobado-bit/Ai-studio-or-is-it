@@ -1,7 +1,12 @@
-/config
+/binary/
+/chroot/
+/cache/
 /.build/
-/.cache/
 /dist/
+/config/binary/
+/config/chroot/
+/config/bootstrap/
+/config/source/
 *.iso
 *.img
 *.tar

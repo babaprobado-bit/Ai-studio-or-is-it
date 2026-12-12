@@ -36,9 +36,9 @@ jobs:
           sudo apt-get install -y live-build debootstrap squashfs-tools xorriso \
             grub-pc-bin grub-efi-amd64-bin mtools dosfstools syslinux-common isolinux
       - name: Build PocketPC OS ISO
-        run: sudo ./PocketPC-OS/scripts/build-iso.sh
+        run: sudo bash ./PocketPC-OS/scripts/build-iso.sh
       - name: Validate ISO structure and checksum
-        run: sudo ./PocketPC-OS/scripts/validate-iso.sh PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso
+        run: sudo bash ./PocketPC-OS/scripts/validate-iso.sh PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
         with:
