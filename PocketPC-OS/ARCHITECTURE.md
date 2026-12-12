@@ -1,0 +1,204 @@
+# PocketPC OS — Architecture Proposal
+
+**Status:** Proposal only. A bootable ISO has not been built yet.
+**Target branch:** `feature/pocketpc-hybrid-foundation`
+**Product direction:** PocketPC becomes the primary AI-native operating system. AI Studio, Social Media Studio, and PocketPC Control become built-in system capabilities.
+
+## 1. Product definition
+
+PocketPC OS is a bootable desktop OS whose main interface is an AI workspace. It is not simply AI Studio in full-screen mode, and it is not a Windows EXE pretending to be an operating system.
+
+It has three separate delivery targets:
+
+1. **PocketPC OS image:** bootable x86_64 ISO first; persistent installation after VM validation.
+2. **PocketPC Windows companion:** the existing Windows application/service remains available to control a separate Windows PC.
+3. **PocketPC Android companion:** the existing APK remains the mobile pairing, viewing, and approval client. It is not the bootable PC operating system.
+
+The ISO is a separate artifact; an APK or ordinary Windows installer cannot replace it.
+
+## 2. Reference projects and what to learn
+
+### rwrife/aios — AI-first desktop and boot flow
+
+Useful ideas:
+- A bootable Linux live image with a native desktop shell.
+- Conversation as the starting point for opening tools and apps.
+- Local inference with configurable remote model providers.
+- A desktop shell separated from per-chat workers and a structured tool host.
+- Skills, browser tools, approved MCP servers, voice, and on-demand applications.
+
+Limitations documented by the project: development preview, x86_64 build target, QEMU boot documented, physical hardware not certified, Secure Boot unsupported.
+
+Repository: https://github.com/rwrife/aios
+
+### agiresearch/AIOS — agent kernel and resource managers
+
+Useful ideas:
+- A separate AI kernel and SDK boundary.
+- Explicit LLM, context, memory, storage, tool, and agent-scheduling managers.
+- Structured tool/system calls instead of treating agents as ordinary chat messages.
+- For computer-use tasks, isolation behind a virtual-machine controller and MCP server.
+
+Repository: https://github.com/agiresearch/AIOS
+Related SDK: https://github.com/agiresearch/Cerebrum
+
+### BuckyOS — system services, multi-device model, and lifecycle
+
+Useful ideas:
+- Layered architecture: protocol, kernel, shared services, and applications.
+- Persistent agent sessions that can pause, resume, and delegate work.
+- One AI compute service for model/provider routing and usage policy.
+- Task management, human approval, app packaging, identity, permissions, and device coordination.
+
+Repository: https://github.com/buckyos/buckyos
+
+## 3. PocketPC OS architecture
+
+Implement original PocketPC code behind stable interfaces. Do not create a direct code mash-up of the three repositories.
+
+### Layer A — Linux base and boot
+
+Initial recommendation: evaluate a Debian-based x86_64 image for desktop hardware and driver coverage; keep Alpine as a lightweight alternative. This is an engineering recommendation, not permission to copy source from any reference project.
+
+Responsibilities:
+- Kernel, firmware, graphics, audio, Wi-Fi, Bluetooth, storage, power, and boot configuration.
+- Persistent user-data partition.
+- Recovery image and rollback strategy before public installation.
+- Hardware detection and a fallback desktop when AI services are unavailable.
+
+### Layer B — PocketPC desktop shell
+
+A native shell owns the desktop and launches first-party apps. AI Workspace is the home surface; normal settings and accessibility controls remain available.
+
+Built-in surfaces:
+- AI Home and conversational launcher.
+- Desktop workspace and app windows.
+- File browser and search.
+- Model/provider center.
+- Agent and task center.
+- Network, audio, display, power, and system settings.
+- Notifications, update/recovery, and device management.
+
+The current AI Studio web UI can be hosted as a first-party workspace during migration. It must not become the OS boot layer or own system permissions.
+
+### Layer C — AI system kernel
+
+A provider-neutral service exposes typed capabilities to first-party apps and agents.
+
+Core managers:
+- **Model Router:** local and remote providers, capability matching, explicit fallback rules, and usage limits.
+- **Context Manager:** bounded context assembly and per-task isolation.
+- **Memory Manager:** user-controlled durable memory, project memory, and scoped retrieval.
+- **Agent Scheduler:** queues, priorities, resource limits, pause/resume, cancellation, and recovery.
+- **Tool Registry:** typed schemas, capability scopes, versioning, and allowlists.
+- **Task Manager:** status, progress, approval requests, deadlines, and audit outcomes.
+- **App Manager:** install, update, disable, and remove verified application packages.
+
+UI code must not directly gain privileged OS access.
+
+### Layer D — Agent runtime and sandbox
+
+Agents run as isolated tasks with explicit capabilities, not as unrestricted desktop users.
+
+Rules:
+- No unrestricted shell or PowerShell access for agents.
+- No arbitrary process launch, silent file browsing, hidden capture, or unrestricted network access.
+- Use typed tools and narrowly scoped permissions.
+- Run untrusted code in a disposable VM or stronger sandbox.
+- Persist task state before side-effecting operations; recover without blindly replaying them.
+- Require user approval before a separate, single-use apply step for write actions.
+
+### Layer E — Built-in PocketPC applications
+
+These are built-in system applications, not optional downloads:
+- **AI Studio:** chat, models, tools, files, coding, and workspace.
+- **Agent Orchestrator / AI Team:** specialist agents, role assignment, backup assignment, and routing.
+- **AgentShield:** policy checks, approval broker, audit history, and revoke controls.
+- **PocketPC Control:** local desktop control and paired-PC remote control.
+- **Social Media Studio:** built-in creation and editing workflows.
+- **Memory Center:** user/project memory and data controls.
+- **MCP / Connector Center:** explicitly approved external tool connections.
+- **Local Coder:** local coding workspace and model integration.
+
+### Layer F — Device and network services
+
+Keep the existing PocketPC-AI security design as the baseline for remote Windows control:
+- LAN access remains opt-in.
+- TLS certificate pinning and one-time pairing.
+- Per-device identity and revocation.
+- Separate view and input permissions.
+- Separate propose, approve, and apply operations.
+- No public relay until identity, transport, replay, and authorization have been reviewed.
+
+The local OS control bridge and remote Windows bridge must be separate adapters behind one permission broker.
+
+## 4. Existing repository integration
+
+Current branch structure:
+- `AI-Studio/`: existing AI Studio application and modules.
+- `PocketPC-AI/`: Android + web + Windows control foundation, including pairing, streaming, and the approval broker.
+
+Migration rules:
+- Do not delete or merge the current folders prematurely.
+- Bring capabilities into PocketPC OS through stable local APIs.
+- Keep credentials, storage, signing keys, and process boundaries isolated.
+- Continue using the Windows and Android clients as companion products.
+- Add the ISO as a new build target under `PocketPC-OS/`.
+
+## 5. Proposed milestones
+
+### P0 — Repository and build foundation
+- Add OS build directory and reproducible build scripts.
+- Define hardware support and minimum resources.
+- Pin dependencies and record third-party licenses.
+- Create QEMU smoke-test workflow.
+
+### P1 — Bootable prototype
+- Produce an x86_64 live ISO.
+- Boot to a PocketPC-branded desktop shell.
+- Test display, keyboard, mouse, audio, networking, and shutdown in QEMU.
+- Do not claim physical-device compatibility yet.
+
+### P2 — Persistent installation
+- Add installer, disk layout, user creation, persistence, recovery, and update/rollback.
+- Validate BIOS and UEFI installation in disposable virtual disks.
+- Test real hardware before publishing a supported-device list.
+
+### P3 — AI desktop
+- Launch AI Home automatically.
+- Connect current AI Studio through a local API.
+- Add model management, local inference, provider routing, skills, and MCP tools.
+
+### P4 — Agent kernel and safety
+- Add task/session persistence, scheduler, scoped tool registry, sandbox, and audit history.
+- Integrate AgentShield's propose → approve → apply workflow.
+- Test that agents cannot call arbitrary shell/process APIs.
+
+### P5 — First-party apps
+- Integrate Social Media Studio, Local Coder, Memory Center, AI Team, and connector management.
+- Add app packaging, updates, permissions, and uninstall.
+
+### P6 — Companion/device integration
+- Connect Android and Windows companions to the OS permission broker.
+- Add QR pairing and device management.
+- Test network loss, token revocation, session expiry, and stream shutdown.
+
+## 6. Licensing and reuse gate
+
+Do not copy source files from a reference project until its applicable license and distribution obligations are confirmed.
+
+- The current rwrife/aios root listing does not show a LICENSE file. Treat its code as unavailable for reuse unless the author supplies an explicit license or permission.
+- The agiresearch/AIOS LICENSE path was checked and is empty. Treat its code as unavailable for reuse until maintainers confirm the license.
+- BuckyOS contains an AGPL-3.0 LICENSE. Any code reuse or derivative distribution needs an AGPL compliance review; do not silently combine it with proprietary components.
+
+We can independently implement comparable architecture and workflows, and use separately licensed dependencies after reviewing each dependency's own license. This is an engineering note, not legal advice.
+
+## 7. First-milestone acceptance criteria
+
+The first OS milestone is complete only when:
+- A generated ISO boots in QEMU from a clean build.
+- The PocketPC desktop appears without starting the existing Windows service.
+- Keyboard, mouse, display, audio, network, reboot, and shutdown are tested.
+- Logs identify failures and boot has a recovery path.
+- No API keys or private credentials are embedded in the image.
+- The result is labelled a development prototype, not a hardware-certified release.
