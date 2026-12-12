@@ -2,8 +2,9 @@
 set -Eeuo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$ROOT_DIR"
+
 if [[ "$EUID" -ne 0 ]]; then
-  echo "Run as root: sudo $0" >&2
+  echo "Run as root: sudo bash $0" >&2
   exit 1
 fi
 for tool in lb debootstrap xorriso mksquashfs; do
@@ -12,12 +13,13 @@ done
 if [[ "${CLEAN_BUILD:-0}" == "1" ]]; then
   lb clean --purge || true
 fi
+
 lb config \
   --mode debian \
   --distribution trixie \
   --architectures amd64 \
   --binary-images iso-hybrid \
-  --bootloaders "grub-efi grub-pc" \
+  --bootloader grub-pc \
   --archive-areas "main contrib non-free-firmware" \
   --debian-installer false \
   --firmware-binary true \
@@ -29,6 +31,7 @@ lb config \
   --iso-publisher "PocketPC Project" \
   --iso-volume "POCKETPC_OS" \
   --bootappend-live "boot=live components username=pocketpc hostname=pocketpc locales=en_US.UTF-8 keyboard-layouts=us"
+
 lb build
 mkdir -p dist
 ISO_SOURCE="$(find . -maxdepth 1 -type f -name '*.iso' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
