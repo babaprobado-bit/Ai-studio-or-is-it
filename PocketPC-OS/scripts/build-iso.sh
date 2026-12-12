@@ -10,6 +10,14 @@ fi
 for tool in lb debootstrap xorriso mksquashfs; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing build dependency: $tool" >&2; exit 1; }
 done
+
+# GitHub's contents API creates regular files. live-build hooks and the
+# Openbox autostart entry must be executable inside the image.
+chmod 0755 \
+  config/hooks/live/0100-pocketpc-permissions.hook.chroot \
+  config/includes.chroot/usr/local/bin/pocketpc-shell \
+  config/includes.chroot/etc/skel/.config/openbox/autostart
+
 if [[ "${CLEAN_BUILD:-0}" == "1" ]]; then
   lb clean --purge || true
 fi
