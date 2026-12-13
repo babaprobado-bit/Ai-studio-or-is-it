@@ -22,6 +22,10 @@ if [[ "${CLEAN_BUILD:-0}" == "1" ]]; then
   lb clean --purge || true
 fi
 
+# live-build in the Trixie environment may still emit the obsolete
+# "trixie/updates" security suite. Disable that generated entry; the
+# correct trixie-security archive is supplied in config/archives for both
+# the build chroot and the resulting live system.
 lb config \
   --mode debian \
   --distribution trixie \
@@ -29,6 +33,7 @@ lb config \
   --binary-images iso-hybrid \
   --bootloader grub-pc \
   --archive-areas "main contrib non-free-firmware" \
+  --security false \
   --debian-installer false \
   --firmware-binary true \
   --firmware-chroot true \
