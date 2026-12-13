@@ -1,0 +1,11 @@
+[Unit]
+Description=PocketPC LightDM readiness marker for automated boot smoke tests
+Requires=lightdm.service
+After=lightdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c "echo POCKETPC_LIGHTDM_READY > /dev/ttyS0"
+
+[Install]
+WantedBy=graphical.target

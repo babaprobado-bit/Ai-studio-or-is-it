@@ -6,3 +6,5 @@ install -d -m 0755 /etc/skel/.config/openbox
 chmod 0755 /usr/local/bin/pocketpc-shell
 chmod 0644 /usr/local/share/pocketpc/pocketpc_shell.py
 chmod 0755 /etc/skel/.config/openbox/autostart
+install -d -m 0755 /etc/systemd/system/graphical.target.wants
+ln -sfn ../pocketpc-qemu-marker.service /etc/systemd/system/graphical.target.wants/pocketpc-qemu-marker.service

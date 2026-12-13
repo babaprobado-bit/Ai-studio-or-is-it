@@ -15,18 +15,20 @@ command -v "$QEMU_BIN" >/dev/null 2>&1 || {
   exit 1
 }
 
-SERIAL_LOG="$(mktemp)"
+SERIAL_LOG="${ISO}.serial.log"
+QEMU_LOG="${ISO}.qemu.log"
+: > "$SERIAL_LOG"
+: > "$QEMU_LOG"
 QEMU_PID=""
 cleanup() {
   if [[ -n "$QEMU_PID" ]] && kill -0 "$QEMU_PID" 2>/dev/null; then
     kill "$QEMU_PID" 2>/dev/null || true
     wait "$QEMU_PID" 2>/dev/null || true
   fi
-  rm -f "$SERIAL_LOG"
 }
 trap cleanup EXIT
 
-echo "Booting PocketPC OS in headless QEMU (TCG); waiting for LightDM..."
+echo "Booting PocketPC OS in headless QEMU (TCG); waiting for the LightDM readiness marker..."
 "$QEMU_BIN" \
   -machine pc,accel=tcg \
   -m 3072 \
@@ -38,24 +40,28 @@ echo "Booting PocketPC OS in headless QEMU (TCG); waiting for LightDM..."
   -no-shutdown \
   -nic none \
   -cdrom "$ISO" \
-  -boot order=d >/dev/null 2>&1 &
+  -boot order=d >"$QEMU_LOG" 2>&1 &
 QEMU_PID=$!
 
 DEADLINE=$((SECONDS + TIMEOUT_SECONDS))
 while (( SECONDS < DEADLINE )); do
-  if grep -Eiq 'Started .*lightdm|Started lightdm|Light Display Manager|Reached target.*Graphical Interface' "$SERIAL_LOG"; then
-    echo "PASS: Debian live boot reached the LightDM graphical login/display-manager stage."
-    echo "This smoke test verifies boot and display-manager startup; visual desktop interaction still needs a manual/QEMU screenshot test."
+  if grep -Fq 'POCKETPC_LIGHTDM_READY' "$SERIAL_LOG"; then
+    echo "PASS: Debian live boot started LightDM and emitted the readiness marker."
+    echo "This smoke test verifies boot and LightDM startup; visual desktop interaction still needs a manual/QEMU screenshot test."
     exit 0
   fi
   if ! kill -0 "$QEMU_PID" 2>/dev/null; then
     echo "FAIL: QEMU exited before LightDM became ready." >&2
     tail -n 100 "$SERIAL_LOG" >&2 || true
+    tail -n 60 "$QEMU_LOG" >&2 || true
     exit 1
   fi
   sleep 2
 done
 
-echo "FAIL: LightDM did not become ready within ${TIMEOUT_SECONDS}s." >&2
+echo "FAIL: LightDM did not emit its readiness marker within ${TIMEOUT_SECONDS}s." >&2
+echo "--- serial console ---" >&2
 tail -n 100 "$SERIAL_LOG" >&2 || true
+echo "--- QEMU output ---" >&2
+tail -n 60 "$QEMU_LOG" >&2 || true
 exit 1
