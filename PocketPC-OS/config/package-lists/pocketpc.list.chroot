@@ -22,7 +22,8 @@ firefox-esr
 network-manager
 network-manager-gnome
 wpasupplicant
-policykit-1
+polkitd
+pkexec
 lxpolkit
 ca-certificates
 curl
