@@ -75,6 +75,29 @@ path.write_text(source, encoding="utf-8")
 print(f"Patched live-build Contents index lookup ({changed} replacement(s)).")
 PY
 
+# Ubuntu 24.04 ships an older live-build template with legacy Syslinux paths.
+# Debian 13 moved the ISOLINUX binary and BIOS menu modules; rewrite only the
+# ephemeral CI template symlinks so they resolve inside the Debian chroot.
+LIVE_BUILD_ROOT="${LIVE_BUILD:-/usr/share/live/build}"
+ISOLINUX_TEMPLATE_DIR="$LIVE_BUILD_ROOT/bootloaders/isolinux"
+ISOLINUX_BIN="/usr/lib/ISOLINUX/isolinux.bin"
+VESAMENU_MODULE="/usr/lib/syslinux/modules/bios/vesamenu.c32"
+[[ -d "$ISOLINUX_TEMPLATE_DIR" ]] || {
+  echo "Missing live-build ISOLINUX template directory: $ISOLINUX_TEMPLATE_DIR" >&2
+  exit 1
+}
+[[ -f "$ISOLINUX_BIN" ]] || {
+  echo "Host ISOLINUX binary not found: $ISOLINUX_BIN" >&2
+  exit 1
+}
+[[ -f "$VESAMENU_MODULE" ]] || {
+  echo "Host Syslinux BIOS menu module not found: $VESAMENU_MODULE" >&2
+  exit 1
+}
+ln -sfn "$ISOLINUX_BIN" "$ISOLINUX_TEMPLATE_DIR/isolinux.bin"
+ln -sfn "$VESAMENU_MODULE" "$ISOLINUX_TEMPLATE_DIR/vesamenu.c32"
+echo "Patched live-build ISOLINUX template links for Debian 13 package paths."
+
 lb build
 mkdir -p dist
 ISO_SOURCE="$(find . -maxdepth 1 -type f -name '*.iso' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
