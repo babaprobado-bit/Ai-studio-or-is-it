@@ -22,14 +22,15 @@ if [[ "${CLEAN_BUILD:-0}" == "1" ]]; then
   lb clean --purge || true
 fi
 
-# Build a hybrid image with Syslinux/ISOLINUX for legacy BIOS and GRUB EFI
-# for UEFI systems. isohybrid requires the Syslinux boot record to be present.
+# Ubuntu 24.04's live-build (3.0~a57) uses the singular --bootloader option.
+# ISO images use Syslinux/ISOLINUX; this creates the boot record required by
+# the iso-hybrid post-processing stage. UEFI is validated as a separate step.
 lb config \
   --mode debian \
   --distribution trixie \
   --architectures amd64 \
   --binary-images iso-hybrid \
-  --bootloaders "syslinux grub-efi" \
+  --bootloader syslinux \
   --archive-areas "main contrib non-free-firmware" \
   --security false \
   --debian-installer false \
@@ -38,7 +39,6 @@ lb config \
   --memtest none \
   --apt-recommends true \
   --initsystem systemd \
-  --uefi-secure-boot disable \
   --iso-application "PocketPC OS" \
   --iso-publisher "PocketPC Project" \
   --iso-volume "POCKETPC_OS" \
