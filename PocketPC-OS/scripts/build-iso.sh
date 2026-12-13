@@ -131,6 +131,31 @@ path.write_text(source, encoding="utf-8")
 print(f"Patched legacy librsvg calls in live-build Syslinux helper ({changed} replacements).")
 PY
 
+
+# Debian mode in Ubuntu live-build 3.0~a57 does not create the gfxboot
+# bootlogo archive, but lb_binary_syslinux unconditionally extracts it.
+# Stage the complete stock ISOLINUX theme locally and add a valid empty
+# newc archive; the later helper repacks the final bootlogo from theme assets.
+ISOLINUX_CONFIG_DIR="$ROOT_DIR/config/bootloaders/isolinux"
+mkdir -p "$(dirname "$ISOLINUX_CONFIG_DIR")"
+rm -rf "$ISOLINUX_CONFIG_DIR"
+cp -a "$ISOLINUX_TEMPLATE_DIR" "$ISOLINUX_CONFIG_DIR"
+python3 - "$ISOLINUX_CONFIG_DIR/bootlogo" <<'PY'
+from pathlib import Path
+import sys
+
+# Minimal valid newc archive containing only the required TRAILER!!! record.
+fields = (0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 11, 0)
+header = b"070701" + b"".join(f"{value:08x}".encode("ascii") for value in fields)
+record = header + b"TRAILER!!!\\0"
+record += b"\\0" * ((-len(record)) % 4)
+record += b"\\0" * ((-len(record)) % 512)
+if len(record) != 512:
+    raise SystemExit(f"Unexpected empty CPIO size: {len(record)}")
+Path(sys.argv[1]).write_bytes(record)
+print("Added valid empty ISOLINUX bootlogo CPIO stub.")
+PY
+
 lb build
 mkdir -p dist
 ISO_SOURCE="$(find . -maxdepth 1 -type f -name '*.iso' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
