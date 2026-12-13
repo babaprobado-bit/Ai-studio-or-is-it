@@ -29,6 +29,48 @@ for module in isolinux.bin ldlinux.c32 libcom32.c32 libutil.c32 vesamenu.c32; do
   echo "Found required boot file: /isolinux/$module"
 done
 
+ISOLINUX_CFG="$TMP_DIR/isolinux/isolinux.cfg"
+LIVE_CFG="$TMP_DIR/isolinux/live.cfg"
+[[ -s "$ISOLINUX_CFG" && -s "$LIVE_CFG" ]] || {
+  echo "ISOLINUX configuration files are missing from the ISO" >&2
+  exit 1
+}
+grep -Eiq '^[[:space:]]*timeout[[:space:]]+50[[:space:]]*
+  (cd "$(dirname "$ISO")" && sha256sum --check "$(basename "$ISO").sha256")
+else
+  sha256sum "$ISO"
+fi
+echo "ISO structure and required ISOLINUX modules validated. A QEMU or physical boot test is still required."
+ "$ISOLINUX_CFG" || {
+  echo "ISOLINUX menu timeout is not set to five seconds" >&2
+  exit 1
+}
+python3 - "$LIVE_CFG" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+lines = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+label_indexes = [i for i, line in enumerate(lines)
+                 if re.match(r"^\\s*label\\s+", line, re.IGNORECASE)]
+sections = []
+for n, start in enumerate(label_indexes):
+    end = label_indexes[n + 1] if n + 1 < len(label_indexes) else len(lines)
+    sections.append((lines[start], lines[start:end]))
+
+normal = next((body for label, body in sections
+               if re.match(r"^\\s*label\\s+live-(?!.*failsafe)\\S*\\s*$", label, re.IGNORECASE)), None)
+failsafe = next((body for label, body in sections
+                 if re.match(r"^\\s*label\\s+live-\\S*-failsafe\\s*$", label, re.IGNORECASE)), None)
+if normal is None or failsafe is None:
+    raise SystemExit("Expected normal Live and failsafe entries in generated menu")
+if not any(re.match(r"^\\s*menu\\s+default\\s*$", line, re.IGNORECASE) for line in normal):
+    raise SystemExit("Normal Live entry is not marked as the default")
+if any(re.match(r"^\\s*menu\\s+default\\s*$", line, re.IGNORECASE) for line in failsafe):
+    raise SystemExit("Failsafe entry must not be the default")
+print("Normal Live is the only default entry; failsafe remains optional.")
+PY
+
 if [[ -f "$ISO.sha256" ]]; then
   (cd "$(dirname "$ISO")" && sha256sum --check "$(basename "$ISO").sha256")
 else

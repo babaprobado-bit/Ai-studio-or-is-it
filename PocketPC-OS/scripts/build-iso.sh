@@ -126,14 +126,16 @@ replacements = (
      'Chroot chroot "rsvg-convert --format png --height 480 --width 640 splash.svg -o splash.png"'),
     ('rsvg --format png --height 480 --width 640 "${_TARGET}/splash.svg" "${_TARGET}/splash.png"',
      'rsvg-convert --format png --height 480 --width 640 "${_TARGET}/splash.svg" -o "${_TARGET}/splash.png"'),
+    ('s|@FLAVOUR@|${LB_LINUX_FLAVOUR}|g',
+     's|@FLAVOUR@|${LB_LINUX_FLAVOURS}|g'),
 )
 changed = 0
 for old, new in replacements:
     if old in source:
         source = source.replace(old, new)
         changed += 1
-if changed < 3:
-    raise SystemExit(f"Unsupported live-build Syslinux helper: expected legacy rsvg references; changed {changed} patterns")
+if changed < 4:
+    raise SystemExit(f"Unsupported live-build Syslinux helper: expected legacy rsvg and flavour references; changed {changed} patterns")
 path.write_text(source, encoding="utf-8")
 print(f"Patched legacy librsvg calls in live-build Syslinux helper ({changed} replacements).")
 PY
@@ -147,6 +149,49 @@ ISOLINUX_CONFIG_DIR="$ROOT_DIR/config/bootloaders/isolinux"
 mkdir -p "$(dirname "$ISOLINUX_CONFIG_DIR")"
 rm -rf "$ISOLINUX_CONFIG_DIR"
 cp -a "$ISOLINUX_TEMPLATE_DIR" "$ISOLINUX_CONFIG_DIR"
+
+# The stock ISOLINUX menu waits forever when timeout is zero. Give the live
+# image a five-second unattended boot and make normal Live the sole default.
+python3 - "$ISOLINUX_CONFIG_DIR/isolinux.cfg" "$ISOLINUX_CONFIG_DIR/live.cfg.in" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+isolinux_cfg = Path(sys.argv[1])
+live_template = Path(sys.argv[2])
+if not isolinux_cfg.is_file() or not live_template.is_file():
+    raise SystemExit("ISOLINUX menu templates are missing")
+
+config = isolinux_cfg.read_text(encoding="utf-8")
+config = re.sub(r"(?im)^\\s*timeout\\s+\\d+\\s*$", "timeout 50", config)
+if not re.search(r"(?im)^\\s*timeout\\s+50\\s*$", config):
+    config = config.rstrip() + "\\nprompt 0\\ntimeout 50\\n"
+elif not re.search(r"(?im)^\\s*prompt\\s+0\\s*$", config):
+    config = config.rstrip() + "\\nprompt 0\\n"
+isolinux_cfg.write_text(config, encoding="utf-8")
+
+lines = live_template.read_text(encoding="utf-8").splitlines()
+label_re = re.compile(r"^\\s*label\\s+", re.IGNORECASE)
+normal_re = re.compile(r"^\\s*label\\s+live-@FLAVOUR@\\s*$", re.IGNORECASE)
+label_indexes = [i for i, line in enumerate(lines) if label_re.match(line)]
+normal_index = next((i for i in label_indexes if normal_re.match(lines[i])), None)
+if normal_index is None:
+    raise SystemExit("Could not find normal Live entry in live.cfg.in")
+
+# Remove all pre-existing defaults, then mark only the normal Live entry.
+lines = [line for line in lines
+         if not re.match(r"^\\s*menu\\s+default\\s*$", line, re.IGNORECASE)]
+label_indexes = [i for i, line in enumerate(lines) if label_re.match(line)]
+normal_index = next((i for i in label_indexes if normal_re.match(lines[i])), None)
+section_end = next((i for i in label_indexes if i > normal_index), len(lines))
+menu_label_index = next((i for i in range(normal_index + 1, section_end)
+                         if re.match(r"^\\s*menu\\s+label\\b", lines[i], re.IGNORECASE)), None)
+insert_at = menu_label_index + 1 if menu_label_index is not None else normal_index + 1
+lines.insert(insert_at, "    menu default")
+live_template.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+print("Configured five-second timeout and normal Live as the sole default entry.")
+PY
+
 python3 - "$ISOLINUX_CONFIG_DIR/bootlogo" <<'PY'
 from pathlib import Path
 import sys
