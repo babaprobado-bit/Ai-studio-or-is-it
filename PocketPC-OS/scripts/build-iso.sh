@@ -39,7 +39,7 @@ lb config \
   --iso-application "PocketPC OS" \
   --iso-publisher "PocketPC Project" \
   --iso-volume "POCKETPC_OS" \
-  --bootappend-live "boot=live components username=pocketpc hostname=pocketpc locales=en_US.UTF-8 keyboard-layouts=us"
+  --bootappend-live "boot=live components username=pocketpc hostname=pocketpc locales=en_US.UTF-8 keyboard-layouts=us console=tty0 console=ttyS0,115200n8 systemd.show_status=1 systemd.log_target=console"
 
 # Debian publishes Contents indexes below each archive component (main/),
 # but the packaged live-build helper still requests them at the suite root.

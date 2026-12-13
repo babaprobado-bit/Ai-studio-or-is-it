@@ -30,15 +30,24 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Install live-build dependencies
+      - name: Install live-build and QEMU dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y live-build debootstrap squashfs-tools xorriso \
-            grub-pc-bin grub-efi-amd64-bin mtools dosfstools syslinux-common syslinux-utils isolinux
+            grub-pc-bin grub-efi-amd64-bin mtools dosfstools syslinux-common syslinux-utils isolinux \
+            qemu-system-x86
+      - name: Validate PocketPC shell and scripts
+        run: |
+          bash -n PocketPC-OS/scripts/build-iso.sh
+          bash -n PocketPC-OS/scripts/validate-iso.sh
+          bash -n PocketPC-OS/scripts/qemu-smoke-test.sh
+          python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_shell.py
       - name: Build PocketPC OS ISO
         run: sudo bash ./PocketPC-OS/scripts/build-iso.sh
       - name: Validate ISO structure and checksum
         run: sudo bash ./PocketPC-OS/scripts/validate-iso.sh PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso
+      - name: QEMU live boot smoke test
+        run: sudo bash ./PocketPC-OS/scripts/qemu-smoke-test.sh PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso 300
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
         with:
