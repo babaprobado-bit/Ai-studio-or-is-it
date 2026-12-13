@@ -147,9 +147,9 @@ import sys
 # Minimal valid newc archive containing only the required TRAILER!!! record.
 fields = (0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 11, 0)
 header = b"070701" + b"".join(f"{value:08x}".encode("ascii") for value in fields)
-record = header + b"TRAILER!!!\\0"
-record += b"\\0" * ((-len(record)) % 4)
-record += b"\\0" * ((-len(record)) % 512)
+record = header + b"TRAILER!!!\0"
+record += b"\0" * ((-len(record)) % 4)
+record += b"\0" * ((-len(record)) % 512)
 if len(record) != 512:
     raise SystemExit(f"Unexpected empty CPIO size: {len(record)}")
 Path(sys.argv[1]).write_bytes(record)
