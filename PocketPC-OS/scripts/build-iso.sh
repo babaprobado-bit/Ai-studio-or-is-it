@@ -98,6 +98,39 @@ ln -sfn "$ISOLINUX_BIN" "$ISOLINUX_TEMPLATE_DIR/isolinux.bin"
 ln -sfn "$VESAMENU_MODULE" "$ISOLINUX_TEMPLATE_DIR/vesamenu.c32"
 echo "Patched live-build ISOLINUX template links for Debian 13 package paths."
 
+# Ubuntu 24.04's live-build a57 helper still calls the removed "rsvg" binary.
+# Debian 13 provides rsvg-convert, whose output argument uses -o.
+LIVE_BUILD_SYSLINUX_HELPER="/usr/lib/live/build/lb_binary_syslinux"
+if [[ ! -f "$LIVE_BUILD_SYSLINUX_HELPER" ]]; then
+  echo "Cannot find live-build Syslinux helper: $LIVE_BUILD_SYSLINUX_HELPER" >&2
+  exit 1
+fi
+python3 - "$LIVE_BUILD_SYSLINUX_HELPER" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+replacements = (
+    ("chroot/usr/bin/rsvg librsvg2-bin", "chroot/usr/bin/rsvg-convert librsvg2-bin"),
+    ("if [ ! -e /usr/bin/rsvg ]", "if [ ! -e /usr/bin/rsvg-convert ]"),
+    ('Echo_error "/usr/bin/rsvg - no such file"', 'Echo_error "/usr/bin/rsvg-convert - no such file"'),
+    ('Chroot chroot "rsvg --format png --height 480 --width 640 splash.svg splash.png"',
+     'Chroot chroot "rsvg-convert --format png --height 480 --width 640 splash.svg -o splash.png"'),
+    ('rsvg --format png --height 480 --width 640 "${_TARGET}/splash.svg" "${_TARGET}/splash.png"',
+     'rsvg-convert --format png --height 480 --width 640 "${_TARGET}/splash.svg" -o "${_TARGET}/splash.png"'),
+)
+changed = 0
+for old, new in replacements:
+    if old in source:
+        source = source.replace(old, new)
+        changed += 1
+if changed < 3:
+    raise SystemExit(f"Unsupported live-build Syslinux helper: expected legacy rsvg references; changed {changed} patterns")
+path.write_text(source, encoding="utf-8")
+print(f"Patched legacy librsvg calls in live-build Syslinux helper ({changed} replacements).")
+PY
+
 lb build
 mkdir -p dist
 ISO_SOURCE="$(find . -maxdepth 1 -type f -name '*.iso' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
