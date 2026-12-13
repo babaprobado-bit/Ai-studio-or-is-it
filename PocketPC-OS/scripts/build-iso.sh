@@ -152,44 +152,49 @@ cp -a "$ISOLINUX_TEMPLATE_DIR" "$ISOLINUX_CONFIG_DIR"
 
 # The stock ISOLINUX menu waits forever when timeout is zero. Give the live
 # image a five-second unattended boot and make normal Live the sole default.
-python3 - "$ISOLINUX_CONFIG_DIR/isolinux.cfg" "$ISOLINUX_CONFIG_DIR/live.cfg.in" <<'PY'
+ISOLINUX_CFG="$ISOLINUX_CONFIG_DIR/isolinux.cfg"
+LIVE_CFG_TEMPLATE="$ISOLINUX_CONFIG_DIR/live.cfg.in"
+[[ -f "$ISOLINUX_CFG" && -f "$LIVE_CFG_TEMPLATE" ]] || {
+  echo "ISOLINUX menu templates are missing" >&2
+  exit 1
+}
+sed -i -E '/^[[:space:]]*timeout[[:space:]]+/d' "$ISOLINUX_CFG"
+printf '\nprompt 0\ntimeout 50\n' >> "$ISOLINUX_CFG"
+
+python3 - "$LIVE_CFG_TEMPLATE" <<'PY'
 from pathlib import Path
-import re
 import sys
 
-isolinux_cfg = Path(sys.argv[1])
-live_template = Path(sys.argv[2])
-if not isolinux_cfg.is_file() or not live_template.is_file():
-    raise SystemExit("ISOLINUX menu templates are missing")
+template = Path(sys.argv[1])
+lines = template.read_text(encoding="utf-8").splitlines()
 
-config = isolinux_cfg.read_text(encoding="utf-8")
-config = re.sub(r"(?im)^\\s*timeout\\s+\\d+\\s*$", "timeout 50", config)
-if not re.search(r"(?im)^\\s*timeout\\s+50\\s*$", config):
-    config = config.rstrip() + "\\nprompt 0\\ntimeout 50\\n"
-elif not re.search(r"(?im)^\\s*prompt\\s+0\\s*$", config):
-    config = config.rstrip() + "\\nprompt 0\\n"
-isolinux_cfg.write_text(config, encoding="utf-8")
+def label_rows(items):
+    rows = []
+    for index, line in enumerate(items):
+        stripped = line.strip()
+        if stripped.lower().startswith("label "):
+            rows.append((index, stripped.split(None, 1)[1]))
+    return rows
 
-lines = live_template.read_text(encoding="utf-8").splitlines()
-label_re = re.compile(r"^\\s*label\\s+", re.IGNORECASE)
-normal_re = re.compile(r"^\\s*label\\s+live-@FLAVOUR@\\s*$", re.IGNORECASE)
-label_indexes = [i for i, line in enumerate(lines) if label_re.match(line)]
-normal_index = next((i for i in label_indexes if normal_re.match(lines[i])), None)
+rows = label_rows(lines)
+normal_index = next((i for i, name in rows if name == "live-@FLAVOUR@"), None)
 if normal_index is None:
     raise SystemExit("Could not find normal Live entry in live.cfg.in")
 
-# Remove all pre-existing defaults, then mark only the normal Live entry.
-lines = [line for line in lines
-         if not re.match(r"^\\s*menu\\s+default\\s*$", line, re.IGNORECASE)]
-label_indexes = [i for i, line in enumerate(lines) if label_re.match(line)]
-normal_index = next((i for i in label_indexes if normal_re.match(lines[i])), None)
-section_end = next((i for i in label_indexes if i > normal_index), len(lines))
-menu_label_index = next((i for i in range(normal_index + 1, section_end)
-                         if re.match(r"^\\s*menu\\s+label\\b", lines[i], re.IGNORECASE)), None)
+# Clear every old marker and assign the only default to normal Live.
+lines = [line for line in lines if line.strip().lower() != "menu default"]
+rows = label_rows(lines)
+normal_index = next((i for i, name in rows if name == "live-@FLAVOUR@"), None)
+section_end = next((i for i, _ in rows if i > normal_index), len(lines))
+menu_label_index = next(
+    (i for i in range(normal_index + 1, section_end)
+     if lines[i].strip().lower().startswith("menu label ")),
+    None,
+)
 insert_at = menu_label_index + 1 if menu_label_index is not None else normal_index + 1
 lines.insert(insert_at, "    menu default")
-live_template.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
-print("Configured five-second timeout and normal Live as the sole default entry.")
+template.write_text("\n".join(lines) + "\n", encoding="utf-8")
+print("Normal Live is the sole default entry; five-second auto-boot is enabled.")
 PY
 
 python3 - "$ISOLINUX_CONFIG_DIR/bootlogo" <<'PY'

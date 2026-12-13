@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ISO="${1:-dist/PocketPC-OS-dev-amd64.iso}"
+ISO="$1"
+if [[ -z "$ISO" ]]; then
+  ISO="dist/PocketPC-OS-dev-amd64.iso"
+fi
 [[ -s "$ISO" ]] || { echo "ISO missing or empty: $ISO" >&2; exit 1; }
 command -v xorriso >/dev/null 2>&1 || { echo "xorriso is required" >&2; exit 1; }
 
@@ -15,8 +18,7 @@ grep -qi "El Torito" "$TMP_DIR/el-torito.txt" || {
   exit 1
 }
 
-# ISOLINUX 6.04 requires ldlinux.c32 before it can display or load the menu.
-# Extract the boot directory and fail early if a required BIOS module is absent.
+# Extract the actual boot folder so these checks verify ISO contents.
 xorriso -osirrox on -indev "$ISO" -extract /isolinux "$TMP_DIR/isolinux" >/dev/null 2>&1 || {
   echo "Could not extract /isolinux from the ISO for validation" >&2
   exit 1
@@ -35,38 +37,36 @@ LIVE_CFG="$TMP_DIR/isolinux/live.cfg"
   echo "ISOLINUX configuration files are missing from the ISO" >&2
   exit 1
 }
-grep -Eiq '^[[:space:]]*timeout[[:space:]]+50[[:space:]]*
-  (cd "$(dirname "$ISO")" && sha256sum --check "$(basename "$ISO").sha256")
-else
-  sha256sum "$ISO"
-fi
-echo "ISO structure and required ISOLINUX modules validated. A QEMU or physical boot test is still required."
- "$ISOLINUX_CFG" || {
+grep -qxF "timeout 50" "$ISOLINUX_CFG" || {
   echo "ISOLINUX menu timeout is not set to five seconds" >&2
   exit 1
 }
+
 python3 - "$LIVE_CFG" <<'PY'
 from pathlib import Path
-import re
 import sys
 
 lines = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
-label_indexes = [i for i, line in enumerate(lines)
-                 if re.match(r"^\\s*label\\s+", line, re.IGNORECASE)]
+labels = []
+for index, line in enumerate(lines):
+    stripped = line.strip()
+    if stripped.lower().startswith("label "):
+        labels.append((index, stripped.split(None, 1)[1]))
+
 sections = []
-for n, start in enumerate(label_indexes):
-    end = label_indexes[n + 1] if n + 1 < len(label_indexes) else len(lines)
-    sections.append((lines[start], lines[start:end]))
+for position, (start, label) in enumerate(labels):
+    end = labels[position + 1][0] if position + 1 < len(labels) else len(lines)
+    sections.append((label, lines[start:end]))
 
 normal = next((body for label, body in sections
-               if re.match(r"^\\s*label\\s+live-(?!.*failsafe)\\S*\\s*$", label, re.IGNORECASE)), None)
+               if label.startswith("live-") and "failsafe" not in label), None)
 failsafe = next((body for label, body in sections
-                 if re.match(r"^\\s*label\\s+live-\\S*-failsafe\\s*$", label, re.IGNORECASE)), None)
+                 if label.startswith("live-") and "failsafe" in label), None)
 if normal is None or failsafe is None:
     raise SystemExit("Expected normal Live and failsafe entries in generated menu")
-if not any(re.match(r"^\\s*menu\\s+default\\s*$", line, re.IGNORECASE) for line in normal):
+if not any(line.strip().lower() == "menu default" for line in normal):
     raise SystemExit("Normal Live entry is not marked as the default")
-if any(re.match(r"^\\s*menu\\s+default\\s*$", line, re.IGNORECASE) for line in failsafe):
+if any(line.strip().lower() == "menu default" for line in failsafe):
     raise SystemExit("Failsafe entry must not be the default")
 print("Normal Live is the only default entry; failsafe remains optional.")
 PY
@@ -76,4 +76,4 @@ if [[ -f "$ISO.sha256" ]]; then
 else
   sha256sum "$ISO"
 fi
-echo "ISO structure and required ISOLINUX modules validated. A QEMU or physical boot test is still required."
+echo "ISO structure, boot modules, menu default and timeout validated."
