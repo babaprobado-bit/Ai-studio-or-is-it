@@ -64,3 +64,17 @@ jobs:
             PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.screen-final.ppm
           if-no-files-found: warn
           retention-days: 7
+      - name: Upload boot diagnostics separately
+        if: always() && hashFiles('PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.debug.log') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketPC-OS-boot-diagnostics
+          path: |
+            PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.serial.log
+            PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.qemu.log
+            PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.debug.log
+            PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.monitor.log
+            PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.screen-20s.ppm
+            PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.screen-final.ppm
+          if-no-files-found: warn
+          retention-days: 7
