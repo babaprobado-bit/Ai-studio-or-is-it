@@ -34,7 +34,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y live-build debootstrap squashfs-tools xorriso \
-            grub-pc-bin grub-efi-amd64-bin mtools dosfstools syslinux-common isolinux
+            grub-pc-bin grub-efi-amd64-bin mtools dosfstools syslinux-common syslinux-utils isolinux
       - name: Build PocketPC OS ISO
         run: sudo bash ./PocketPC-OS/scripts/build-iso.sh
       - name: Validate ISO structure and checksum
