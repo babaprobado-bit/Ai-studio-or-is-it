@@ -76,27 +76,34 @@ print(f"Patched live-build Contents index lookup ({changed} replacement(s)).")
 PY
 
 # Ubuntu 24.04 ships an older live-build template with legacy Syslinux paths.
-# Debian 13 moved the ISOLINUX binary and BIOS menu modules; rewrite only the
-# ephemeral CI template symlinks so they resolve inside the Debian chroot.
+# Debian 13 moved the ISOLINUX binary and BIOS menu modules. Stage real files
+# in the template: ISOLINUX must be able to load ldlinux.c32 from the ISO root
+# at /isolinux, not follow a host-only symlink.
 LIVE_BUILD_ROOT="${LIVE_BUILD:-/usr/share/live/build}"
 ISOLINUX_TEMPLATE_DIR="$LIVE_BUILD_ROOT/bootloaders/isolinux"
 ISOLINUX_BIN="/usr/lib/ISOLINUX/isolinux.bin"
-VESAMENU_MODULE="/usr/lib/syslinux/modules/bios/vesamenu.c32"
+SYSLINUX_BIOS_DIR="/usr/lib/syslinux/modules/bios"
 [[ -d "$ISOLINUX_TEMPLATE_DIR" ]] || {
   echo "Missing live-build ISOLINUX template directory: $ISOLINUX_TEMPLATE_DIR" >&2
   exit 1
 }
-[[ -f "$ISOLINUX_BIN" ]] || {
+[[ -s "$ISOLINUX_BIN" ]] || {
   echo "Host ISOLINUX binary not found: $ISOLINUX_BIN" >&2
   exit 1
 }
-[[ -f "$VESAMENU_MODULE" ]] || {
-  echo "Host Syslinux BIOS menu module not found: $VESAMENU_MODULE" >&2
-  exit 1
-}
-ln -sfn "$ISOLINUX_BIN" "$ISOLINUX_TEMPLATE_DIR/isolinux.bin"
-ln -sfn "$VESAMENU_MODULE" "$ISOLINUX_TEMPLATE_DIR/vesamenu.c32"
-echo "Patched live-build ISOLINUX template links for Debian 13 package paths."
+rm -f "$ISOLINUX_TEMPLATE_DIR/isolinux.bin"
+install -m 0644 "$ISOLINUX_BIN" "$ISOLINUX_TEMPLATE_DIR/isolinux.bin"
+
+for module in ldlinux.c32 libcom32.c32 libutil.c32 vesamenu.c32; do
+  source_module="$SYSLINUX_BIOS_DIR/$module"
+  [[ -s "$source_module" ]] || {
+    echo "Host Syslinux BIOS module not found: $source_module" >&2
+    exit 1
+  }
+  rm -f "$ISOLINUX_TEMPLATE_DIR/$module"
+  install -m 0644 "$source_module" "$ISOLINUX_TEMPLATE_DIR/$module"
+done
+echo "Staged ISOLINUX binary and required Syslinux BIOS modules, including ldlinux.c32."
 
 # Ubuntu 24.04's live-build a57 helper still calls the removed "rsvg" binary.
 # Debian 13 provides rsvg-convert, whose output argument uses -o.
