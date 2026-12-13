@@ -4,6 +4,7 @@ live-config
 live-config-systemd
 systemd-sysv
 syslinux-utils
+isolinux
 
 # Desktop
 xserver-xorg
