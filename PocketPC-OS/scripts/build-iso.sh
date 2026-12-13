@@ -22,10 +22,6 @@ if [[ "${CLEAN_BUILD:-0}" == "1" ]]; then
   lb clean --purge || true
 fi
 
-# live-build in the Trixie environment may still emit the obsolete
-# "trixie/updates" security suite. Disable that generated entry; the
-# correct trixie-security archive is supplied in config/archives for both
-# the build chroot and the resulting live system.
 lb config \
   --mode debian \
   --distribution trixie \
@@ -44,6 +40,37 @@ lb config \
   --iso-publisher "PocketPC Project" \
   --iso-volume "POCKETPC_OS" \
   --bootappend-live "boot=live components username=pocketpc hostname=pocketpc locales=en_US.UTF-8 keyboard-layouts=us"
+
+# Debian publishes Contents indexes below each archive component (main/),
+# but the packaged live-build helper still requests them at the suite root.
+# Patch that lookup in the ephemeral CI builder; do not mutate the guest OS.
+LIVE_BUILD_KERNEL_HELPER="/usr/lib/live/build/lb_chroot_linux-image"
+if [[ ! -f "$LIVE_BUILD_KERNEL_HELPER" ]]; then
+  echo "Cannot find live-build kernel helper: $LIVE_BUILD_KERNEL_HELPER" >&2
+  exit 1
+fi
+python3 - "$LIVE_BUILD_KERNEL_HELPER" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+replacements = (
+    ("/dists/${LB_PARENT_DISTRIBUTION}/Contents-${LB_ARCHITECTURES}.gz",
+     "/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-${LB_ARCHITECTURES}.gz"),
+    ("/dists/${LB_DISTRIBUTION}/Contents-${LB_ARCHITECTURES}.gz",
+     "/dists/${LB_DISTRIBUTION}/main/Contents-${LB_ARCHITECTURES}.gz"),
+)
+changed = 0
+for old, new in replacements:
+    if old in source:
+        source = source.replace(old, new)
+        changed += 1
+if changed == 0 and "/main/Contents-${LB_ARCHITECTURES}.gz" not in source:
+    raise SystemExit("Unsupported live-build helper: Contents index URL pattern not found")
+path.write_text(source, encoding="utf-8")
+print(f"Patched live-build Contents index lookup ({changed} replacement(s)).")
+PY
 
 lb build
 mkdir -p dist
