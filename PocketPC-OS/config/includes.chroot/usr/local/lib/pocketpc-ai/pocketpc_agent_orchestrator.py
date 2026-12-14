@@ -91,7 +91,7 @@ class AgentOrchestrator:
         if len(stages) >= MAX_STAGES:
             stages[-1] = {"id": final_id, "role": final_role,
                           "depends_on": [stages[-2]["id"]],
-                          "objective": "Önceki çıktıları güvenlik ve doğruluk açısından son kez incele."}
+                          "objective": "Önceki çıktıları güvenlik ve doğruluk açısından son kez incele." + (" Test kapsamını ve hata senaryolarını da değerlendir." if intent["testing"] else "")}
         else:
             stages.append({"id": final_id, "role": final_role,
                            "depends_on": [stages[-1]["id"]],

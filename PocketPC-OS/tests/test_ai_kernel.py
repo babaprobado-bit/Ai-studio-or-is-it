@@ -2,6 +2,7 @@ import importlib.util,sys,tempfile,unittest
 from pathlib import Path
 kernel_path=Path(__file__).parents[1]/"config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py"
 sys.path.insert(0,str(kernel_path.parent))
+sys.path.insert(0,str(Path(__file__).parents[1]/"config/includes.chroot/usr/local/lib/pocketpc-ai"))
 spec=importlib.util.spec_from_file_location("kernel",kernel_path)
 k=importlib.util.module_from_spec(spec);spec.loader.exec_module(k)
 class KernelTests(unittest.TestCase):
