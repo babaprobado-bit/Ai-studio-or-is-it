@@ -120,18 +120,11 @@ class PocketPCShell(tk.Tk):
                    8, MUTED, wraplength=420).pack(anchor="w", pady=(11, 0))
 
     def signal_qemu_ready(self):
-        """Tell the headless QEMU smoke test that the real Tk desktop is running."""
+        """Create a readiness file after the visible Tk desktop has initialized."""
         try:
-            command_line = Path("/proc/cmdline").read_text(encoding="utf-8")
-            if "console=ttyS0" not in command_line:
-                return
-            fd = os.open("/dev/ttyS0", os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
-            try:
-                os.write(fd, b"POCKETPC_DESKTOP_READY\n")
-            finally:
-                os.close(fd)
-        except (OSError, UnicodeError):
-            # A missing serial device is normal on physical machines.
+            Path("/tmp/pocketpc-desktop-ready").touch()
+        except OSError:
+            # The smoke-test signal is optional on a read-only or restricted system.
             pass
 
     def card(self, parent, row, col, icon, title, description, command, accent):
