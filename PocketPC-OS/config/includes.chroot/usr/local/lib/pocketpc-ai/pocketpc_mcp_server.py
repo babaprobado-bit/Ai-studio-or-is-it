@@ -42,6 +42,7 @@ class MCPBridge:
                 "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
             },
         ]
+        self.tools.sort(key=lambda item: item["name"])
 
     @staticmethod
     def _error(ident, code, message):

@@ -227,13 +227,18 @@ class API(BaseHTTPRequestHandler):
  def handle_mcp(self):
   try:
    if self.client_address[0] not in ("127.0.0.1","::1"):self.send_data(403,{"error":"loopback_only"});return
+   host=self.headers.get("Host","").lower()
+   if host not in ("localhost:8765","127.0.0.1:8765","[::1]:8765"):self.send_data(403,{"error":"invalid_host"});return
    content_type=self.headers.get("Content-Type","").split(";",1)[0].strip().lower()
    if content_type!="application/json":self.send_data(415,{"error":"application_json_required"});return
-   payload=self.body();method=payload.get("method","")
+   payload=self.body();method=payload.get("method","");params=payload.get("params",{})
    protocol=self.headers.get("MCP-Protocol-Version","")
-   advertised=self.headers.get("Mcp-Method","")
+   advertised=self.headers.get("Mcp-Method","");advertised_name=self.headers.get("Mcp-Name","")
+   expected_name=params.get("name","") if isinstance(params,dict) else ""
    if advertised and advertised!=method:self.send_data(400,{"error":"mcp_method_header_mismatch"});return
+   if advertised_name and advertised_name!=expected_name:self.send_data(400,{"error":"mcp_name_header_mismatch"});return
    if protocol=="2026-07-28" and not advertised:self.send_data(400,{"error":"mcp_method_header_required"});return
+   if protocol=="2026-07-28" and method=="tools/call" and not advertised_name:self.send_data(400,{"error":"mcp_name_header_required"});return
    reply=mcp.handle(payload,protocol)
    if reply is None:self.send_response(202);self.send_header("Content-Length","0");self.end_headers();return
    self.send_data(200,reply)
