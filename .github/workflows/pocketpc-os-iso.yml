@@ -42,6 +42,8 @@ jobs:
           bash -n PocketPC-OS/scripts/validate-iso.sh
           bash -n PocketPC-OS/scripts/qemu-smoke-test.sh
           python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_shell.py
+          python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py
+          python3 -m unittest discover -s PocketPC-OS/tests -p 'test_*.py' -v
       - name: Build PocketPC OS ISO
         run: sudo bash ./PocketPC-OS/scripts/build-iso.sh
       - name: Validate ISO structure and checksum
