@@ -1,6 +1,8 @@
-import importlib.util,tempfile,unittest
+import importlib.util,sys,tempfile,unittest
 from pathlib import Path
-spec=importlib.util.spec_from_file_location("kernel",Path(__file__).parents[1]/"config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py")
+kernel_path=Path(__file__).parents[1]/"config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py"
+sys.path.insert(0,str(kernel_path.parent))
+spec=importlib.util.spec_from_file_location("kernel",kernel_path)
 k=importlib.util.module_from_spec(spec);spec.loader.exec_module(k)
 class KernelTests(unittest.TestCase):
  def test_context_filters_tool_role(self):
