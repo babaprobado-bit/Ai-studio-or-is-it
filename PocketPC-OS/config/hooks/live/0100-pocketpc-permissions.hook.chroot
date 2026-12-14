@@ -10,3 +10,8 @@ chmod 0644 /usr/local/share/pocketpc/pocketpc_shell.py
 chmod 0644 /usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py
 chmod 0755 /etc/skel/.config/openbox/autostart
 ln -sfn ../pocketpc-ai-kernel.service /etc/systemd/system/multi-user.target.wants/pocketpc-ai-kernel.service
+
+install -d -m 0700 /etc/pocketpc-ai
+if [ ! -e /etc/pocketpc-ai/providers.env ]; then
+  install -o root -g root -m 0600 /dev/null /etc/pocketpc-ai/providers.env
+fi

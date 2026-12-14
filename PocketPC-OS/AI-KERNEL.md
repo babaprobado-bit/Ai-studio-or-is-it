@@ -44,3 +44,18 @@ The kernel can expose Ollama local models plus up to 12 configured OpenAI-compat
 The legacy `POCKETPC_OPENAI_*` variables remain supported. `GET /v1/providers` and `GET /v1/models` list provider metadata but never return keys or base URLs. Agent roles get a primary and a backup provider assignment from the configured pool. Backup calls are attempted only when `POCKETPC_ALLOW_PROVIDER_FAILOVER=1`; it defaults to off. Configure secrets through a protected systemd EnvironmentFile at `/etc/pocketpc-ai/providers.env` (the unit loads it automatically when present). Keep it root-owned and mode 0600; never put keys in source code or chat messages.
 
 The Android/desktop AI Studio credential vault is not yet automatically synchronized to this OS provider pool.
+
+
+## Persistent task manager v0.1
+
+Task history is stored at `/var/lib/pocketpc-ai/tasks.json` with mode 0600. Queued tasks remain visible after a restart; tasks that were running when the service stopped are marked failed with a recovery note. GET `/v1/tasks` lists task state. POST `/v1/tasks` creates a queued task from a title and kind. POST `/v1/tasks/{id}/cancel` cancels a queued task only and requires `{"confirm":true}`.
+
+## Local model manager v0.1
+
+- GET `/v1/models/catalog` lists the small allowlisted local models.
+- GET `/v1/models/installed` checks the Ollama installation.
+- POST `/v1/models/pull` requires `{"model":"qwen2.5:0.5b","confirm":true}` and creates a tracked background download task.
+- Downloads use the configured Ollama HTTP API; no shell command or unverified installer is executed.
+- The initial catalog contains Qwen2.5 0.5B, Qwen2.5 1.5B, and Qwen2.5 Coder 0.5B.
+
+Provider credentials may be stored in `/etc/pocketpc-ai/providers.env`. The image creates this file empty as root-owned mode 0600. Do not commit secrets.

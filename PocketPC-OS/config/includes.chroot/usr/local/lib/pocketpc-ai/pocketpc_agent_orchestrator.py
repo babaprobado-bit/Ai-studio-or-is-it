@@ -114,7 +114,8 @@ class AgentOrchestrator:
         if initial_scan["blocked"]:
             raise PermissionError("AgentShield blocked this task before model execution")
         run_id = "agent-" + uuid.uuid4().hex[:12]
-        task_record = task_manager.create("AI Team: " + plan["task"][:100])
+        task_record = task_manager.create("AI Team: " + plan["task"][:100], "agent-team")
+        task_manager.claim(task_record["id"])
         item = {
             "id": run_id,
             "task_id": task_record["id"],
