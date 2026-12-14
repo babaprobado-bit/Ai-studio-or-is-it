@@ -30,3 +30,17 @@ GET `/v1/approvals` lists proposals; GET `/v1/approvals/actions` lists the curre
 - Run history is local, capped, and stored with mode 0600.
 
 This first OS orchestrator uses the currently configured model adapter for each specialist role. It is a sequential role-based workflow, not yet multi-provider parallel routing or automatic backup-provider failover. Those require the next ModelRouter/provider-pool integration.
+
+
+## Model provider pool v0.1
+
+The kernel can expose Ollama local models plus up to 12 configured OpenAI-compatible providers. Configure provider IDs in `POCKETPC_PROVIDER_IDS` (comma-separated), then define for each ID:
+
+- `POCKETPC_PROVIDER_<ID>_BASE_URL` (HTTPS; plain HTTP is allowed only for localhost)
+- `POCKETPC_PROVIDER_<ID>_API_KEY`
+- `POCKETPC_PROVIDER_<ID>_MODEL`
+- Optional `_NAME`, `_CAPABILITIES`, and `_PRIORITY`
+
+The legacy `POCKETPC_OPENAI_*` variables remain supported. `GET /v1/providers` and `GET /v1/models` list provider metadata but never return keys or base URLs. Agent roles get a primary and a backup provider assignment from the configured pool. Backup calls are attempted only when `POCKETPC_ALLOW_PROVIDER_FAILOVER=1`; it defaults to off. Configure secrets through a protected systemd EnvironmentFile, not source code or chat messages.
+
+The Android/desktop AI Studio credential vault is not yet automatically synchronized to this OS provider pool.

@@ -45,6 +45,7 @@ jobs:
           python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py
           python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_agent_security.py
           python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_agent_orchestrator.py
+          python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py
           python3 -m unittest discover -s PocketPC-OS/tests -p 'test_*.py' -v
       - name: Build PocketPC OS ISO
         run: sudo bash ./PocketPC-OS/scripts/build-iso.sh

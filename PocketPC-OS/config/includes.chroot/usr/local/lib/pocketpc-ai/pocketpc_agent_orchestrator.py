@@ -142,7 +142,22 @@ class AgentOrchestrator:
                 if context:
                     messages.append({"role": "assistant", "content": context})
                 messages.append({"role": "user", "content": plan["task"][:MAX_TASK_CHARS]})
-                result = router.chat(messages, "")
+                candidates = router.provider_candidates(stage["role"]) if hasattr(router, "provider_candidates") else []
+                primary = candidates[0] if candidates else {}
+                backup = candidates[1] if len(candidates) > 1 else {}
+                attempts = [primary] if primary else [{}]
+                if backup and getattr(router, "allow_failover", False):
+                    attempts.append(backup)
+                result = None
+                last_error = None
+                for candidate in attempts:
+                    try:
+                        result = router.chat(messages, candidate.get("id", ""), candidate.get("provider", ""))
+                        break
+                    except Exception as exc:
+                        last_error = exc
+                if result is None:
+                    raise last_error or RuntimeError("No eligible provider is configured")
                 content = str(result.get("content", ""))[:MAX_STAGE_OUTPUT]
                 scan = AgentShield.scan(content, source="agent-" + stage["role"], max_chars=MAX_STAGE_OUTPUT)
                 if scan["blocked"]:
@@ -150,6 +165,8 @@ class AgentOrchestrator:
                         "id": stage["id"], "role": stage["role"], "status": "blocked",
                         "provider": result.get("provider", "unknown"),
                         "model": result.get("model", ""),
+                        "assigned_primary": primary.get("provider", ""),
+                        "assigned_backup": backup.get("provider", ""),
                         "shield": scan,
                     })
                     item["status"] = "blocked"
@@ -160,7 +177,8 @@ class AgentOrchestrator:
                 output = {
                     "id": stage["id"], "role": stage["role"], "role_name": role_name,
                     "status": "completed", "provider": result.get("provider", "unknown"),
-                    "model": result.get("model", ""), "content": content, "shield": scan,
+                    "model": result.get("model", ""), "assigned_primary": primary.get("provider", ""),
+                    "assigned_backup": backup.get("provider", ""), "content": content, "shield": scan,
                 }
                 item["stages"].append(output)
                 previous.append(output)

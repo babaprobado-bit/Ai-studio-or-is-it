@@ -73,28 +73,91 @@ class ToolRegistry:
   if not isinstance(args,dict):raise ValueError("Tool arguments must be an object")
   return self.memory.list()
 class ModelRouter:
+ ROLE_AFFINITY = {
+  "builder":["ollama","deepseek","nvidia","groq","zai","openai-compatible","openrouter"],
+  "tester":["groq","ollama","nvidia","zai","gemini","openai-compatible"],
+  "researcher":["gemini","openrouter","requesty","zai","nvidia","openai-compatible"],
+  "security":["nvidia","gemini","groq","ollama","zai","openai-compatible"],
+  "architect":["gemini","nvidia","zai","groq","openai-compatible","ollama"],
+  "reviewer":["anthropic","openai-compatible","gemini","nvidia","groq","ollama"],
+ }
+ def __init__(self):
+  self.allow_failover=os.getenv("POCKETPC_ALLOW_PROVIDER_FAILOVER","0")=="1"
+  self.allow_remote_fallback=FALLBACK
  def local_models(self):
   try:
    d=http_json(OLLAMA+"/api/tags",timeout=3)
-   return [{"id":x["name"],"provider":"ollama","local":True,"capabilities":["chat"]} for x in d.get("models",[]) if isinstance(x,dict) and x.get("name")]
+   return [{"id":x["name"],"provider":"ollama","name":"Ollama","local":True,"priority":100,"capabilities":["chat","code"]} for x in d.get("models",[]) if isinstance(x,dict) and x.get("name")]
   except (OSError,ValueError,HTTPError,URLError):return []
- def models(self):
-  out=self.local_models()
-  if REMOTE and KEY and REMOTE_MODEL:out.append({"id":REMOTE_MODEL,"provider":"openai-compatible","local":False,"capabilities":["chat"]})
-  return out
- def chat(self,messages,model=""):
-  local=self.local_models();chosen=next((x for x in local if x["id"]==model),None) if model else None
-  if chosen is None and local:chosen=local[0]
-  if chosen:
+ def remote_providers(self):
+  out=[]
+  ids=[x.strip().lower() for x in os.getenv("POCKETPC_PROVIDER_IDS","").split(",") if x.strip()]
+  for ident in ids[:12]:
+   if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}",ident):continue
+   prefix="POCKETPC_PROVIDER_"+re.sub(r"[^A-Z0-9]","_",ident.upper())
+   base=os.getenv(prefix+"_BASE_URL","").strip().rstrip("/")
+   key=os.getenv(prefix+"_API_KEY","").strip()
+   model=os.getenv(prefix+"_MODEL","").strip()
+   if not base or not key or not model:continue
    try:
-    d=http_json(OLLAMA+"/api/chat",{"model":chosen["id"],"messages":messages,"stream":False,"options":{"num_predict":2048}})
-    return {"provider":"ollama","model":chosen["id"],"content":str(d.get("message",{}).get("content",""))}
-   except (OSError,ValueError,HTTPError,URLError):
-    if not FALLBACK:raise RuntimeError("Local model failed; remote fallback disabled")
+    from urllib.parse import urlsplit
+    parsed=urlsplit(base)
+    local=parsed.hostname in ("localhost","127.0.0.1","::1")
+    if parsed.scheme!="https" and not (parsed.scheme=="http" and local):continue
+    if not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment:continue
+   except ValueError:continue
+   if base.endswith("/chat/completions"):base=base[:-len("/chat/completions")]
+   out.append({
+    "id":model,"provider":ident,
+    "name":os.getenv(prefix+"_NAME",ident)[:80],
+    "base_url":base,"api_key":key,"local":False,
+    "priority":max(0,min(100,int(os.getenv(prefix+"_PRIORITY","50") or "50"))),
+    "capabilities":[x.strip() for x in os.getenv(prefix+"_CAPABILITIES","chat").split(",") if x.strip()][:8]
+   })
   if REMOTE and KEY and REMOTE_MODEL:
-   d=http_json(REMOTE+"/chat/completions",{"model":REMOTE_MODEL,"messages":messages,"max_tokens":2048},{"Authorization":"Bearer "+KEY})
-   c=d.get("choices",[]);return {"provider":"openai-compatible","model":REMOTE_MODEL,"content":str(c[0].get("message",{}).get("content","") if c else "")}
-  raise RuntimeError("No model configured; install/start Ollama or configure an explicit remote provider")
+   out.append({"id":REMOTE_MODEL,"provider":"openai-compatible","name":"OpenAI-compatible","base_url":REMOTE,"api_key":KEY,"local":False,"priority":40,"capabilities":["chat"]})
+  return out
+ def models(self):
+  local=self.local_models()
+  remote=self.remote_providers()
+  return local+[{k:v for k,v in x.items() if k!="api_key" and k!="base_url"} for x in remote]
+ def provider_candidates(self,role):
+  all_models=self.models()
+  affinity=self.ROLE_AFFINITY.get(role,self.ROLE_AFFINITY["reviewer"])
+  rank={provider:index for index,provider in enumerate(affinity)}
+  selected={}
+  for item in all_models:
+   provider=item.get("provider","")
+   if provider not in selected:
+    selected[provider]=dict(item)
+   else:
+    current=selected[provider]
+    preferred=("coder","code","deepseek") if role=="builder" else ("instruct","flash","reason")
+    if any(x in item.get("id","").lower() for x in preferred) and not any(x in current.get("id","").lower() for x in preferred):
+     selected[provider]=dict(item)
+  return sorted(selected.values(),key=lambda x:(rank.get(x["provider"],99),-int(x.get("priority",0)),x["provider"]))
+ def chat(self,messages,model="",provider_id=""):
+  if provider_id=="ollama" or (not provider_id and (not model or any(x["id"]==model for x in self.local_models()))):
+   local=self.local_models()
+   chosen=next((x for x in local if x["id"]==model),None) if model else (local[0] if local else None)
+   if chosen:
+    try:
+     d=http_json(OLLAMA+"/api/chat",{"model":chosen["id"],"messages":messages,"stream":False,"options":{"num_predict":2048}})
+     return {"provider":"ollama","model":chosen["id"],"content":str(d.get("message",{}).get("content",""))}
+    except (OSError,ValueError,HTTPError,URLError):
+     if not self.allow_remote_fallback:raise RuntimeError("Local model failed; remote fallback disabled")
+   elif provider_id=="ollama":
+    raise RuntimeError("Requested Ollama model is not available")
+   if provider_id=="ollama" and not self.allow_remote_fallback:
+    raise RuntimeError("Ollama is unavailable; remote fallback disabled")
+  remote=self.remote_providers()
+  chosen=next((x for x in remote if x["provider"]==provider_id and (not model or x["id"]==model)),None) if provider_id else next((x for x in remote if x["id"]==model),None) if model else (remote[0] if remote else None)
+  if chosen:
+   d=http_json(chosen["base_url"]+"/chat/completions",{"model":chosen["id"],"messages":messages,"max_tokens":2048},{"Authorization":"Bearer "+chosen["api_key"]})
+   c=d.get("choices",[])
+   return {"provider":chosen["provider"],"model":chosen["id"],"content":str(c[0].get("message",{}).get("content","") if c else "")}
+  if provider_id:raise RuntimeError("Requested provider/model is not configured")
+  raise RuntimeError("No model configured; start Ollama or configure an explicit provider")
 memory=MemoryManager(MEMORY);tasks=TaskManager();router=ModelRouter();registry=ToolRegistry(memory);approvals=ApprovalManager(APPROVALS);agent_store=AgentRunStore(AGENT_RUNS);agent_orchestrator=AgentOrchestrator(agent_store)
 def execute_approved_action(name,args):
  if name=="memory.save":return memory.save(args["title"],args["content"],True)
@@ -113,7 +176,7 @@ class API(BaseHTTPRequestHandler):
   if not isinstance(d,dict):raise ValueError("JSON object required")
   return d
  def do_GET(self):
-  routes={"/health":lambda:{"ok":True,"service":"pocketpc-ai-kernel","version":"0.1"},"/v1/models":lambda:{"models":router.models()},"/v1/tasks":lambda:{"tasks":tasks.list()},"/v1/memory":lambda:{"records":memory.list()},"/v1/tools":lambda:{"tools":registry.describe()},"/v1/approvals":lambda:{"approvals":approvals.list()},"/v1/approvals/actions":lambda:{"actions":approvals.allowed_actions()},"/v1/agents/runs":lambda:{"runs":agent_orchestrator.list_runs()}}
+  routes={"/health":lambda:{"ok":True,"service":"pocketpc-ai-kernel","version":"0.1"},"/v1/models":lambda:{"models":router.models()},"/v1/providers":lambda:{"providers":router.models()},"/v1/tasks":lambda:{"tasks":tasks.list()},"/v1/memory":lambda:{"records":memory.list()},"/v1/tools":lambda:{"tools":registry.describe()},"/v1/approvals":lambda:{"approvals":approvals.list()},"/v1/approvals/actions":lambda:{"actions":approvals.allowed_actions()},"/v1/agents/runs":lambda:{"runs":agent_orchestrator.list_runs()}}
   fn=routes.get(self.path);self.send_data(200,fn()) if fn else self.send_data(404,{"error":"not_found"})
  def do_POST(self):
   try:
@@ -122,7 +185,7 @@ class API(BaseHTTPRequestHandler):
     prompt=str(d.get("prompt","")).strip()
     if not prompt or len(prompt)>12000:raise ValueError("Prompt is empty or too long")
     msgs=ContextManager.build(d.get("history",[]),prompt);task=tasks.create(prompt)
-    try:r=router.chat(msgs,str(d.get("model",""))[:140]);tasks.finish(task["id"],"completed");self.send_data(200,{"task":task["id"],**r})
+    try:r=router.chat(msgs,str(d.get("model",""))[:140],str(d.get("provider",""))[:40]);tasks.finish(task["id"],"completed");self.send_data(200,{"task":task["id"],**r})
     except Exception as e:tasks.finish(task["id"],"failed",str(e));raise
    elif self.path=="/v1/memory":self.send_data(201,{"record":memory.save(d.get("title",""),d.get("content",""),d.get("consent") is True)})
    elif self.path=="/v1/agents/plan":
