@@ -6,6 +6,7 @@ from pathlib import Path
 from pocketpc_agent_security import ApprovalManager
 from pocketpc_agent_orchestrator import AgentOrchestrator, AgentRunStore
 from pocketpc_model_manager import ModelManager
+from pocketpc_mcp_server import MCPBridge, SUPPORTED_PROTOCOLS
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.request import Request,urlopen
 from urllib.error import URLError,HTTPError
@@ -206,7 +207,7 @@ class ModelRouter:
    return {"provider":chosen["provider"],"model":chosen["id"],"content":str(c[0].get("message",{}).get("content","") if c else "")}
   if provider_id:raise RuntimeError("Requested provider/model is not configured")
   raise RuntimeError("No model configured; start Ollama or configure an explicit provider")
-memory=MemoryManager(MEMORY);tasks=TaskManager(TASKS_FILE);router=ModelRouter();model_manager=ModelManager(OLLAMA,tasks);registry=ToolRegistry(memory);approvals=ApprovalManager(APPROVALS);agent_store=AgentRunStore(AGENT_RUNS);agent_orchestrator=AgentOrchestrator(agent_store)
+memory=MemoryManager(MEMORY);tasks=TaskManager(TASKS_FILE);router=ModelRouter();model_manager=ModelManager(OLLAMA,tasks);registry=ToolRegistry(memory);approvals=ApprovalManager(APPROVALS);agent_store=AgentRunStore(AGENT_RUNS);agent_orchestrator=AgentOrchestrator(agent_store);mcp=MCPBridge(memory,tasks,model_manager,agent_store,approvals)
 def execute_approved_action(name,args):
  if name=="memory.save":return memory.save(args["title"],args["content"],True)
  raise PermissionError("AgentShield: action is not allowlisted")
@@ -223,10 +224,27 @@ class API(BaseHTTPRequestHandler):
   d=json.loads(self.rfile.read(n).decode())
   if not isinstance(d,dict):raise ValueError("JSON object required")
   return d
+ def handle_mcp(self):
+  try:
+   if self.client_address[0] not in ("127.0.0.1","::1"):self.send_data(403,{"error":"loopback_only"});return
+   content_type=self.headers.get("Content-Type","").split(";",1)[0].strip().lower()
+   if content_type!="application/json":self.send_data(415,{"error":"application_json_required"});return
+   payload=self.body();method=payload.get("method","")
+   protocol=self.headers.get("MCP-Protocol-Version","")
+   advertised=self.headers.get("Mcp-Method","")
+   if advertised and advertised!=method:self.send_data(400,{"error":"mcp_method_header_mismatch"});return
+   if protocol=="2026-07-28" and not advertised:self.send_data(400,{"error":"mcp_method_header_required"});return
+   reply=mcp.handle(payload,protocol)
+   if reply is None:self.send_response(202);self.send_header("Content-Length","0");self.end_headers();return
+   self.send_data(200,reply)
+  except ValueError as e:self.send_data(400,{"error":str(e)})
+  except Exception:self.send_data(500,{"error":"mcp_internal_error"})
  def do_GET(self):
   routes={"/health":lambda:{"ok":True,"service":"pocketpc-ai-kernel","version":"0.1"},"/v1/models":lambda:{"models":router.models()},"/v1/providers":lambda:{"providers":router.models()},"/v1/tasks":lambda:{"tasks":tasks.list()},"/v1/memory":lambda:{"records":memory.list()},"/v1/tools":lambda:{"tools":registry.describe()},"/v1/approvals":lambda:{"approvals":approvals.list()},"/v1/approvals/actions":lambda:{"actions":approvals.allowed_actions()},"/v1/agents/runs":lambda:{"runs":agent_orchestrator.list_runs()},"/v1/models/catalog":lambda:{"models":model_manager.catalog()},"/v1/models/installed":lambda:{"models":model_manager.installed()}}
   fn=routes.get(self.path);self.send_data(200,fn()) if fn else self.send_data(404,{"error":"not_found"})
  def do_POST(self):
+  if self.path=="/mcp":
+   self.handle_mcp();return
   try:
    d=self.body()
    if self.path=="/v1/chat":

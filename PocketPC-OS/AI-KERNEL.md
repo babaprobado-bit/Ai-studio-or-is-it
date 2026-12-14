@@ -59,3 +59,18 @@ Task history is stored at `/var/lib/pocketpc-ai/tasks.json` with mode 0600. Queu
 - The initial catalog contains Qwen2.5 0.5B, Qwen2.5 1.5B, and Qwen2.5 Coder 0.5B.
 
 Provider credentials may be stored in `/etc/pocketpc-ai/providers.env`. The image creates this file empty as root-owned mode 0600. Do not commit secrets.
+
+
+## PocketPC MCP server v0.1
+
+Local MCP endpoint: `http://127.0.0.1:8765/mcp`. It supports JSON-RPC 2.0, modern `server/discover`, and the legacy `initialize` plus `tools/list` / `tools/call` flow. It accepts the supported protocol versions advertised by the bridge. It is loopback-only and returns JSON responses.
+
+The current read-only allowlist is deterministic:
+- `pocketpc.memory.list`
+- `pocketpc.tasks.list`
+- `pocketpc.models.installed`
+- `pocketpc.models.catalog`
+- `pocketpc.agents.runs`
+- `pocketpc.approvals.list`
+
+MCP cannot approve or apply changes, download models, execute shell commands, or write files. Those actions remain behind their separate explicit-confirmation API endpoints. This is the local PocketPC MCP server endpoint; outbound connections to third-party MCP servers are not yet implemented.
