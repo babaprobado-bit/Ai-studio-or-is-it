@@ -84,6 +84,10 @@ class ModelRouter:
  def __init__(self):
   self.allow_failover=os.getenv("POCKETPC_ALLOW_PROVIDER_FAILOVER","0")=="1"
   self.allow_remote_fallback=FALLBACK
+ @staticmethod
+ def priority(value):
+  try:return max(0,min(100,int(value)))
+  except (TypeError,ValueError):return 50
  def local_models(self):
   try:
    d=http_json(OLLAMA+"/api/tags",timeout=3)
@@ -111,7 +115,7 @@ class ModelRouter:
     "id":model,"provider":ident,
     "name":os.getenv(prefix+"_NAME",ident)[:80],
     "base_url":base,"api_key":key,"local":False,
-    "priority":max(0,min(100,int(os.getenv(prefix+"_PRIORITY","50") or "50"))),
+    "priority":self.priority(os.getenv(prefix+"_PRIORITY","50")),
     "capabilities":[x.strip() for x in os.getenv(prefix+"_CAPABILITIES","chat").split(",") if x.strip()][:8]
    })
   if REMOTE and KEY and REMOTE_MODEL:
@@ -135,7 +139,7 @@ class ModelRouter:
     preferred=("coder","code","deepseek") if role=="builder" else ("instruct","flash","reason")
     if any(x in item.get("id","").lower() for x in preferred) and not any(x in current.get("id","").lower() for x in preferred):
      selected[provider]=dict(item)
-  return sorted(selected.values(),key=lambda x:(rank.get(x["provider"],99),-int(x.get("priority",0)),x["provider"]))
+  return sorted(selected.values(),key=lambda x:(rank.get(x["provider"],99),-int(x.get("priority") or 0),x["provider"]))
  def chat(self,messages,model="",provider_id=""):
   if provider_id=="ollama" or (not provider_id and (not model or any(x["id"]==model for x in self.local_models()))):
    local=self.local_models()

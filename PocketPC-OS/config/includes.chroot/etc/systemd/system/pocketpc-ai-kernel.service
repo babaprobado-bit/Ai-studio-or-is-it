@@ -8,6 +8,7 @@ StateDirectory=pocketpc-ai
 StateDirectoryMode=0700
 Environment=POCKETPC_AI_MEMORY_FILE=/var/lib/pocketpc-ai/memory.json
 Environment=POCKETPC_AI_PORT=8765
+EnvironmentFile=-/etc/pocketpc-ai/providers.env
 ExecStart=/usr/bin/python3 /usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py
 Restart=on-failure
 RestartSec=3

@@ -22,10 +22,26 @@ class FakeRouter:
     def __init__(self, outputs=None):
         self.outputs = list(outputs or ["stage output"])
         self.calls = []
-    def chat(self, messages, model):
+    def chat(self, messages, model, provider_id=""):
         self.calls.append(messages)
         content = self.outputs.pop(0) if self.outputs else "stage output"
         return {"provider": "test", "model": "fake", "content": content}
+
+
+class FailoverRouter:
+    allow_failover = True
+    def __init__(self):
+        self.calls = []
+    def provider_candidates(self, role):
+        return [
+            {"id": "primary-model", "provider": "primary"},
+            {"id": "backup-model", "provider": "backup"},
+        ]
+    def chat(self, messages, model, provider_id=""):
+        self.calls.append(provider_id)
+        if provider_id == "primary":
+            raise RuntimeError("primary unavailable")
+        return {"provider": provider_id, "model": model, "content": "safe output"}
 
 class AgentOrchestratorTests(unittest.TestCase):
     def test_plan_is_bounded_and_has_dependencies(self):
@@ -54,6 +70,18 @@ class AgentOrchestratorTests(unittest.TestCase):
             self.assertEqual(len(router.calls), 2)
             self.assertEqual(store.list()[0]["id"], result["id"])
             self.assertEqual(tasks.rows[0]["status"], "completed")
+
+    def test_provider_backup_is_assigned_and_used_only_when_enabled(self):
+        with tempfile.TemporaryDirectory() as folder:
+            router = FailoverRouter()
+            result = AgentOrchestrator(AgentRunStore(Path(folder) / "runs.json")).run(
+                "Genel bir konuyu açıkla", router, FakeTasks()
+            )
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(router.calls, ["primary", "backup", "primary", "backup"])
+            self.assertEqual(result["stages"][0]["assigned_primary"], "primary")
+            self.assertEqual(result["stages"][0]["assigned_backup"], "backup")
+            self.assertEqual(result["stages"][0]["provider"], "backup")
 
     def test_secret_output_stops_later_stages(self):
         with tempfile.TemporaryDirectory() as folder:

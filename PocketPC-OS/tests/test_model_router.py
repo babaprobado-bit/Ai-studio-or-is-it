@@ -15,6 +15,7 @@ class ModelRouterTests(unittest.TestCase):
             "POCKETPC_PROVIDER_GROQ_API_KEY": "secret-value",
             "POCKETPC_PROVIDER_GROQ_MODEL": "model-a",
             "POCKETPC_PROVIDER_GROQ_NAME": "Groq Test",
+            "POCKETPC_PROVIDER_GROQ_PRIORITY": "not-a-number",
         }
         with patch.dict(os.environ, env, clear=True):
             router = kernel.ModelRouter()
@@ -23,6 +24,7 @@ class ModelRouterTests(unittest.TestCase):
             self.assertEqual(models[0]["provider"], "groq")
             self.assertNotIn("api_key", models[0])
             self.assertNotIn("base_url", models[0])
+            self.assertEqual(models[0]["priority"], 50)
 
     def test_incomplete_or_insecure_remote_provider_is_ignored(self):
         env = {
