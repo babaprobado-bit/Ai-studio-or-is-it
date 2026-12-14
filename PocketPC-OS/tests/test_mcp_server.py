@@ -13,6 +13,8 @@ class Stub:
         return self.result
     def installed(self):
         return self.result
+    def search(self, query, limit=5):
+        return self.result[:limit]
     def catalog(self):
         return self.result
 

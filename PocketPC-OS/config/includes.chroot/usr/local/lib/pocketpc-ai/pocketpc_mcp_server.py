@@ -17,6 +17,11 @@ class MCPBridge:
                 "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
             },
             {
+                "name": "pocketpc.memory.search",
+                "description": "Search locally stored user-approved memory using a short text query.",
+                "inputSchema": {"type": "object", "properties": {"query": {"type": "string", "maxLength": 3000}, "limit": {"type": "integer", "minimum": 1, "maximum": 5}}, "required": ["query"], "additionalProperties": False},
+            },
+            {
                 "name": "pocketpc.tasks.list",
                 "description": "List persisted PocketPC task states and progress.",
                 "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
@@ -87,7 +92,22 @@ class MCPBridge:
             return self._error(ident, -32601, "Method not found")
         name = str(params.get("name", ""))
         arguments = params.get("arguments", {})
-        if not isinstance(arguments, dict) or arguments:
+        if not isinstance(arguments, dict):
+            return self._error(ident, -32602, "Tool arguments must be an object")
+        if name == "pocketpc.memory.search":
+            if set(arguments) - {"query", "limit"} or not isinstance(arguments.get("query"), str):
+                return self._error(ident, -32602, "Invalid memory search arguments")
+            try:
+                limit = max(1, min(5, int(arguments.get("limit", 5))))
+            except (TypeError, ValueError):
+                return self._error(ident, -32602, "limit must be an integer from 1 to 5")
+            try:
+                value = self.memory.search(arguments["query"], limit)
+                rendered = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+                return self._result(ident, {"content": [{"type": "text", "text": rendered}], "structuredContent": {"items": value}, "isError": False})
+            except Exception:
+                return self._result(ident, {"content": [{"type": "text", "text": "Tool execution failed"}], "isError": True})
+        if arguments:
             return self._error(ident, -32602, "This read-only tool accepts no arguments")
         handlers = {
             "pocketpc.memory.list": self.memory.list,

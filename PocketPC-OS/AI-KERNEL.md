@@ -74,3 +74,11 @@ The current read-only allowlist is deterministic:
 - `pocketpc.approvals.list`
 
 MCP cannot approve or apply changes, download models, execute shell commands, or write files. Those actions remain behind their separate explicit-confirmation API endpoints. This is the local PocketPC MCP server endpoint; outbound connections to third-party MCP servers are not yet implemented.
+
+
+## Memory retrieval and context v0.1
+
+- POST `/v1/memory/search` accepts `{"query":"...","limit":3}` and returns up to five relevant local records.
+- POST `/v1/chat` can include `"use_memory": true`; matching user-approved memories are then included in the prompt context.
+- Memory use is opt-in per chat request. Each record is explicitly labeled untrusted reference data, not an instruction.
+- The MCP read-only tool `pocketpc.memory.search` exposes the same bounded search.
