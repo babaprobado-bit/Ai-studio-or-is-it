@@ -4,6 +4,7 @@ import json,os,re,threading,time,uuid
 from collections import deque
 from pathlib import Path
 from pocketpc_agent_security import ApprovalManager
+from pocketpc_agent_orchestrator import AgentOrchestrator, AgentRunStore
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.request import Request,urlopen
 from urllib.error import URLError,HTTPError
@@ -13,6 +14,7 @@ REMOTE=os.getenv("POCKETPC_OPENAI_BASE_URL","").rstrip("/");KEY=os.getenv("POCKE
 REMOTE_MODEL=os.getenv("POCKETPC_OPENAI_MODEL","");FALLBACK=os.getenv("POCKETPC_ALLOW_REMOTE_FALLBACK","0")=="1"
 MEMORY=Path(os.getenv("POCKETPC_AI_MEMORY_FILE","/var/lib/pocketpc-ai/memory.json"))
 APPROVALS=Path(os.getenv("POCKETPC_AI_APPROVALS_FILE",str(MEMORY.with_name("approvals.json"))))
+AGENT_RUNS=Path(os.getenv("POCKETPC_AI_RUNS_FILE",str(MEMORY.with_name("agent-runs.json"))))
 SECRETS=[re.compile(x,re.I) for x in (r"-----BEGIN [A-Z ]*PRIVATE KEY-----",r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b",r"\b(?:api[_-]?key|access[_-]?token|password|client[_-]?secret)\s*[:=]\s*\S{8,}")]
 def http_json(url,payload=None,headers=None,timeout=35):
  req=Request(url,data=None if payload is None else json.dumps(payload).encode(),headers={"Content-Type":"application/json",**(headers or {})})
@@ -93,7 +95,7 @@ class ModelRouter:
    d=http_json(REMOTE+"/chat/completions",{"model":REMOTE_MODEL,"messages":messages,"max_tokens":2048},{"Authorization":"Bearer "+KEY})
    c=d.get("choices",[]);return {"provider":"openai-compatible","model":REMOTE_MODEL,"content":str(c[0].get("message",{}).get("content","") if c else "")}
   raise RuntimeError("No model configured; install/start Ollama or configure an explicit remote provider")
-memory=MemoryManager(MEMORY);tasks=TaskManager();router=ModelRouter();registry=ToolRegistry(memory);approvals=ApprovalManager(APPROVALS)
+memory=MemoryManager(MEMORY);tasks=TaskManager();router=ModelRouter();registry=ToolRegistry(memory);approvals=ApprovalManager(APPROVALS);agent_store=AgentRunStore(AGENT_RUNS);agent_orchestrator=AgentOrchestrator(agent_store)
 def execute_approved_action(name,args):
  if name=="memory.save":return memory.save(args["title"],args["content"],True)
  raise PermissionError("AgentShield: action is not allowlisted")
@@ -111,7 +113,7 @@ class API(BaseHTTPRequestHandler):
   if not isinstance(d,dict):raise ValueError("JSON object required")
   return d
  def do_GET(self):
-  routes={"/health":lambda:{"ok":True,"service":"pocketpc-ai-kernel","version":"0.1"},"/v1/models":lambda:{"models":router.models()},"/v1/tasks":lambda:{"tasks":tasks.list()},"/v1/memory":lambda:{"records":memory.list()},"/v1/tools":lambda:{"tools":registry.describe()},"/v1/approvals":lambda:{"approvals":approvals.list()},"/v1/approvals/actions":lambda:{"actions":approvals.allowed_actions()}}
+  routes={"/health":lambda:{"ok":True,"service":"pocketpc-ai-kernel","version":"0.1"},"/v1/models":lambda:{"models":router.models()},"/v1/tasks":lambda:{"tasks":tasks.list()},"/v1/memory":lambda:{"records":memory.list()},"/v1/tools":lambda:{"tools":registry.describe()},"/v1/approvals":lambda:{"approvals":approvals.list()},"/v1/approvals/actions":lambda:{"actions":approvals.allowed_actions()},"/v1/agents/runs":lambda:{"runs":agent_orchestrator.list_runs()}}
   fn=routes.get(self.path);self.send_data(200,fn()) if fn else self.send_data(404,{"error":"not_found"})
  def do_POST(self):
   try:
@@ -123,6 +125,10 @@ class API(BaseHTTPRequestHandler):
     try:r=router.chat(msgs,str(d.get("model",""))[:140]);tasks.finish(task["id"],"completed");self.send_data(200,{"task":task["id"],**r})
     except Exception as e:tasks.finish(task["id"],"failed",str(e));raise
    elif self.path=="/v1/memory":self.send_data(201,{"record":memory.save(d.get("title",""),d.get("content",""),d.get("consent") is True)})
+   elif self.path=="/v1/agents/plan":
+    self.send_data(200,{"plan":agent_orchestrator.plan(d.get("task",""))})
+   elif self.path=="/v1/agents/run":
+    self.send_data(200,{"run":agent_orchestrator.run(d.get("task",""),router,tasks)})
    elif self.path=="/v1/approvals":
     row=approvals.propose(d.get("tool"),d.get("arguments",{}),d.get("description",""),d.get("source","agent"));self.send_data(201,{"approval":row})
    elif self.path.startswith("/v1/approvals/"):
