@@ -21,5 +21,6 @@ class KernelTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    with self.assertRaises(PermissionError):k.ToolRegistry(k.MemoryManager(Path(d)/"m")).call("shell.exec",{})
  def test_task_state(self):
-  t=k.TaskManager();x=t.create("test");self.assertEqual(t.finish(x["id"],"completed")["status"],"completed")
+  with tempfile.TemporaryDirectory() as d:
+   t=k.TaskManager(Path(d)/"tasks.json");x=t.create("test");t.claim(x["id"]);self.assertEqual(t.finish(x["id"],"completed")["status"],"completed")
 if __name__=="__main__":unittest.main()

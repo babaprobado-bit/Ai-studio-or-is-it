@@ -36,7 +36,7 @@ class ContextManager:
    out.append(x);used+=n
   return list(reversed(out))
 class TaskManager:
- def __init__(self,path):
+ def __init__(self,path=TASKS_FILE):
   self.path=Path(path);self.lock=threading.RLock();self.rows=deque(maxlen=500)
   self._load()
  def _load(self):

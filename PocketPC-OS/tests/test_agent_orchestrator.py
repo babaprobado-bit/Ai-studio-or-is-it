@@ -10,7 +10,7 @@ from pocketpc_agent_orchestrator import AgentOrchestrator, AgentRunStore
 class FakeTasks:
     def __init__(self):
         self.rows = []
-    def create(self, title):
+    def create(self, title, kind="task"):
         row = {"id": "task-test", "title": title}
         self.rows.append(row)
         return row
