@@ -127,7 +127,7 @@ class PocketPCShell(tk.Tk):
                 return
             fd = os.open("/dev/ttyS0", os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
             try:
-                os.write(fd, b"POCKETPC_DESKTOP_READY\\n")
+                os.write(fd, b"POCKETPC_DESKTOP_READY\n")
             finally:
                 os.close(fd)
         except (OSError, UnicodeError):
@@ -177,9 +177,9 @@ class PocketPCShell(tk.Tk):
         self.core_status.config(
             text="●  AI core detected" if ai_ready else "●  Desktop ready · AI core integration pending",
             fg=GREEN if ai_ready else AMBER)
-        self.system_details.config(text=f"Hostname: {hostname}\\nBase: {release}\\n"
-            f"AI system core: {'installed' if ai_ready else 'not installed in this preview'}\\n"
-            f"Network: {'NetworkManager available' if network_ready else 'network tools missing'}\\n"
+        self.system_details.config(text=f"Hostname: {hostname}\nBase: {release}\n"
+            f"AI system core: {'installed' if ai_ready else 'not installed in this preview'}\n"
+            f"Network: {'NetworkManager available' if network_ready else 'network tools missing'}\n"
             "Session: live (runtime changes are temporary)")
         self.after(10000, self.refresh_status)
 
