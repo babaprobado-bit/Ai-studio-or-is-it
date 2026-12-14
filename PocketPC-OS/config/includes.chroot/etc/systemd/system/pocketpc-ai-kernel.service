@@ -1,0 +1,27 @@
+[Unit]
+Description=PocketPC AI Kernel API
+After=network.target
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=pocketpc-ai
+StateDirectoryMode=0700
+Environment=POCKETPC_AI_MEMORY_FILE=/var/lib/pocketpc-ai/memory.json
+Environment=POCKETPC_AI_PORT=8765
+ExecStart=/usr/bin/python3 /usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_UNIX
+MemoryDenyWriteExecute=true
+ReadWritePaths=/var/lib/pocketpc-ai
+[Install]
+WantedBy=multi-user.target
