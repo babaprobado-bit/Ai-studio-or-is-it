@@ -14,6 +14,9 @@ class FakeTasks:
         row = {"id": "task-test", "title": title}
         self.rows.append(row)
         return row
+    def claim(self, ident):
+        self.rows[-1].update(status="running")
+        return self.rows[-1]
     def finish(self, ident, status, detail=""):
         self.rows[-1].update(status=status, detail=detail)
         return self.rows[-1]

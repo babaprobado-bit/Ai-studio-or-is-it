@@ -92,7 +92,7 @@ class ModelManager:
                     if item.get("error"):
                         raise RuntimeError(str(item["error"])[:240])
             installed = {x["id"] for x in self.installed()}
-            if name not in installed and not any(x.split(":")[0] == name.split(":")[0] for x in installed):
+            if name not in installed:
                 raise RuntimeError("Ollama ended the pull without listing the requested model")
             self.tasks.finish(task_id, "completed", "Installed: " + name)
         except Exception as exc:
