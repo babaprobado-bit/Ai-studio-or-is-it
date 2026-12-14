@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 ISO="${1:-dist/PocketPC-OS-dev-amd64.iso}"
-TIMEOUT_SECONDS="${2:-300}"
+TIMEOUT_SECONDS="${2:-420}"
 QEMU_BIN="${QEMU_BIN:-qemu-system-x86_64}"
 
 [[ -s "$ISO" ]] || { echo "ISO missing or empty: $ISO" >&2; exit 1; }
@@ -84,12 +84,7 @@ with open(log_path, "a", encoding="utf-8") as log:
     log.write("QMP greeting: " + greeting.decode("utf-8", "replace").strip() + "\n")
     capabilities = request({"execute": "qmp_capabilities"})
     log.write("qmp_capabilities: " + json.dumps(capabilities) + "\n")
-    for command in (
-        "info status",
-        "info block",
-        "info registers",
-        "screendump " + screenshot,
-    ):
+    for command in ("info status", "info block", "screendump " + screenshot):
         try:
             result = hmp(command)
             log.write(command + ": " + json.dumps(result) + "\n")
@@ -99,7 +94,61 @@ sock.close()
 PY
 }
 
-echo "Booting PocketPC OS in headless QEMU (TCG); waiting for the actual desktop app..."
+# Validate the actual PocketPC UI, not a service-manager marker. The screenshot
+# must contain sizeable regions of the shell's exact dark theme and accent
+# palette. A text console or boot splash cannot satisfy this check.
+is_pocketpc_desktop() {
+  python3 - "$1" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+try:
+    data = path.read_bytes()
+    if not data.startswith(b"P6"):
+        raise ValueError("not a binary PPM screenshot")
+    pos = 2
+    tokens = []
+    while len(tokens) < 3:
+        while pos < len(data) and data[pos] in b" \t\r\n":
+            pos += 1
+        if pos < len(data) and data[pos] == 35:
+            while pos < len(data) and data[pos] not in b"\r\n":
+                pos += 1
+            continue
+        start = pos
+        while pos < len(data) and data[pos] not in b" \t\r\n":
+            pos += 1
+        tokens.append(int(data[start:pos]))
+    width, height, maximum = tokens
+    while pos < len(data) and data[pos] in b" \t\r\n":
+        pos += 1
+    pixels = data[pos:]
+    if maximum != 255 or len(pixels) != width * height * 3:
+        raise ValueError("unexpected PPM format or pixel length")
+    palette = {
+        "background": bytes((11, 16, 32)),
+        "panel": bytes((17, 27, 48)),
+        "cyan": bytes((117, 220, 229)),
+        "border": bytes((38, 56, 84)),
+        "purple": bytes((169, 155, 255)),
+    }
+    counts = {}
+    for name, rgb in palette.items():
+        counts[name] = sum(
+            pixels[i:i+3] == rgb for i in range(0, len(pixels), 3)
+        )
+    print("PocketPC palette pixel counts: " + ", ".join(f"{k}={v}" for k,v in counts.items()))
+    if counts["background"] > 20000 and counts["panel"] > 20000 and counts["cyan"] > 50 and counts["border"] > 500:
+        raise SystemExit(0)
+    raise SystemExit(1)
+except (OSError, ValueError, IndexError) as exc:
+    print(f"Screenshot validation error: {exc}", file=sys.stderr)
+    raise SystemExit(1)
+PY
+}
+
+echo "Booting PocketPC OS in headless QEMU (TCG); validating the visible desktop screenshot..."
 "$QEMU_BIN" \
   -machine pc,accel=tcg \
   -m 3072 \
@@ -118,31 +167,32 @@ echo "Booting PocketPC OS in headless QEMU (TCG); waiting for the actual desktop
 QEMU_PID=$!
 
 DEADLINE=$((SECONDS + TIMEOUT_SECONDS))
-EARLY_CAPTURED=0
+LAST_CAPTURE=0
 while (( SECONDS < DEADLINE )); do
-  if grep -Fq 'POCKETPC_DESKTOP_READY' "$SERIAL_LOG"; then
-    capture_qmp "$SCREEN_FINAL" || true
-    echo "PASS: PocketPC desktop initialized and emitted its readiness marker."
-    echo "Captured the live desktop screenshot at: $SCREEN_FINAL"
-    exit 0
-  fi
   if ! kill -0 "$QEMU_PID" 2>/dev/null; then
-    echo "FAIL: QEMU exited before the PocketPC desktop became ready." >&2
+    echo "FAIL: QEMU exited before the desktop screenshot was validated." >&2
     capture_qmp "$SCREEN_FINAL" || true
     tail -n 100 "$SERIAL_LOG" >&2 || true
     tail -n 100 "$DEBUG_LOG" >&2 || true
     tail -n 80 "$QEMU_LOG" >&2 || true
     exit 1
   fi
-  if (( EARLY_CAPTURED == 0 && SECONDS >= 20 )); then
+  if (( SECONDS >= 20 && LAST_CAPTURE == 0 )); then
     capture_qmp "$SCREEN_EARLY" || true
-    EARLY_CAPTURED=1
+    LAST_CAPTURE=$SECONDS
+  elif (( SECONDS >= 60 && SECONDS - LAST_CAPTURE >= 12 )); then
+    capture_qmp "$SCREEN_FINAL" || true
+    LAST_CAPTURE=$SECONDS
+    if is_pocketpc_desktop "$SCREEN_FINAL"; then
+      echo "PASS: QEMU screenshot confirms that the PocketPC desktop is visible."
+      exit 0
+    fi
   fi
   sleep 2
 done
 
 capture_qmp "$SCREEN_FINAL" || true
-echo "FAIL: PocketPC desktop did not emit its readiness marker within ${TIMEOUT_SECONDS}s." >&2
+echo "FAIL: PocketPC desktop palette was not detected within ${TIMEOUT_SECONDS}s." >&2
 echo "--- serial console ---" >&2
 tail -n 100 "$SERIAL_LOG" >&2 || true
 echo "--- BIOS debug console ---" >&2

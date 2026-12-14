@@ -22,10 +22,6 @@ class PocketPCShell(tk.Tk):
         self.minsize(900, 620)
         self.build()
         self.after(800, self.refresh_status)
-        # Signal readiness only after Tk has entered its event loop and had time
-        # to draw the actual PocketPC desktop, not merely after LightDM starts.
-        self.after(1800, self.signal_qemu_ready)
-
     def label(self, parent, text, size=10, color=TEXT, bold=False, **kwargs):
         justify = kwargs.pop("justify", tk.LEFT)
         return tk.Label(parent, text=text, bg=kwargs.pop("bg", parent.cget("bg")),
@@ -118,14 +114,6 @@ class PocketPCShell(tk.Tk):
         self.button(row, "Network", lambda: self.launch("nm-connection-editor", "Network settings")).pack(side=tk.LEFT, padx=6)
         self.label(tools, "Human desktop utilities only. AI agents do not receive terminal access.",
                    8, MUTED, wraplength=420).pack(anchor="w", pady=(11, 0))
-
-    def signal_qemu_ready(self):
-        """Create a readiness file after the visible Tk desktop has initialized."""
-        try:
-            Path("/tmp/pocketpc-desktop-ready").touch()
-        except OSError:
-            # The smoke-test signal is optional on a read-only or restricted system.
-            pass
 
     def card(self, parent, row, col, icon, title, description, command, accent):
         card = tk.Frame(parent, bg=PANEL, highlightthickness=1, highlightbackground=LINE,
