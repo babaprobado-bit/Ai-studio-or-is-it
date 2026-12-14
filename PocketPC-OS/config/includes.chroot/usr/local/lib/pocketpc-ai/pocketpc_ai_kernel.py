@@ -245,7 +245,8 @@ class API(BaseHTTPRequestHandler):
   try:
    if self.client_address[0] not in ("127.0.0.1","::1"):self.send_data(403,{"error":"loopback_only"});return
    host=self.headers.get("Host","").lower()
-   if host not in ("localhost:8765","127.0.0.1:8765","[::1]:8765"):self.send_data(403,{"error":"invalid_host"});return
+   allowed_hosts=("localhost:"+str(PORT),"127.0.0.1:"+str(PORT),"[::1]:"+str(PORT))
+   if host not in allowed_hosts:self.send_data(403,{"error":"invalid_host"});return
    content_type=self.headers.get("Content-Type","").split(";",1)[0].strip().lower()
    if content_type!="application/json":self.send_data(415,{"error":"application_json_required"});return
    payload=self.body();method=payload.get("method","");params=payload.get("params",{})
@@ -262,7 +263,7 @@ class API(BaseHTTPRequestHandler):
   except ValueError as e:self.send_data(400,{"error":str(e)})
   except Exception:self.send_data(500,{"error":"mcp_internal_error"})
  def do_GET(self):
-  routes={"/health":lambda:{"ok":True,"service":"pocketpc-ai-kernel","version":"0.1"},"/v1/models":lambda:{"models":router.models()},"/v1/providers":lambda:{"providers":router.models()},"/v1/tasks":lambda:{"tasks":tasks.list()},"/v1/memory":lambda:{"records":memory.list()},"/v1/memory/search":lambda:{"records":[]},"/v1/tools":lambda:{"tools":registry.describe()},"/v1/approvals":lambda:{"approvals":approvals.list()},"/v1/approvals/actions":lambda:{"actions":approvals.allowed_actions()},"/v1/agents/runs":lambda:{"runs":agent_orchestrator.list_runs()},"/v1/models/catalog":lambda:{"models":model_manager.catalog()},"/v1/models/installed":lambda:{"models":model_manager.installed()}}
+  routes={"/health":lambda:{"ok":True,"service":"pocketpc-ai-kernel","version":"0.1"},"/v1/models":lambda:{"models":router.models()},"/v1/providers":lambda:{"providers":router.models()},"/v1/tasks":lambda:{"tasks":tasks.list()},"/v1/memory":lambda:{"records":memory.list()},"/v1/tools":lambda:{"tools":registry.describe()},"/v1/approvals":lambda:{"approvals":approvals.list()},"/v1/approvals/actions":lambda:{"actions":approvals.allowed_actions()},"/v1/agents/runs":lambda:{"runs":agent_orchestrator.list_runs()},"/v1/models/catalog":lambda:{"models":model_manager.catalog()},"/v1/models/installed":lambda:{"models":model_manager.installed()}}
   fn=routes.get(self.path);self.send_data(200,fn()) if fn else self.send_data(404,{"error":"not_found"})
  def do_POST(self):
   if self.path=="/mcp":
