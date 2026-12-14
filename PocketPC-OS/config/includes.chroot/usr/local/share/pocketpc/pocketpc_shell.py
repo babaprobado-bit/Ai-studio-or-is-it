@@ -22,6 +22,9 @@ class PocketPCShell(tk.Tk):
         self.minsize(900, 620)
         self.build()
         self.after(800, self.refresh_status)
+        # Signal readiness only after Tk has entered its event loop and had time
+        # to draw the actual PocketPC desktop, not merely after LightDM starts.
+        self.after(1800, self.signal_qemu_ready)
 
     def label(self, parent, text, size=10, color=TEXT, bold=False, **kwargs):
         justify = kwargs.pop("justify", tk.LEFT)
@@ -116,6 +119,21 @@ class PocketPCShell(tk.Tk):
         self.label(tools, "Human desktop utilities only. AI agents do not receive terminal access.",
                    8, MUTED, wraplength=420).pack(anchor="w", pady=(11, 0))
 
+    def signal_qemu_ready(self):
+        """Tell the headless QEMU smoke test that the real Tk desktop is running."""
+        try:
+            command_line = Path("/proc/cmdline").read_text(encoding="utf-8")
+            if "console=ttyS0" not in command_line:
+                return
+            fd = os.open("/dev/ttyS0", os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
+            try:
+                os.write(fd, b"POCKETPC_DESKTOP_READY\\n")
+            finally:
+                os.close(fd)
+        except (OSError, UnicodeError):
+            # A missing serial device is normal on physical machines.
+            pass
+
     def card(self, parent, row, col, icon, title, description, command, accent):
         card = tk.Frame(parent, bg=PANEL, highlightthickness=1, highlightbackground=LINE,
                         padx=16, pady=13)
@@ -159,9 +177,9 @@ class PocketPCShell(tk.Tk):
         self.core_status.config(
             text="●  AI core detected" if ai_ready else "●  Desktop ready · AI core integration pending",
             fg=GREEN if ai_ready else AMBER)
-        self.system_details.config(text=f"Hostname: {hostname}\nBase: {release}\n"
-            f"AI system core: {'installed' if ai_ready else 'not installed in this preview'}\n"
-            f"Network: {'NetworkManager available' if network_ready else 'network tools missing'}\n"
+        self.system_details.config(text=f"Hostname: {hostname}\\nBase: {release}\\n"
+            f"AI system core: {'installed' if ai_ready else 'not installed in this preview'}\\n"
+            f"Network: {'NetworkManager available' if network_ready else 'network tools missing'}\\n"
             "Session: live (runtime changes are temporary)")
         self.after(10000, self.refresh_status)
 

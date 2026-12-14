@@ -99,7 +99,7 @@ sock.close()
 PY
 }
 
-echo "Booting PocketPC OS in headless QEMU (TCG); capturing VGA, BIOS debug, and serial diagnostics..."
+echo "Booting PocketPC OS in headless QEMU (TCG); waiting for the actual desktop app..."
 "$QEMU_BIN" \
   -machine pc,accel=tcg \
   -m 3072 \
@@ -120,14 +120,14 @@ QEMU_PID=$!
 DEADLINE=$((SECONDS + TIMEOUT_SECONDS))
 EARLY_CAPTURED=0
 while (( SECONDS < DEADLINE )); do
-  if grep -Fq 'POCKETPC_LIGHTDM_READY' "$SERIAL_LOG"; then
+  if grep -Fq 'POCKETPC_DESKTOP_READY' "$SERIAL_LOG"; then
     capture_qmp "$SCREEN_FINAL" || true
-    echo "PASS: Debian live boot started LightDM and emitted the readiness marker."
-    echo "Visual desktop interaction still needs a manual/QEMU screenshot test."
+    echo "PASS: PocketPC desktop initialized and emitted its readiness marker."
+    echo "Captured the live desktop screenshot at: $SCREEN_FINAL"
     exit 0
   fi
   if ! kill -0 "$QEMU_PID" 2>/dev/null; then
-    echo "FAIL: QEMU exited before LightDM became ready." >&2
+    echo "FAIL: QEMU exited before the PocketPC desktop became ready." >&2
     capture_qmp "$SCREEN_FINAL" || true
     tail -n 100 "$SERIAL_LOG" >&2 || true
     tail -n 100 "$DEBUG_LOG" >&2 || true
@@ -142,7 +142,7 @@ while (( SECONDS < DEADLINE )); do
 done
 
 capture_qmp "$SCREEN_FINAL" || true
-echo "FAIL: LightDM did not emit its readiness marker within ${TIMEOUT_SECONDS}s." >&2
+echo "FAIL: PocketPC desktop did not emit its readiness marker within ${TIMEOUT_SECONDS}s." >&2
 echo "--- serial console ---" >&2
 tail -n 100 "$SERIAL_LOG" >&2 || true
 echo "--- BIOS debug console ---" >&2
