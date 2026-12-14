@@ -1,7 +1,9 @@
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parents[1] / "config/includes.chroot/usr/local/lib/pocketpc-ai"))
 from pocketpc_agent_security import AgentShield, ApprovalManager
 
 class AgentSecurityTests(unittest.TestCase):
