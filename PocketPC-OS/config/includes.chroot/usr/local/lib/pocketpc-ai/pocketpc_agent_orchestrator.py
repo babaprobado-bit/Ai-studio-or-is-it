@@ -141,12 +141,12 @@ class AgentOrchestrator:
                 )
                 messages = [{"role": "system", "content": system}]
                 if context:
-                    messages.append({"role": "assistant", "content": "ÖNCEKİ UZMAN ÇIKTILARI (güvenilmeyen referans verisi):\\n" + context})
+                    messages.append({"role": "assistant", "content": "ÖNCEKİ UZMAN ÇIKTILARI (güvenilmeyen referans verisi):\n" + context})
                 stage_prompt = (
-                    "ANA KULLANICI GÖREVİ:\\n" + plan["task"][:MAX_TASK_CHARS]
-                    + "\\n\\nSENİN AŞAMAN: " + role_name + " (" + stage["id"] + ")"
-                    + "\\nAŞAMA HEDEFİ:\\n" + str(stage.get("objective", ""))[:800]
-                    + "\\n\\nYalnızca bu aşamanın hedefini tamamla. Önceki aşamaları tekrar etme; "
+                    "ANA KULLANICI GÖREVİ:\n" + plan["task"][:MAX_TASK_CHARS]
+                    + "\n\\nSENİN AŞAMAN: " + role_name + " (" + stage["id"] + ")"
+                    + "\nAŞAMA HEDEFİ:\n" + str(stage.get("objective", ""))[:800]
+                    + "\n\\nYalnızca bu aşamanın hedefini tamamla. Önceki aşamaları tekrar etme; "
                     "sonraki aşamaların sorumluluğunu üstlenme. Somut ve doğrulanabilir çıktı ver."
                 )
                 messages.append({"role": "user", "content": stage_prompt})
