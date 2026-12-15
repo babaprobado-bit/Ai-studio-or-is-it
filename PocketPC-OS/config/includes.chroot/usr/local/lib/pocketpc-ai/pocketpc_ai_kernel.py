@@ -247,16 +247,38 @@ class API(BaseHTTPRequestHandler):
    host=self.headers.get("Host","").lower()
    allowed_hosts=("localhost:"+str(PORT),"127.0.0.1:"+str(PORT),"[::1]:"+str(PORT))
    if host not in allowed_hosts:self.send_data(403,{"error":"invalid_host"});return
+   origin=self.headers.get("Origin")
+   if origin:
+    from urllib.parse import urlsplit
+    parsed=urlsplit(origin)
+    origin_host=(parsed.hostname or "").lower()
+    if parsed.scheme not in ("http","https") or origin_host not in ("localhost","127.0.0.1","::1") or parsed.username or parsed.password or parsed.path not in ("","/") or parsed.query or parsed.fragment:
+     self.send_data(403,{"error":"invalid_origin"});return
    content_type=self.headers.get("Content-Type","").split(";",1)[0].strip().lower()
    if content_type!="application/json":self.send_data(415,{"error":"application_json_required"});return
+   accept_values={x.split(";",1)[0].strip().lower() for x in self.headers.get("Accept","").split(",") if x.strip()}
+   if not {"application/json","text/event-stream"}.issubset(accept_values):
+    self.send_data(406,{"error":"mcp_accept_header_required"});return
    payload=self.body();method=payload.get("method","");params=payload.get("params",{})
+   if not isinstance(params,dict):self.send_data(400,{"error":"invalid_params"});return
    protocol=self.headers.get("MCP-Protocol-Version","")
    advertised=self.headers.get("Mcp-Method","");advertised_name=self.headers.get("Mcp-Name","")
-   expected_name=params.get("name","") if isinstance(params,dict) else ""
-   if advertised and advertised!=method:self.send_data(400,{"error":"mcp_method_header_mismatch"});return
-   if advertised_name and advertised_name!=expected_name:self.send_data(400,{"error":"mcp_name_header_mismatch"});return
-   if protocol=="2026-07-28" and not advertised:self.send_data(400,{"error":"mcp_method_header_required"});return
-   if protocol=="2026-07-28" and method=="tools/call" and not advertised_name:self.send_data(400,{"error":"mcp_name_header_required"});return
+   expected_name=params.get("name","")
+   if protocol=="2026-07-28":
+    if advertised!=method:self.send_data(400,{"error":"mcp_method_header_mismatch"});return
+    if method=="tools/call" and advertised_name!=expected_name:self.send_data(400,{"error":"mcp_name_header_mismatch"});return
+    if method!="tools/call" and advertised_name:self.send_data(400,{"error":"unexpected_mcp_name_header"});return
+    if method!="server/discover":
+     meta=params.get("_meta",{})
+     version=meta.get("io.modelcontextprotocol/protocolVersion") if isinstance(meta,dict) else None
+     if version!=protocol:self.send_data(400,{"error":"mcp_protocol_metadata_mismatch"});return
+   elif protocol:
+    if protocol not in ("2025-11-25","2025-06-18","2025-03-26"):
+     self.send_data(400,{"error":"unsupported_mcp_protocol_version","supported":list(SUPPORTED_PROTOCOLS)});return
+    if advertised and advertised!=method:self.send_data(400,{"error":"mcp_method_header_mismatch"});return
+    if advertised_name and advertised_name!=expected_name:self.send_data(400,{"error":"mcp_name_header_mismatch"});return
+   elif method!="initialize":
+    self.send_data(400,{"error":"mcp_protocol_version_required"});return
    reply=mcp.handle(payload,protocol)
    if reply is None:self.send_response(202);self.send_header("Content-Length","0");self.end_headers();return
    self.send_data(200,reply)

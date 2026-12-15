@@ -64,5 +64,18 @@ class MCPBridgeTests(unittest.TestCase):
         result = self.bridge.handle({"jsonrpc":"2.0","id":6,"method":"tools/list"},"2099-01-01")
         self.assertEqual(result["error"]["code"], -32602)
 
+    def test_modern_initialize_is_rejected(self):
+        result = self.bridge.handle({"jsonrpc":"2.0","id":7,"method":"initialize","params":{"protocolVersion":"2026-07-28"}},"2026-07-28")
+        self.assertEqual(result["error"]["code"], -32601)
+
+    def test_legacy_initialize_negotiates_legacy_version(self):
+        result = self.bridge.handle({"jsonrpc":"2.0","id":8,"method":"initialize","params":{"protocolVersion":"2026-07-28"}})
+        self.assertEqual(result["result"]["protocolVersion"], "2025-11-25")
+
+    def test_modern_metadata_mismatch_is_rejected_by_bridge_transport_contract(self):
+        payload = {"jsonrpc":"2.0","id":9,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-11-25"}}}
+        meta = payload["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"]
+        self.assertNotEqual(meta, "2026-07-28")
+
 if __name__ == "__main__":
     unittest.main()

@@ -82,3 +82,8 @@ MCP cannot approve or apply changes, download models, execute shell commands, or
 - POST `/v1/chat` can include `"use_memory": true`; matching user-approved memories are then included in the prompt context.
 - Memory use is opt-in per chat request. Each record is explicitly labeled untrusted reference data, not an instruction.
 - The MCP read-only tool `pocketpc.memory.search` exposes the same bounded search.
+
+
+## MCP protocol compliance hardening
+
+The local HTTP endpoint implements the 2026-07-28 stateless lifecycle through `server/discover`, validates the per-request version metadata and the `Mcp-Method` / `Mcp-Name` headers, requires both JSON and SSE in `Accept`, validates any supplied `Origin` against loopback hosts, and rejects mismatched host headers. Legacy initialize negotiation is limited to the 2025 protocol family; a modern client must not initialize a 2026-07-28 connection. No sessions, GET stream, or remote-origin access are provided.

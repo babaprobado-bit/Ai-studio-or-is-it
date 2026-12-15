@@ -2,6 +2,7 @@
 import json
 
 SUPPORTED_PROTOCOLS = ("2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26")
+LEGACY_PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 class MCPBridge:
     def __init__(self, memory, tasks, model_manager, agent_store, approvals):
@@ -78,14 +79,16 @@ class MCPBridge:
                 "capabilities": {"tools": {"listChanged": False}},
             })
         if method == "initialize":
-            requested = params.get("protocolVersion", "2025-03-26")
-            selected = requested if requested in SUPPORTED_PROTOCOLS else "2025-03-26"
+            requested = params.get("protocolVersion", "2025-11-25")
+            selected = requested if requested in LEGACY_PROTOCOLS else "2025-11-25"
             return self._result(ident, {
                 "protocolVersion": selected,
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "PocketPC MCP", "version": "0.1.0"},
                 "instructions": "Local read-only PocketPC tools. Mutating actions are not exposed over MCP.",
             })
+        if protocol_version == "2026-07-28" and method == "initialize":
+            return self._error(ident, -32601, "Modern MCP uses server/discover instead of initialize")
         if method == "tools/list":
             return self._result(ident, {"tools": list(self.tools)})
         if method != "tools/call":
