@@ -1,10 +1,14 @@
+import io
 import sys
 import unittest
+from email.message import Message
 from pathlib import Path
+from unittest.mock import patch
 
 LIB = Path(__file__).parents[1] / "config/includes.chroot/usr/local/lib/pocketpc-ai"
 sys.path.insert(0, str(LIB))
 from pocketpc_mcp_server import MCPBridge
+import pocketpc_ai_kernel as kernel
 
 class Stub:
     def __init__(self, result):
@@ -76,6 +80,76 @@ class MCPBridgeTests(unittest.TestCase):
         payload = {"jsonrpc":"2.0","id":9,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-11-25"}}}
         meta = payload["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"]
         self.assertNotEqual(meta, "2026-07-28")
+
+
+    def call_http(self, payload, extra_headers=None, peer="127.0.0.1"):
+        headers = Message()
+        defaults = {
+            "Host": "127.0.0.1:" + str(kernel.PORT),
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+            "MCP-Protocol-Version": "2026-07-28",
+            "Mcp-Method": payload.get("method", ""),
+        }
+        defaults.update(extra_headers or {})
+        for key, value in defaults.items():
+            headers[key] = value
+        api = kernel.API.__new__(kernel.API)
+        api.client_address = (peer, 12345)
+        api.headers = headers
+        api.path = "/mcp"
+        api.body = lambda: payload
+        captured = {}
+        api.send_data = lambda status, data: captured.update(status=status, data=data)
+        api.send_response = lambda status: captured.update(status=status)
+        api.send_header = lambda key, value: None
+        api.end_headers = lambda: None
+        api.wfile = io.BytesIO()
+        with patch.object(kernel, "mcp", self.bridge):
+            api.handle_mcp()
+        return captured
+
+    def test_http_accepts_valid_modern_discovery(self):
+        payload = {"jsonrpc":"2.0","id":10,"method":"server/discover","params":{}}
+        response = self.call_http(payload)
+        self.assertEqual(response["status"], 200)
+        self.assertIn("protocolVersions", response["data"]["result"])
+
+    def test_http_rejects_non_loopback_peer(self):
+        payload = {"jsonrpc":"2.0","id":11,"method":"server/discover","params":{}}
+        response = self.call_http(payload, peer="192.0.2.20")
+        self.assertEqual(response["status"], 403)
+
+    def test_http_rejects_non_loopback_origin(self):
+        payload = {"jsonrpc":"2.0","id":12,"method":"server/discover","params":{}}
+        response = self.call_http(payload, {"Origin":"https://evil.example"})
+        self.assertEqual(response["status"], 403)
+
+    def test_http_rejects_missing_sse_accept(self):
+        payload = {"jsonrpc":"2.0","id":13,"method":"server/discover","params":{}}
+        response = self.call_http(payload, {"Accept":"application/json"})
+        self.assertEqual(response["status"], 406)
+
+    def test_http_rejects_method_header_mismatch(self):
+        payload = {"jsonrpc":"2.0","id":14,"method":"server/discover","params":{}}
+        response = self.call_http(payload, {"Mcp-Method":"tools/list"})
+        self.assertEqual(response["status"], 400)
+
+    def test_http_rejects_version_metadata_mismatch(self):
+        payload = {
+            "jsonrpc":"2.0","id":15,"method":"tools/list",
+            "params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-11-25"}}
+        }
+        response = self.call_http(payload, {"Mcp-Method":"tools/list"})
+        self.assertEqual(response["status"], 400)
+
+    def test_http_rejects_missing_name_header_for_tool_call(self):
+        payload = {
+            "jsonrpc":"2.0","id":16,"method":"tools/call",
+            "params":{"name":"pocketpc.tasks.list","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}
+        }
+        response = self.call_http(payload, {"Mcp-Method":"tools/call"})
+        self.assertEqual(response["status"], 400)
 
 if __name__ == "__main__":
     unittest.main()

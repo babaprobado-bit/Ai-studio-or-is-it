@@ -78,6 +78,8 @@ class MCPBridge:
                 "serverInfo": {"name": "PocketPC MCP", "version": "0.1.0"},
                 "capabilities": {"tools": {"listChanged": False}},
             })
+        if protocol_version == "2026-07-28" and method == "initialize":
+            return self._error(ident, -32601, "Modern MCP uses server/discover instead of initialize")
         if method == "initialize":
             requested = params.get("protocolVersion", "2025-11-25")
             selected = requested if requested in LEGACY_PROTOCOLS else "2025-11-25"

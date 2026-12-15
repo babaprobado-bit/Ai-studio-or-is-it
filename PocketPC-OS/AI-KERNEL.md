@@ -87,3 +87,6 @@ MCP cannot approve or apply changes, download models, execute shell commands, or
 ## MCP protocol compliance hardening
 
 The local HTTP endpoint implements the 2026-07-28 stateless lifecycle through `server/discover`, validates the per-request version metadata and the `Mcp-Method` / `Mcp-Name` headers, requires both JSON and SSE in `Accept`, validates any supplied `Origin` against loopback hosts, and rejects mismatched host headers. Legacy initialize negotiation is limited to the 2025 protocol family; a modern client must not initialize a 2026-07-28 connection. No sessions, GET stream, or remote-origin access are provided.
+
+
+The MCP test suite also exercises the HTTP boundary directly: loopback-only peer checks, Origin rejection, required Accept types, method/name header matching, and per-request protocol metadata matching. Unsupported methods return HTTP 404 and unsupported protocol revisions return HTTP 400 with a JSON-RPC error.

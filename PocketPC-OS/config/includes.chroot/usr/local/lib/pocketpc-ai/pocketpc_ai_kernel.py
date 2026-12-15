@@ -274,13 +274,15 @@ class API(BaseHTTPRequestHandler):
      if version!=protocol:self.send_data(400,{"error":"mcp_protocol_metadata_mismatch"});return
    elif protocol:
     if protocol not in ("2025-11-25","2025-06-18","2025-03-26"):
-     self.send_data(400,{"error":"unsupported_mcp_protocol_version","supported":list(SUPPORTED_PROTOCOLS)});return
+     self.send_data(400,{"jsonrpc":"2.0","id":payload.get("id"),"error":{"code":-32600,"message":"Unsupported MCP protocol version","data":{"supported":list(SUPPORTED_PROTOCOLS)}}});return
     if advertised and advertised!=method:self.send_data(400,{"error":"mcp_method_header_mismatch"});return
     if advertised_name and advertised_name!=expected_name:self.send_data(400,{"error":"mcp_name_header_mismatch"});return
    elif method!="initialize":
     self.send_data(400,{"error":"mcp_protocol_version_required"});return
    reply=mcp.handle(payload,protocol)
    if reply is None:self.send_response(202);self.send_header("Content-Length","0");self.end_headers();return
+   if isinstance(reply,dict) and isinstance(reply.get("error"),dict) and reply["error"].get("code")==-32601:
+    self.send_data(404,reply);return
    self.send_data(200,reply)
   except ValueError as e:self.send_data(400,{"error":str(e)})
   except Exception:self.send_data(500,{"error":"mcp_internal_error"})
