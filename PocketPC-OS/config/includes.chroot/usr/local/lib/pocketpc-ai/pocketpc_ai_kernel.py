@@ -270,7 +270,40 @@ class API(BaseHTTPRequestHandler):
  def log_message(self,fmt,*args):print("pocketpc-ai-kernel:",fmt%args)
  def send_data(self,status,data):
   raw=json.dumps(data,ensure_ascii=False).encode();self.send_response(status)
-  self.send_header("Content-Type","application/json; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff");self.end_headers();self.wfile.write(raw)
+  self.send_header("Content-Type","application/json; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff")
+  origin=getattr(self,"_cors_origin",None)
+  if origin:
+   self.send_header("Access-Control-Allow-Origin",origin);self.send_header("Access-Control-Allow-Methods","GET, POST, DELETE, OPTIONS");self.send_header("Access-Control-Allow-Headers","Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, Mcp-Name");self.send_header("Vary","Origin")
+  self.end_headers();self.wfile.write(raw)
+ def validate_local_request(self,require_json=False,require_origin=False):
+  self._cors_origin=None
+  if self.client_address[0] not in ("127.0.0.1","::1"):
+   self.send_data(403,{"error":"loopback_only"});return False
+  host=self.headers.get("Host","").lower()
+  allowed=("localhost:"+str(PORT),"127.0.0.1:"+str(PORT),"[::1]:"+str(PORT))
+  if host not in allowed:
+   self.send_data(403,{"error":"invalid_host"});return False
+  origin=self.headers.get("Origin")
+  if require_origin and not origin:
+   self.send_data(403,{"error":"origin_required"});return False
+  if origin:
+   try:
+    from urllib.parse import urlsplit
+    parsed=urlsplit(origin)
+    origin_host=(parsed.hostname or "").lower()
+    parsed_port=parsed.port
+    if (parsed.scheme not in ("http","https") or origin_host not in ("localhost","127.0.0.1","::1")
+        or parsed.username or parsed.password or parsed.path not in ("","/") or parsed.query or parsed.fragment
+        or (parsed_port is not None and not 1<=parsed_port<=65535)):
+     self.send_data(403,{"error":"invalid_origin"});return False
+   except ValueError:
+    self.send_data(403,{"error":"invalid_origin"});return False
+   self._cors_origin=origin
+  if require_json:
+   content_type=self.headers.get("Content-Type","").split(";",1)[0].strip().lower()
+   if content_type!="application/json":
+    self.send_data(415,{"error":"application_json_required"});return False
+  return True
  def body(self):
   try:n=int(self.headers.get("Content-Length","0"))
   except ValueError:raise ValueError("Bad Content-Length")
@@ -323,13 +356,25 @@ class API(BaseHTTPRequestHandler):
    self.send_data(200,reply)
   except ValueError as e:self.send_data(400,{"error":str(e)})
   except Exception:self.send_data(500,{"error":"mcp_internal_error"})
+ def do_OPTIONS(self):
+  if not self.validate_local_request(require_origin=True):return
+  requested_method=self.headers.get("Access-Control-Request-Method","").upper()
+  if requested_method not in ("GET","POST","DELETE"):
+   self.send_data(403,{"error":"cors_method_not_allowed"});return
+  requested_headers={x.strip().lower() for x in self.headers.get("Access-Control-Request-Headers","").split(",") if x.strip()}
+  allowed_headers={"content-type","accept","mcp-protocol-version","mcp-method","mcp-name"}
+  if not requested_headers.issubset(allowed_headers):
+   self.send_data(403,{"error":"cors_header_not_allowed"});return
+  self.send_response(204);self.send_header("Access-Control-Allow-Origin",self._cors_origin);self.send_header("Access-Control-Allow-Methods","GET, POST, DELETE, OPTIONS");self.send_header("Access-Control-Allow-Headers","Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, Mcp-Name");self.send_header("Access-Control-Max-Age","300");self.send_header("Vary","Origin");self.send_header("Content-Length","0");self.end_headers()
  def do_GET(self):
+  if not self.validate_local_request():return
   routes={"/health":lambda:{"ok":True,"service":"pocketpc-ai-kernel","version":"0.1"},"/v1/models":lambda:{"models":router.models()},"/v1/providers":lambda:{"providers":router.models()},"/v1/tasks":lambda:{"tasks":tasks.list()},"/v1/memory":lambda:{"records":memory.list()},"/v1/tools":lambda:{"tools":registry.describe()},"/v1/approvals":lambda:{"approvals":approvals.list()},"/v1/approvals/actions":lambda:{"actions":approvals.allowed_actions()},"/v1/agents/runs":lambda:{"runs":agent_orchestrator.list_runs()},"/v1/models/catalog":lambda:{"models":model_manager.catalog()},"/v1/models/installed":lambda:{"models":model_manager.installed()}}
   fn=routes.get(self.path);self.send_data(200,fn()) if fn else self.send_data(404,{"error":"not_found"})
  def do_POST(self):
   if self.path=="/mcp":
    self.handle_mcp();return
   try:
+   if not self.validate_local_request(require_json=True):return
    d=self.body()
    if self.path=="/v1/chat":
     prompt=str(d.get("prompt","")).strip()
@@ -368,7 +413,9 @@ class API(BaseHTTPRequestHandler):
   except Exception:self.send_data(500,{"error":"internal_error"})
  def do_DELETE(self):
   if self.path!="/v1/memory":self.send_data(404,{"error":"not_found"});return
-  try:memory.delete(self.body().get("confirm") is True);self.send_data(200,{"ok":True})
+  try:
+   if not self.validate_local_request(require_json=True):return
+   memory.delete(self.body().get("confirm") is True);self.send_data(200,{"ok":True})
   except PermissionError as e:self.send_data(403,{"error":str(e)})
   except Exception:self.send_data(500,{"error":"delete_failed"})
 def main():

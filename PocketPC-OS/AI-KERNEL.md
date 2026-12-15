@@ -106,3 +106,8 @@ The installed `pocketpc-ai-core` command is the shell's health-check target and 
 - `pocketpc-ai-core chat` reads a prompt from standard input when stdin is piped.
 
 The client refuses non-loopback URLs. It does not expose shell execution, arbitrary tool calls, or process launch to agents. The desktop shell source is unchanged.
+
+
+## Local API browser boundary
+
+All normal API GET, POST, and DELETE requests validate the loopback peer and exact loopback Host header. POST and DELETE require `application/json`, which blocks simple cross-origin form/text requests. Any supplied Origin must use HTTP(S) and a loopback hostname; opaque `null` and public origins are rejected. OPTIONS preflight is supported only for GET, POST, and DELETE and a narrow header allowlist. CORS echoes only a validated loopback Origin; no wildcard origin is emitted. CLI requests without an Origin remain allowed.
