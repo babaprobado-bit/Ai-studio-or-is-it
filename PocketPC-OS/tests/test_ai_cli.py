@@ -1,11 +1,13 @@
 import sys
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-BIN = Path(__file__).parents[1] / "config/includes.chroot/usr/local/bin"
-sys.path.insert(0, str(BIN))
-import pocketpc_ai_core as cli
+CLI_PATH = Path(__file__).parents[1] / "config/includes.chroot/usr/local/bin/pocketpc-ai-core"
+cli = types.ModuleType("pocketpc_ai_core")
+cli.__file__ = str(CLI_PATH)
+exec(compile(CLI_PATH.read_text(encoding="utf-8"), str(CLI_PATH), "exec"), cli.__dict__)
 
 class PocketPCCliTests(unittest.TestCase):
     def test_only_loopback_url_is_accepted(self):
