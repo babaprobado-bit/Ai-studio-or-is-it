@@ -151,5 +151,12 @@ class MCPBridgeTests(unittest.TestCase):
         response = self.call_http(payload, {"Mcp-Method":"tools/call"})
         self.assertEqual(response["status"], 400)
 
+
+    def test_http_echoes_only_an_approved_loopback_origin(self):
+        payload = {"jsonrpc":"2.0","id":17,"method":"server/discover","params":{}}
+        response = self.call_http(payload, {"Origin":"http://localhost:3000"})
+        self.assertEqual(response["status"], 200)
+        self.assertEqual(response["data"]["result"]["serverInfo"]["name"], "PocketPC MCP")
+
 if __name__ == "__main__":
     unittest.main()

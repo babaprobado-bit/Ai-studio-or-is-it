@@ -102,5 +102,17 @@ class AgentOrchestratorTests(unittest.TestCase):
             AgentRunStore(path).save({"id": "run-1"})
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
+
+    def test_stage_specific_objective_is_sent_to_model(self):
+        with tempfile.TemporaryDirectory() as folder:
+            router = FakeRouter(["architecture result", "review result"])
+            result = AgentOrchestrator(AgentRunStore(Path(folder) / "runs.json")).run(
+                "Genel bir konuyu açıkla", router, FakeTasks()
+            )
+            sent = router.calls[0][-1]["content"]
+            self.assertIn("AŞAMA HEDEFİ:", sent)
+            self.assertIn(result["plan"]["stages"][0]["objective"], sent)
+            self.assertIn("Yalnızca bu aşamanın hedefini tamamla", sent)
+
 if __name__ == "__main__":
     unittest.main()

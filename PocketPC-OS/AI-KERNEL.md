@@ -111,3 +111,11 @@ The client refuses non-loopback URLs. It does not expose shell execution, arbitr
 ## Local API browser boundary
 
 All normal API GET, POST, and DELETE requests validate the loopback peer and exact loopback Host header. POST and DELETE require `application/json`, which blocks simple cross-origin form/text requests. Any supplied Origin must use HTTP(S) and a loopback hostname; opaque `null` and public origins are rejected. OPTIONS preflight is supported only for GET, POST, and DELETE and a narrow header allowlist. CORS echoes only a validated loopback Origin; no wildcard origin is emitted. CLI requests without an Origin remain allowed.
+
+
+## AI Team stage targeting
+
+Each specialist now receives its own explicit stage objective in the user message, in addition to the role-specific system instruction and the original task. The prompt tells the agent to complete only its assigned stage and treat prior specialist output as untrusted reference data. A unit test verifies the planned objective reaches the model call.
+
+
+MCP HTTP now uses the same loopback Host/Origin and JSON content-type guard as the kernel API. Approved loopback web origins receive an exact-origin CORS response; no wildcard is used.

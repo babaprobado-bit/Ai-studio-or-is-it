@@ -313,19 +313,7 @@ class API(BaseHTTPRequestHandler):
   return d
  def handle_mcp(self):
   try:
-   if self.client_address[0] not in ("127.0.0.1","::1"):self.send_data(403,{"error":"loopback_only"});return
-   host=self.headers.get("Host","").lower()
-   allowed_hosts=("localhost:"+str(PORT),"127.0.0.1:"+str(PORT),"[::1]:"+str(PORT))
-   if host not in allowed_hosts:self.send_data(403,{"error":"invalid_host"});return
-   origin=self.headers.get("Origin")
-   if origin:
-    from urllib.parse import urlsplit
-    parsed=urlsplit(origin)
-    origin_host=(parsed.hostname or "").lower()
-    if parsed.scheme not in ("http","https") or origin_host not in ("localhost","127.0.0.1","::1") or parsed.username or parsed.password or parsed.path not in ("","/") or parsed.query or parsed.fragment:
-     self.send_data(403,{"error":"invalid_origin"});return
-   content_type=self.headers.get("Content-Type","").split(";",1)[0].strip().lower()
-   if content_type!="application/json":self.send_data(415,{"error":"application_json_required"});return
+   if not self.validate_local_request(require_json=True):return
    accept_values={x.split(";",1)[0].strip().lower() for x in self.headers.get("Accept","").split(",") if x.strip()}
    if not {"application/json","text/event-stream"}.issubset(accept_values):
     self.send_data(406,{"error":"mcp_accept_header_required"});return
