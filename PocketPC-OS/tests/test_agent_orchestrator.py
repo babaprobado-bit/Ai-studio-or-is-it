@@ -17,6 +17,9 @@ class FakeTasks:
     def claim(self, ident):
         self.rows[-1].update(status="running")
         return self.rows[-1]
+    def progress(self, ident, value, detail=""):
+        self.rows[-1].update(progress=value, progress_detail=detail)
+        return self.rows[-1]
     def finish(self, ident, status, detail=""):
         self.rows[-1].update(status=status, detail=detail)
         return self.rows[-1]
@@ -138,6 +141,37 @@ class AgentOrchestratorTests(unittest.TestCase):
             )
             sent = router.calls[0][-1]["content"]
             self.assertNotIn("ONAYLI HAFIZA KAYITLARI", sent)
+
+
+    def test_run_store_updates_rows_instead_of_duplicating(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = AgentRunStore(Path(folder) / "runs.json")
+            item = {"id":"agent-1","status":"running","stages":[]}
+            store.save(item)
+            item["status"] = "completed"
+            item["stages"].append({"id":"stage-1"})
+            store.save(item)
+            rows = store.list()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["status"], "completed")
+
+    def test_restart_marks_interrupted_agent_runs_failed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "runs.json"
+            AgentRunStore(path).save({"id":"agent-2","status":"running","stages":[{"id":"architecture"}]})
+            recovered = AgentRunStore(path).list()
+            self.assertEqual(recovered[0]["status"], "failed")
+            self.assertIn("restarted", recovered[0]["error"].lower())
+
+    def test_each_completed_stage_updates_persistent_task_progress(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tasks = FakeTasks()
+            router = FakeRouter(["architecture result", "review result"])
+            AgentOrchestrator(AgentRunStore(Path(folder) / "runs.json")).run(
+                "Genel bir konuyu açıkla", router, tasks
+            )
+            self.assertEqual(tasks.rows[0]["progress"], 99)
+            self.assertIn("Completed:", tasks.rows[0]["progress_detail"])
 
 if __name__ == "__main__":
     unittest.main()

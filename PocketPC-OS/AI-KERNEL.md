@@ -124,3 +124,8 @@ MCP HTTP now uses the same loopback Host/Origin and JSON content-type guard as t
 ## AI Team memory context
 
 `POST /v1/agents/run` accepts optional `use_memory: true` and `memory_limit` (1–5). Matching user-approved local memory is retrieved only when explicitly enabled, passed to each specialist as untrusted reference data, and never treated as instructions. The default remains off.
+
+
+## AI Team run recovery and progress
+
+The agent-run ledger now updates the same run record after each completed specialist stage instead of inserting duplicates. On service startup, any previous run left in `running` state is marked `failed` with a restart reason. The persistent task queue receives stage progress updates; tasks are marked complete only after every planned stage succeeds.

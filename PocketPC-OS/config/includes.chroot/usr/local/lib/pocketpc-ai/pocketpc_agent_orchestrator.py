@@ -33,6 +33,7 @@ class AgentRunStore:
     def __init__(self, path):
         self.path = Path(path)
         self.lock = threading.RLock()
+        self._recover_interrupted_runs()
 
     def _read(self):
         try:
@@ -50,14 +51,33 @@ class AgentRunStore:
         tmp.replace(self.path)
         os.chmod(self.path, 0o600)
 
+    def _recover_interrupted_runs(self):
+        with self.lock:
+            rows = self._read()
+            changed = False
+            now = int(time.time())
+            for row in rows:
+                if isinstance(row, dict) and row.get("status") == "running":
+                    row["status"] = "failed"
+                    row["error"] = "PocketPC restarted before this AI Team run completed."
+                    row["finished_at"] = now
+                    changed = True
+            if changed:
+                self._write(rows[:40])
+
     def list(self):
         with self.lock:
-            return [dict(row) for row in self._read()]
+            return [dict(row) for row in self._read() if isinstance(row, dict)]
 
     def save(self, item):
         with self.lock:
             rows = self._read()
-            rows.insert(0, item)
+            ident = item.get("id") if isinstance(item, dict) else None
+            existing = next((index for index, row in enumerate(rows) if isinstance(row, dict) and row.get("id") == ident), None)
+            if existing is None:
+                rows.insert(0, item)
+            else:
+                rows[existing] = item
             self._write(rows[:40])
 
 class AgentOrchestrator:
@@ -205,6 +225,13 @@ class AgentOrchestrator:
                 }
                 item["stages"].append(output)
                 previous.append(output)
+                progress = int((len(item["stages"]) / max(1, len(plan["stages"]))) * 100)
+                task_manager.progress(
+                    task_record["id"],
+                    min(progress, 99),
+                    "Completed: " + role_name,
+                )
+                self.store.save(item)
             item["status"] = "completed"
             item["finished_at"] = int(time.time())
             self.store.save(item)
