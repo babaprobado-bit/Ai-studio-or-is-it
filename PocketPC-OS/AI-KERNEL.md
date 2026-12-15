@@ -34,14 +34,12 @@ This first OS orchestrator uses the currently configured model adapter for each 
 
 ## Model provider pool v0.1
 
-The kernel can expose Ollama local models plus up to 12 configured OpenAI-compatible providers. Configure provider IDs in `POCKETPC_PROVIDER_IDS` (comma-separated), then define for each ID:
+The kernel exposes Ollama local models plus the AI Studio free-model provider pool. Configure `POCKETPC_PROVIDER_IDS` with provider IDs from this allowlist: `gemini,groq,openrouter,nvidia,zai,merkium,requesty,apinex`. For each enabled provider define only:
 
-- `POCKETPC_PROVIDER_<ID>_BASE_URL` (HTTPS; plain HTTP is allowed only for localhost)
 - `POCKETPC_PROVIDER_<ID>_API_KEY`
 - `POCKETPC_PROVIDER_<ID>_MODEL`
-- Optional `_NAME`, `_CAPABILITIES`, and `_PRIORITY`
 
-The legacy `POCKETPC_OPENAI_*` variables remain supported. `GET /v1/providers` and `GET /v1/models` list provider metadata but never return keys or base URLs. Agent roles get a primary and a backup provider assignment from the configured pool. Backup calls are attempted only when `POCKETPC_ALLOW_PROVIDER_FAILOVER=1`; it defaults to off. Configure secrets through a protected systemd EnvironmentFile at `/etc/pocketpc-ai/providers.env` (the unit loads it automatically when present). Keep it root-owned and mode 0600; never put keys in source code or chat messages.
+Optional `_NAME` and `_PRIORITY` are supported. Endpoints and API styles are fixed in code; custom base URLs are ignored. Gemini uses its native `generateContent` adapter, while the other listed providers use their OpenAI-compatible chat endpoint. Model IDs must exactly match the provider-specific AI Studio free-model allowlist; OpenRouter accepts only `openrouter/free` or `:free` IDs, and APInex only `free/*`. Paid/unknown providers and models are ignored. The previous generic `POCKETPC_OPENAI_*` path is disabled. `GET /v1/providers` and `GET /v1/models` list provider metadata but never return keys or endpoints. Agent roles get primary and backup provider assignments from this pool. Backup calls are attempted only when `POCKETPC_ALLOW_PROVIDER_FAILOVER=1`; it defaults to off. Configure secrets through the root-owned mode-0600 systemd EnvironmentFile at `/etc/pocketpc-ai/providers.env`; never put keys in source code or chat messages.
 
 The Android/desktop AI Studio credential vault is not yet automatically synchronized to this OS provider pool.
 
@@ -90,3 +88,8 @@ The local HTTP endpoint implements the 2026-07-28 stateless lifecycle through `s
 
 
 The MCP test suite also exercises the HTTP boundary directly: loopback-only peer checks, Origin rejection, required Accept types, method/name header matching, and per-request protocol metadata matching. Unsupported methods return HTTP 404 and unsupported protocol revisions return HTTP 400 with a JSON-RPC error.
+
+
+### Free model policy carried over from AI Studio
+
+The OS allowlist mirrors `AI-Studio/src/free-api-providers.js` as checked in on this branch: Gemini, Groq, OpenRouter Free, NVIDIA NIM Developer, Z.ai Flash, Merkium, Requesty Free, and APInex Free. It deliberately does not accept OpenAI, Anthropic, DeepSeek, Hugging Face, arbitrary custom endpoints, or other unverified models. The provider catalog is a snapshot and may require updates when free-plan model IDs or quotas change.

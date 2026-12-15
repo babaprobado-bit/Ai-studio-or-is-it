@@ -12,8 +12,6 @@ from urllib.request import Request,urlopen
 from urllib.error import URLError,HTTPError
 HOST="127.0.0.1";PORT=int(os.getenv("POCKETPC_AI_PORT","8765"))
 OLLAMA=os.getenv("POCKETPC_OLLAMA_URL","http://127.0.0.1:11434").rstrip("/")
-REMOTE=os.getenv("POCKETPC_OPENAI_BASE_URL","").rstrip("/");KEY=os.getenv("POCKETPC_OPENAI_API_KEY","")
-REMOTE_MODEL=os.getenv("POCKETPC_OPENAI_MODEL","");FALLBACK=os.getenv("POCKETPC_ALLOW_REMOTE_FALLBACK","0")=="1"
 MEMORY=Path(os.getenv("POCKETPC_AI_MEMORY_FILE","/var/lib/pocketpc-ai/memory.json"))
 APPROVALS=Path(os.getenv("POCKETPC_AI_APPROVALS_FILE",str(MEMORY.with_name("approvals.json"))))
 AGENT_RUNS=Path(os.getenv("POCKETPC_AI_RUNS_FILE",str(MEMORY.with_name("agent-runs.json"))))
@@ -136,57 +134,76 @@ class ToolRegistry:
   return self.memory.list()
 class ModelRouter:
  ROLE_AFFINITY = {
-  "builder":["ollama","deepseek","nvidia","groq","zai","openai-compatible","openrouter"],
-  "tester":["groq","ollama","nvidia","zai","gemini","openai-compatible"],
-  "researcher":["gemini","openrouter","requesty","zai","nvidia","openai-compatible"],
-  "security":["nvidia","gemini","groq","ollama","zai","openai-compatible"],
-  "architect":["gemini","nvidia","zai","groq","openai-compatible","ollama"],
-  "reviewer":["anthropic","openai-compatible","gemini","nvidia","groq","ollama"],
+  "builder":["ollama","nvidia","groq","zai","gemini","requesty","openrouter","merkium","apinex"],
+  "tester":["groq","ollama","zai","nvidia","gemini","merkium"],
+  "researcher":["gemini","openrouter","requesty","zai","nvidia","merkium","apinex"],
+  "security":["nvidia","gemini","groq","ollama","zai","requesty"],
+  "architect":["gemini","nvidia","zai","groq","openrouter","ollama","merkium"],
+  "reviewer":["gemini","nvidia","groq","zai","openrouter","merkium","ollama"],
+ }
+ FREE_MODELS = {
+  "gemini":("gemini-3.8-flash","gemini-3.1-flash-lite-preview","gemini-3-flash-preview","gemini-2.5-flash-lite"),
+  "groq":("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b"),
+  "cloudflare":("@cf/zai-org/glm-4.7-flash","@cf/google/gemma-4-26b-a4b-it"),
+  "nvidia":("nvidia/nemotron-3.5-super-vl-120b-a12b","nvidia/nemotron-3.5-lightning-30b-a3b","z-ai/glm-5.3-flash"),
+  "zai":("glm-4.7-flash","glm-4.5-flash","glm-4.6v-flash"),
+  "merkium":("ganymede-1.1","pluto-1.2-flash","pluto-1.2-pro","ceres-1.0","ceres-1.0-pro","pluto-1.1-flash","pluto-1.1-pro"),
+  "requesty":("i-ling-3.1-flash","nemotron-3.5-lightning-30b-a3b","muse-glimmer-30b","nemotron-3-nano-omni-30b-a3b-reasoning","nemotron-3-ultra-550b-a55b","leanstral-1-5","gemma-4-31b-it","nemotron-3-nano-30b-a3b"),
+ }
+ REMOTE_CONFIG = {
+  "gemini":{"name":"Google Gemini","base_url":"https://generativelanguage.googleapis.com/v1beta/models","style":"gemini","access":"free-tier"},
+  "groq":{"name":"Groq","base_url":"https://api.groq.com/openai/v1","style":"openai","access":"free-tier"},
+  "openrouter":{"name":"OpenRouter Free","base_url":"https://openrouter.ai/api/v1","style":"openai","access":"free-models"},
+  "nvidia":{"name":"NVIDIA NIM Developer","base_url":"https://integrate.api.nvidia.com/v1","style":"openai","access":"developer-access"},
+  "zai":{"name":"Z.ai / GLM Flash","base_url":"https://api.z.ai/api/paas/v4","style":"openai","access":"free-models"},
+  "merkium":{"name":"Merkium","base_url":"https://chat.merkium.nl/api/v1","style":"openai","access":"permanent-free"},
+  "requesty":{"name":"Requesty Free Models","base_url":"https://router.requesty.ai/v1","style":"openai","access":"free-plan"},
+  "apinex":{"name":"APInex Free Gateway","base_url":"https://api.apinex.bond/v1","style":"openai","access":"free-models"},
  }
  def __init__(self):
   self.allow_failover=os.getenv("POCKETPC_ALLOW_PROVIDER_FAILOVER","0")=="1"
-  self.allow_remote_fallback=FALLBACK
  @staticmethod
  def priority(value):
   try:return max(0,min(100,int(value)))
   except (TypeError,ValueError):return 50
+ @classmethod
+ def is_free_model(cls,provider,model):
+  ident=str(provider or "").strip().lower()
+  value=str(model or "").strip()
+  if not value:return False
+  if ident=="openrouter":
+   normalized=value.lower()
+   return normalized=="openrouter/free" or normalized.endswith(":free")
+  if ident=="apinex":
+   return bool(re.fullmatch(r"free/[a-z0-9][a-z0-9._-]{0,130}",value,re.I))
+  return value in cls.FREE_MODELS.get(ident,())
  def local_models(self):
   try:
    d=http_json(OLLAMA+"/api/tags",timeout=3)
-   return [{"id":x["name"],"provider":"ollama","name":"Ollama","local":True,"priority":100,"capabilities":["chat","code"]} for x in d.get("models",[]) if isinstance(x,dict) and x.get("name")]
+   return [{"id":x["name"],"provider":"ollama","name":"Ollama","local":True,"priority":100,"capabilities":["chat","code"],"access":"local"} for x in d.get("models",[]) if isinstance(x,dict) and x.get("name")]
   except (OSError,ValueError,HTTPError,URLError):return []
  def remote_providers(self):
   out=[]
   ids=[x.strip().lower() for x in os.getenv("POCKETPC_PROVIDER_IDS","").split(",") if x.strip()]
-  for ident in ids[:12]:
-   if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}",ident):continue
+  for ident in dict.fromkeys(ids):
+   config=self.REMOTE_CONFIG.get(ident)
+   if not config:continue
    prefix="POCKETPC_PROVIDER_"+re.sub(r"[^A-Z0-9]","_",ident.upper())
-   base=os.getenv(prefix+"_BASE_URL","").strip().rstrip("/")
    key=os.getenv(prefix+"_API_KEY","").strip()
    model=os.getenv(prefix+"_MODEL","").strip()
-   if not base or not key or not model:continue
-   try:
-    from urllib.parse import urlsplit
-    parsed=urlsplit(base)
-    local=parsed.hostname in ("localhost","127.0.0.1","::1")
-    if parsed.scheme!="https" and not (parsed.scheme=="http" and local):continue
-    if not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment:continue
-   except ValueError:continue
-   if base.endswith("/chat/completions"):base=base[:-len("/chat/completions")]
+   if not key or not self.is_free_model(ident,model):continue
    out.append({
-    "id":model,"provider":ident,
-    "name":os.getenv(prefix+"_NAME",ident)[:80],
-    "base_url":base,"api_key":key,"local":False,
+    "id":model,"provider":ident,"name":str(os.getenv(prefix+"_NAME",config["name"]))[:80],
+    "base_url":config["base_url"],"api_key":key,"style":config["style"],
+    "local":False,"access":config["access"],
     "priority":self.priority(os.getenv(prefix+"_PRIORITY","50")),
-    "capabilities":[x.strip() for x in os.getenv(prefix+"_CAPABILITIES","chat").split(",") if x.strip()][:8]
+    "capabilities":["chat"]
    })
-  if REMOTE and KEY and REMOTE_MODEL:
-   out.append({"id":REMOTE_MODEL,"provider":"openai-compatible","name":"OpenAI-compatible","base_url":REMOTE,"api_key":KEY,"local":False,"priority":40,"capabilities":["chat"]})
   return out
  def models(self):
   local=self.local_models()
   remote=self.remote_providers()
-  return local+[{k:v for k,v in x.items() if k!="api_key" and k!="base_url"} for x in remote]
+  return local+[{k:v for k,v in x.items() if k not in ("api_key","base_url")} for x in remote]
  def provider_candidates(self,role):
   all_models=self.models()
   affinity=self.ROLE_AFFINITY.get(role,self.ROLE_AFFINITY["reviewer"])
@@ -210,20 +227,40 @@ class ModelRouter:
     try:
      d=http_json(OLLAMA+"/api/chat",{"model":chosen["id"],"messages":messages,"stream":False,"options":{"num_predict":2048}})
      return {"provider":"ollama","model":chosen["id"],"content":str(d.get("message",{}).get("content",""))}
-    except (OSError,ValueError,HTTPError,URLError):
-     if not self.allow_remote_fallback:raise RuntimeError("Local model failed; remote fallback disabled")
-   elif provider_id=="ollama":
-    raise RuntimeError("Requested Ollama model is not available")
-   if provider_id=="ollama" and not self.allow_remote_fallback:
-    raise RuntimeError("Ollama is unavailable; remote fallback disabled")
+    except (OSError,ValueError,HTTPError,URLError) as exc:
+     raise RuntimeError("Local Ollama model failed; no silent cloud fallback is allowed") from exc
+   if provider_id=="ollama":raise RuntimeError("Requested Ollama model is not available")
   remote=self.remote_providers()
   chosen=next((x for x in remote if x["provider"]==provider_id and (not model or x["id"]==model)),None) if provider_id else next((x for x in remote if x["id"]==model),None) if model else (remote[0] if remote else None)
   if chosen:
-   d=http_json(chosen["base_url"]+"/chat/completions",{"model":chosen["id"],"messages":messages,"max_tokens":2048},{"Authorization":"Bearer "+chosen["api_key"]})
-   c=d.get("choices",[])
-   return {"provider":chosen["provider"],"model":chosen["id"],"content":str(c[0].get("message",{}).get("content","") if c else "")}
-  if provider_id:raise RuntimeError("Requested provider/model is not configured")
-  raise RuntimeError("No model configured; start Ollama or configure an explicit provider")
+   if chosen["style"]=="gemini":
+    from urllib.parse import quote
+    system_prompt="\n".join(str(x.get("content","")) for x in messages if x.get("role")=="system")
+    contents=[]
+    for item in messages:
+     role=item.get("role")
+     if role not in ("user","assistant"):continue
+     mapped="model" if role=="assistant" else "user"
+     parts=[{"text":str(item.get("content",""))}]
+     if contents and contents[-1]["role"]==mapped:contents[-1]["parts"].extend(parts)
+     else:contents.append({"role":mapped,"parts":parts})
+    payload={"contents":contents,"generationConfig":{"temperature":0.4,"maxOutputTokens":2048}}
+    if system_prompt:payload["systemInstruction"]={"parts":[{"text":system_prompt[:12000]}]}
+    endpoint=chosen["base_url"]+"/"+quote(chosen["id"],safe="")+":generateContent"
+    response=http_json(endpoint,payload,{"x-goog-api-key":chosen["api_key"]})
+    parts=response.get("candidates",[{}])[0].get("content",{}).get("parts",[])
+    content="\n".join(str(x.get("text","")) for x in parts if isinstance(x,dict) and x.get("text"))
+    if not content:raise RuntimeError(str(response.get("promptFeedback",{}).get("blockReason","Gemini returned no text"))[:180])
+    return {"provider":chosen["provider"],"model":chosen["id"],"content":content}
+   payload={"model":chosen["id"],"messages":messages,"max_tokens":2048}
+   response=http_json(chosen["base_url"]+"/chat/completions",payload,{"Authorization":"Bearer "+chosen["api_key"]})
+   choices=response.get("choices",[])
+   content=choices[0].get("message",{}).get("content","") if choices else ""
+   if isinstance(content,list):content="\n".join(str(x.get("text","")) for x in content if isinstance(x,dict) and x.get("text"))
+   if not str(content).strip():raise RuntimeError("Provider returned no text")
+   return {"provider":chosen["provider"],"model":chosen["id"],"content":str(content)}
+  if provider_id:raise RuntimeError("Requested free provider/model is not configured or not on the free model allowlist")
+  raise RuntimeError("No local model or allowlisted free API provider configured")
 memory=MemoryManager(MEMORY);tasks=TaskManager(TASKS_FILE);router=ModelRouter();model_manager=ModelManager(OLLAMA,tasks);registry=ToolRegistry(memory);approvals=ApprovalManager(APPROVALS);agent_store=AgentRunStore(AGENT_RUNS);agent_orchestrator=AgentOrchestrator(agent_store);mcp=MCPBridge(memory,tasks,model_manager,agent_store,approvals)
 def execute_approved_action(name,args):
  if name=="memory.save":return memory.save(args["title"],args["content"],True)
