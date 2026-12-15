@@ -384,7 +384,9 @@ class API(BaseHTTPRequestHandler):
    elif self.path=="/v1/agents/plan":
     self.send_data(200,{"plan":agent_orchestrator.plan(d.get("task",""))})
    elif self.path=="/v1/agents/run":
-    self.send_data(200,{"run":agent_orchestrator.run(d.get("task",""),router,tasks)})
+    task_text=str(d.get("task",""))
+    memory_rows=memory.search(task_text,d.get("memory_limit",5)) if d.get("use_memory") is True else []
+    self.send_data(200,{"run":agent_orchestrator.run(task_text,router,tasks,memory_rows)})
    elif self.path=="/v1/approvals":
     row=approvals.propose(d.get("tool"),d.get("arguments",{}),d.get("description",""),d.get("source","agent"));self.send_data(201,{"approval":row})
    elif self.path.startswith("/v1/approvals/"):

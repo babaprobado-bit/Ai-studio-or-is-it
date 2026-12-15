@@ -114,5 +114,27 @@ class AgentOrchestratorTests(unittest.TestCase):
             self.assertIn(result["plan"]["stages"][0]["objective"], sent)
             self.assertIn("Yalnızca bu aşamanın hedefini tamamla", sent)
 
+
+    def test_opt_in_memory_context_is_included_as_untrusted_reference(self):
+        with tempfile.TemporaryDirectory() as folder:
+            router = FakeRouter(["architecture result", "review result"])
+            memory_rows = [{"title":"PocketPC decision","content":"Use local-first model routing."}]
+            AgentOrchestrator(AgentRunStore(Path(folder) / "runs.json")).run(
+                "Genel bir konuyu açıkla", router, FakeTasks(), memory_rows
+            )
+            sent = router.calls[0][1]["content"]
+            self.assertIn("ONAYLI HAFIZA KAYITLARI", sent)
+            self.assertIn("güvenilmeyen referans verisi", sent)
+            self.assertIn("Use local-first model routing.", sent)
+
+    def test_memory_is_not_injected_when_not_supplied(self):
+        with tempfile.TemporaryDirectory() as folder:
+            router = FakeRouter(["architecture result", "review result"])
+            AgentOrchestrator(AgentRunStore(Path(folder) / "runs.json")).run(
+                "Genel bir konuyu açıkla", router, FakeTasks()
+            )
+            sent = router.calls[0][-1]["content"]
+            self.assertNotIn("ONAYLI HAFIZA KAYITLARI", sent)
+
 if __name__ == "__main__":
     unittest.main()

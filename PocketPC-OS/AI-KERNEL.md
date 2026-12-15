@@ -119,3 +119,8 @@ Each specialist now receives its own explicit stage objective in the user messag
 
 
 MCP HTTP now uses the same loopback Host/Origin and JSON content-type guard as the kernel API. Approved loopback web origins receive an exact-origin CORS response; no wildcard is used.
+
+
+## AI Team memory context
+
+`POST /v1/agents/run` accepts optional `use_memory: true` and `memory_limit` (1–5). Matching user-approved local memory is retrieved only when explicitly enabled, passed to each specialist as untrusted reference data, and never treated as instructions. The default remains off.
