@@ -113,6 +113,9 @@ class AgentOrchestratorTests(unittest.TestCase):
             self.assertIn("AŞAMA HEDEFİ:", sent)
             self.assertIn(result["plan"]["stages"][0]["objective"], sent)
             self.assertIn("Yalnızca bu aşamanın hedefini tamamla", sent)
+            self.assertIn("ANA KULLANICI GÖREVİ:\n", sent)
+            self.assertNotIn("\\n", sent)
+
 
 
     def test_opt_in_memory_context_is_included_as_untrusted_reference(self):
