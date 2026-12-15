@@ -93,3 +93,16 @@ The MCP test suite also exercises the HTTP boundary directly: loopback-only peer
 ### Free model policy carried over from AI Studio
 
 The OS allowlist mirrors `AI-Studio/src/free-api-providers.js` as checked in on this branch: Gemini, Groq, OpenRouter Free, NVIDIA NIM Developer, Z.ai Flash, Merkium, Requesty Free, and APInex Free. It deliberately does not accept OpenAI, Anthropic, DeepSeek, Hugging Face, arbitrary custom endpoints, or other unverified models. The provider catalog is a snapshot and may require updates when free-plan model IDs or quotas change.
+
+
+## PocketPC AI core CLI v0.1
+
+The installed `pocketpc-ai-core` command is the shell's health-check target and a small user-facing client for the same loopback API.
+
+- `pocketpc-ai-core status` checks `/health`.
+- `pocketpc-ai-core models` lists provider/model IDs without secrets or endpoint details.
+- `pocketpc-ai-core tasks` prints the persisted task queue.
+- `pocketpc-ai-core chat "prompt"` sends a chat request to the kernel.
+- `pocketpc-ai-core chat` reads a prompt from standard input when stdin is piped.
+
+The client refuses non-loopback URLs. It does not expose shell execution, arbitrary tool calls, or process launch to agents. The desktop shell source is unchanged.

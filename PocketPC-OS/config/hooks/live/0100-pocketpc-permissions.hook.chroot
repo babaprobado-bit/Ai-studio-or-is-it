@@ -8,6 +8,11 @@ install -d -m 0755 /etc/skel/.config/openbox
 chmod 0755 /usr/local/bin/pocketpc-shell
 chmod 0644 /usr/local/share/pocketpc/pocketpc_shell.py
 chmod 0644 /usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py
+chmod 0644 /usr/local/lib/pocketpc-ai/pocketpc_agent_security.py
+chmod 0644 /usr/local/lib/pocketpc-ai/pocketpc_agent_orchestrator.py
+chmod 0644 /usr/local/lib/pocketpc-ai/pocketpc_model_manager.py
+chmod 0644 /usr/local/lib/pocketpc-ai/pocketpc_mcp_server.py
+chmod 0755 /usr/local/bin/pocketpc-ai-core
 chmod 0755 /etc/skel/.config/openbox/autostart
 ln -sfn ../pocketpc-ai-kernel.service /etc/systemd/system/multi-user.target.wants/pocketpc-ai-kernel.service
 

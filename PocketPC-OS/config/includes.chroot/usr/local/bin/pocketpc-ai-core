@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""PocketPC AI Kernel command-line client. It talks only to the loopback API."""
+import argparse
+import json
+import os
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+DEFAULT_URL = "http://127.0.0.1:8765"
+
+def validate_base_url(value):
+    raw = str(value or DEFAULT_URL).strip().rstrip("/")
+    try:
+        parsed = urlsplit(raw)
+        port = parsed.port or (80 if parsed.scheme == "http" else 443)
+    except ValueError as exc:
+        raise ValueError("Invalid PocketPC AI URL") from exc
+    if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError("PocketPC AI CLI accepts only a loopback HTTP URL")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path not in ("", "/"):
+        raise ValueError("PocketPC AI URL cannot contain credentials, path, query, or fragment")
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid PocketPC AI port")
+    return "http://" + ("[::1]" if parsed.hostname == "::1" else parsed.hostname) + ":" + str(port)
+
+def request_json(base_url, path, payload=None, timeout=8):
+    if not path.startswith("/") or path.startswith("//"):
+        raise ValueError("Invalid API path")
+    url = base_url + path
+    data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = Request(
+        url,
+        data=data,
+        method="GET" if payload is None else "POST",
+        headers={"Accept": "application/json", "Content-Type": "application/json"},
+    )
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read(1024 * 1024).decode("utf-8"))
+    except HTTPError as exc:
+        try:
+            detail = json.loads(exc.read(65536).decode("utf-8")).get("error", exc.reason)
+        except Exception:
+            detail = exc.reason
+        raise RuntimeError("PocketPC AI returned HTTP " + str(exc.code) + ": " + str(detail)) from exc
+    except URLError as exc:
+        raise RuntimeError("PocketPC AI Kernel is unreachable at " + base_url) from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("PocketPC AI returned invalid JSON") from exc
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="pocketpc-ai-core", description="PocketPC AI Kernel CLI")
+    parser.add_argument("--url", default=os.getenv("POCKETPC_AI_URL", DEFAULT_URL),
+                        help="Loopback kernel URL (default: %(default)s)")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("status", help="Check kernel health")
+    sub.add_parser("models", help="List installed and configured models")
+    sub.add_parser("tasks", help="List persisted tasks")
+    chat = sub.add_parser("chat", help="Send a prompt to the kernel")
+    chat.add_argument("prompt", nargs="*", help="Prompt text; stdin is used when omitted")
+    chat.add_argument("--provider", default="")
+    chat.add_argument("--model", default="")
+    return parser
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        base_url = validate_base_url(args.url)
+        if args.command == "status":
+            result = request_json(base_url, "/health")
+            print("PocketPC AI Kernel: " + ("ONLINE" if result.get("ok") else "NOT READY"))
+            print("Service: " + str(result.get("service", "unknown")))
+            print("Version: " + str(result.get("version", "unknown")))
+            return 0 if result.get("ok") else 1
+        if args.command == "models":
+            result = request_json(base_url, "/v1/models")
+            for model in result.get("models", []):
+                print("{provider:16} {id}".format(
+                    provider=str(model.get("provider", "unknown")),
+                    id=str(model.get("id", "")),
+                ))
+            return 0
+        if args.command == "tasks":
+            result = request_json(base_url, "/v1/tasks")
+            print(json.dumps(result.get("tasks", []), ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "chat":
+            prompt = " ".join(args.prompt).strip()
+            if not prompt and not sys.stdin.isatty():
+                prompt = sys.stdin.read(12001).strip()
+            if not prompt or len(prompt) > 12000:
+                raise ValueError("Prompt must contain 1 to 12000 characters")
+            result = request_json(base_url, "/v1/chat", {
+                "prompt": prompt,
+                "provider": args.provider,
+                "model": args.model,
+            }, timeout=90)
+            print(str(result.get("content", "")))
+            return 0
+        parser.error("Unsupported command")
+    except (ValueError, RuntimeError) as exc:
+        print("pocketpc-ai-core: " + str(exc), file=sys.stderr)
+        return 2
+
+if __name__ == "__main__":
+    raise SystemExit(main())
