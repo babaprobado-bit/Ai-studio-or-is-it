@@ -27,6 +27,8 @@ class PocketPCShell(tk.Tk):
         self.geometry("1240x800")
         self.minsize(900, 620)
         self.ai_window = None
+        self.shield_window = None
+        self.shield_rows = {}
         self.ai_history = []
         self.ai_chat_models = {}
         self.ai_catalog = {}
@@ -113,6 +115,9 @@ class PocketPCShell(tk.Tk):
         )
         self.button(side, "⌂   Overview", self.show_overview).pack(fill=tk.X, pady=3)
         self.button(side, "✳   AI Workspace", self.open_ai_studio, True).pack(
+            fill=tk.X, pady=3
+        )
+        self.button(side, "⬡   AgentShield", self.open_agent_shield).pack(
             fill=tk.X, pady=3
         )
         self.button(
@@ -213,9 +218,8 @@ class PocketPCShell(tk.Tk):
         )
         self.card(
             grid, 1, 1, "⬡", "AgentShield",
-            "Permission checks, approvals and action history.",
-            lambda: self.module("pocketpc-agent-center", "AgentShield",
-                                "agent-kernel milestone"), AMBER
+            "Review proposals, approve them, then apply separately.",
+            self.open_agent_shield, AMBER
         )
 
         lower = tk.Frame(self.body, bg=BG)
@@ -338,6 +342,260 @@ class PocketPCShell(tk.Tk):
                 "Session: live (runtime changes are temporary)"
             )
         self.after(10000, self.refresh_status)
+
+    def agent_shield_open(self):
+        return self.shield_window is not None and self.shield_window.winfo_exists()
+
+    def close_agent_shield(self):
+        if self.agent_shield_open():
+            self.shield_window.destroy()
+        self.shield_window = None
+        self.shield_rows = {}
+
+    def open_agent_shield(self):
+        if self.agent_shield_open():
+            self.shield_window.deiconify()
+            self.shield_window.lift()
+            self.refresh_agent_shield()
+            return
+
+        win = tk.Toplevel(self)
+        self.shield_window = win
+        win.title("PocketPC · AgentShield")
+        win.configure(bg=BG)
+        win.geometry("960x680")
+        win.minsize(760, 540)
+        win.protocol("WM_DELETE_WINDOW", self.close_agent_shield)
+
+        style = ttk.Style(win)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure(
+            "Pocket.Treeview", background=ALT, fieldbackground=ALT,
+            foreground=TEXT, rowheight=30, bordercolor=LINE,
+            lightcolor=LINE, darkcolor=LINE
+        )
+        style.map(
+            "Pocket.Treeview",
+            background=[("selected", "#34305c")],
+            foreground=[("selected", "#ffffff")]
+        )
+        style.configure(
+            "Pocket.Treeview.Heading", background=PANEL,
+            foreground=CYAN, relief=tk.FLAT
+        )
+
+        header = tk.Frame(win, bg=BG, padx=22, pady=18)
+        header.pack(fill=tk.X)
+        self.label(header, "POCKETPC / SECURITY CENTER", 9, CYAN, True).pack(anchor="w")
+        self.label(header, "AgentShield", 24, TEXT, True).pack(
+            anchor="w", pady=(4, 0)
+        )
+        self.shield_status = self.label(
+            header, "Loading approval ledger…", 9, AMBER, True
+        )
+        self.shield_status.pack(anchor="w", pady=(6, 0))
+
+        body = tk.Frame(win, bg=BG, padx=22)
+        body.pack(fill=tk.BOTH, expand=True)
+        self.label(body, "ACTION PROPOSALS", 8, CYAN, True).pack(anchor="w")
+        columns = ("title", "action", "source", "status")
+        self.shield_tree = ttk.Treeview(
+            body, columns=columns, show="headings", height=8,
+            style="Pocket.Treeview", selectmode="browse"
+        )
+        for name, heading, width in (
+            ("title", "Proposal", 300),
+            ("action", "Allowed action", 150),
+            ("source", "Source", 120),
+            ("status", "Status", 110),
+        ):
+            self.shield_tree.heading(name, text=heading)
+            self.shield_tree.column(name, width=width, minwidth=85, anchor=tk.W)
+        self.shield_tree.pack(fill=tk.X, pady=(6, 12))
+        self.shield_tree.bind("<<TreeviewSelect>>", self.on_agent_shield_select)
+
+        self.label(body, "SELECTED PROPOSAL", 8, CYAN, True).pack(anchor="w")
+        detail_frame = tk.Frame(
+            body, bg=PANEL, highlightthickness=1,
+            highlightbackground=LINE
+        )
+        detail_frame.pack(fill=tk.BOTH, expand=True, pady=(6, 12))
+        self.shield_detail = scrolledtext.ScrolledText(
+            detail_frame, wrap=tk.WORD, state=tk.DISABLED,
+            bg="#0d1527", fg=TEXT, insertbackground=TEXT,
+            relief=tk.FLAT, borderwidth=0, padx=14, pady=12,
+            font=("DejaVu Sans", 9)
+        )
+        self.shield_detail.pack(fill=tk.BOTH, expand=True)
+
+        footer = tk.Frame(win, bg=BG, padx=22, pady=12)
+        footer.pack(fill=tk.X)
+        self.shield_approve_button = self.button(
+            footer, "Approve proposal", self.approve_agent_proposal, True
+        )
+        self.shield_approve_button.pack(side=tk.LEFT, padx=(0, 8))
+        self.shield_apply_button = self.button(
+            footer, "Apply approved action", self.apply_agent_proposal
+        )
+        self.shield_apply_button.pack(side=tk.LEFT, padx=8)
+        self.button(footer, "Refresh", self.refresh_agent_shield).pack(
+            side=tk.RIGHT
+        )
+        self.label(
+            win,
+            "Two separate confirmations. Only allowlisted memory.save is available; no shell or terminal actions.",
+            8, MUTED
+        ).pack(anchor="w", padx=24, pady=(0, 12))
+        self.refresh_agent_shield()
+
+    def on_agent_shield_select(self, _event=None):
+        if not self.agent_shield_open():
+            return
+        selected = self.shield_tree.selection()
+        row = self.shield_rows.get(selected[0]) if selected else None
+        self.shield_detail.configure(state=tk.NORMAL)
+        self.shield_detail.delete("1.0", tk.END)
+        if row:
+            arguments = row.get("arguments", {})
+            findings = row.get("shield", {}).get("findings", [])
+            details = [
+                "Status: " + str(row.get("status", "unknown")),
+                "Action: " + str(row.get("action", "")),
+                "Source: " + str(row.get("source", "")),
+                "",
+                "Description:",
+                str(row.get("description", "")) or "(No description)",
+                "",
+                "Proposed memory title:",
+                str(arguments.get("title", "")),
+                "",
+                "Proposed memory content:",
+                str(arguments.get("content", "")),
+                "",
+                "AgentShield findings:",
+                json.dumps(findings, ensure_ascii=False) if findings else "None",
+            ]
+            self.shield_detail.insert(tk.END, "\n".join(details))
+        else:
+            self.shield_detail.insert(
+                tk.END, "Select a proposal to inspect its details."
+            )
+        self.shield_detail.configure(state=tk.DISABLED)
+        status = row.get("status") if row else None
+        self.shield_approve_button.configure(
+            state=tk.NORMAL if status == "pending" else tk.DISABLED
+        )
+        self.shield_apply_button.configure(
+            state=tk.NORMAL if status == "approved" else tk.DISABLED
+        )
+
+    def refresh_agent_shield(self):
+        if not self.agent_shield_open():
+            return
+        try:
+            rows = self.api_request("/v1/approvals", timeout=5).get(
+                "approvals", []
+            )
+            self.shield_rows = {
+                str(row["id"]): row for row in rows
+                if isinstance(row, dict) and isinstance(row.get("id"), str)
+            }
+            for item in self.shield_tree.get_children():
+                self.shield_tree.delete(item)
+            for ident, row in self.shield_rows.items():
+                args = row.get("arguments", {})
+                title = str(args.get("title", row.get("description", "Proposal")))[:100]
+                self.shield_tree.insert(
+                    "", tk.END, iid=ident,
+                    values=(
+                        title, str(row.get("action", "")),
+                        str(row.get("source", "")), str(row.get("status", "unknown"))
+                    )
+                )
+            count = len(self.shield_rows)
+            self.shield_status.config(
+                text=f"Kernel online · {count} proposal(s) in the approval ledger",
+                fg=GREEN if count else MUTED
+            )
+            children = self.shield_tree.get_children()
+            if children:
+                self.shield_tree.selection_set(children[0])
+                self.on_agent_shield_select()
+            else:
+                self.on_agent_shield_select()
+        except (RuntimeError, OSError, ValueError, TypeError) as exc:
+            self.shield_status.config(
+                text="AgentShield unavailable · " + str(exc)[:110], fg=RED
+            )
+            self.shield_rows = {}
+            for item in self.shield_tree.get_children():
+                self.shield_tree.delete(item)
+            self.on_agent_shield_select()
+
+    def selected_agent_proposal(self):
+        if not self.agent_shield_open():
+            return None
+        selected = self.shield_tree.selection()
+        if not selected:
+            return None
+        ident = selected[0]
+        if (len(ident) != 17 or not ident.startswith("appr-")
+                or any(char not in "0123456789abcdef" for char in ident[5:])):
+            raise ValueError("Invalid approval record identifier")
+        return self.shield_rows.get(ident)
+
+    def approve_agent_proposal(self):
+        try:
+            row = self.selected_agent_proposal()
+            if not row or row.get("status") != "pending":
+                return
+            title = str(row.get("arguments", {}).get("title", "this proposal"))
+            if not messagebox.askyesno(
+                "Approve AgentShield proposal",
+                f"Approve “{title}”?\n\n"
+                "This only records approval. It does not apply the action."
+            ):
+                return
+            self.api_request(
+                f"/v1/approvals/{row['id']}/approve",
+                {"confirm": True}, timeout=8
+            )
+            self.refresh_agent_shield()
+            self.shield_status.config(
+                text="Proposal approved. Applying it is a separate action.",
+                fg=GREEN
+            )
+        except (RuntimeError, OSError, ValueError, TypeError) as exc:
+            messagebox.showerror("AgentShield approval failed", str(exc))
+
+    def apply_agent_proposal(self):
+        try:
+            row = self.selected_agent_proposal()
+            if not row or row.get("status") != "approved":
+                return
+            args = row.get("arguments", {})
+            title = str(args.get("title", "approved action"))
+            if not messagebox.askyesno(
+                "Apply approved action",
+                f"Apply “{title}” now?\n\n"
+                "This performs the allowlisted local memory.save action."
+            ):
+                return
+            result = self.api_request(
+                f"/v1/approvals/{row['id']}/apply",
+                {"confirm": True}, timeout=15
+            )
+            self.refresh_agent_shield()
+            applied = result.get("approval", {}).get("status") == "applied"
+            self.shield_status.config(
+                text="Action applied successfully." if applied else "Apply request completed; inspect the ledger.",
+                fg=GREEN if applied else AMBER
+            )
+        except (RuntimeError, OSError, ValueError, TypeError) as exc:
+            messagebox.showerror("AgentShield apply failed", str(exc))
 
     def open_ai_studio(self):
         if self.ai_window is not None and self.ai_window.winfo_exists():
