@@ -90,6 +90,19 @@ class ModelManager:
                          name="pocketpc-gguf-download").start()
         return task
 
+    @staticmethod
+    def _download_progress(received, expected):
+        """Return honest progress; reserve the final 5% for validation."""
+        try:
+            total = max(0, int(expected or 0))
+        except (TypeError, ValueError):
+            total = 0
+        if total:
+            return min(95, max(0, int(max(0, received) * 95 / total)))
+        # Some mirrors omit Content-Length. Keep this estimate capped below
+        # completion and continue showing the downloaded byte count in detail.
+        return min(90, max(0, int(max(0, received) / (1024 * 1024 * 12))))
+
     def _download_worker(self, name, task_id):
         item = MODEL_CATALOG[name]
         target = self.model_dir / item["file"]
@@ -101,6 +114,10 @@ class ModelManager:
             request = Request(item["url"], headers={"User-Agent": "PocketPC-OS/0.2", "Accept": "application/octet-stream"})
             received = 0
             with urlopen(request, timeout=60) as response, part.open("wb") as output:
+                try:
+                    expected = int(response.headers.get("Content-Length", "0") or 0)
+                except (TypeError, ValueError):
+                    expected = 0
                 while True:
                     chunk = response.read(1024 * 1024)
                     if not chunk:
@@ -108,10 +125,16 @@ class ModelManager:
                     output.write(chunk)
                     digest.update(chunk)
                     received += len(chunk)
-                    self.tasks.progress(task_id, min(95, int(received / (1024 * 1024 * 12))),
-                                        "Downloaded " + str(received // (1024 * 1024)) + " MB")
+                    self.tasks.progress(
+                        task_id,
+                        self._download_progress(received, expected),
+                        "Downloaded " + str(received // (1024 * 1024)) + " MB"
+                    )
                 output.flush()
                 os.fsync(output.fileno())
+            self.tasks.progress(
+                task_id, 95, "Download complete; verifying SHA-256 and GGUF signature"
+            )
             if received < 1024 * 1024:
                 raise RuntimeError("Downloaded model is unexpectedly small")
             with part.open("rb") as stream:
