@@ -18,6 +18,11 @@ class ModelManagerTests(unittest.TestCase):
         self.assertTrue(all("url" not in row and "sha256" not in row for row in rows))
         self.assertTrue(all(row["id"] in models.MODEL_CATALOG for row in rows))
 
+    def test_download_progress_uses_content_length_and_reserves_verification(self):
+        self.assertEqual(models.ModelManager._download_progress(50, 100), 47)
+        self.assertEqual(models.ModelManager._download_progress(100, 100), 95)
+        self.assertLessEqual(models.ModelManager._download_progress(1024 * 1024 * 100, 0), 90)
+
     def test_download_requires_explicit_confirmation(self):
         manager = models.ModelManager(Mock(), model_dir=tempfile.mkdtemp())
         with self.assertRaises(PermissionError):
