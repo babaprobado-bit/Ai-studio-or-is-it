@@ -350,6 +350,21 @@ class PocketPCShell(tk.Tk):
         self.ai_window = win
         win.title("PocketPC · AI Studio")
         win.configure(bg=BG)
+        style = ttk.Style(win)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure(
+            "Pocket.TCombobox", fieldbackground=ALT, background=ALT,
+            foreground=TEXT, arrowcolor=TEXT, bordercolor=LINE,
+            lightcolor=LINE, darkcolor=LINE
+        )
+        style.map(
+            "Pocket.TCombobox",
+            fieldbackground=[("readonly", ALT)],
+            foreground=[("readonly", TEXT)]
+        )
         win.geometry("980x720")
         win.minsize(760, 560)
         win.protocol("WM_DELETE_WINDOW", self.close_ai_studio)
@@ -381,7 +396,7 @@ class PocketPCShell(tk.Tk):
         self.ai_model_var = tk.StringVar()
         self.ai_model_combo = ttk.Combobox(
             controls, textvariable=self.ai_model_var,
-            state="readonly", width=43
+            state="readonly", width=43, style="Pocket.TCombobox"
         )
         self.ai_model_combo.grid(row=1, column=0, sticky="ew", padx=(0, 10), pady=(5, 0))
         self.label(controls, "LOCAL MODEL CATALOG", 8, CYAN, True).grid(
@@ -390,7 +405,7 @@ class PocketPCShell(tk.Tk):
         self.ai_catalog_var = tk.StringVar()
         self.ai_catalog_combo = ttk.Combobox(
             controls, textvariable=self.ai_catalog_var,
-            state="readonly", width=38
+            state="readonly", width=38, style="Pocket.TCombobox"
         )
         self.ai_catalog_combo.grid(row=1, column=1, sticky="ew", padx=(0, 10), pady=(5, 0))
         self.button(controls, "Refresh", self.refresh_ai_models).grid(
@@ -659,7 +674,8 @@ class PocketPCShell(tk.Tk):
                     raise RuntimeError("The selected model returned an empty response")
                 self.after(0, lambda: self.finish_chat(reply, None))
             except Exception as exc:
-                self.after(0, lambda: self.finish_chat("", str(exc)))
+                error_text = str(exc)
+                self.after(0, lambda error_text=error_text: self.finish_chat("", error_text))
 
         threading.Thread(target=worker, name="pocketpc-ai-chat", daemon=True).start()
 
@@ -679,3 +695,4 @@ class PocketPCShell(tk.Tk):
 
 if __name__ == "__main__":
     PocketPCShell().mainloop()
+
