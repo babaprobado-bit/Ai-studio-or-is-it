@@ -3,7 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 LIB = Path(__file__).parents[1] / "config/includes.chroot/usr/local/lib/pocketpc-ai"
 import sys
@@ -97,3 +97,4 @@ class ModelManagerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
