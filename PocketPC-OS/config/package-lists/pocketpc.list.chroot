@@ -47,3 +47,9 @@ alsa-utils
 
 # Firmware
 firmware-linux
+
+# llama.cpp build/runtime
+libgomp1
+cmake
+build-essential
+git

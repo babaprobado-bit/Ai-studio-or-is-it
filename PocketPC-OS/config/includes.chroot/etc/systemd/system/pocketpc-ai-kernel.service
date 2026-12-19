@@ -8,6 +8,8 @@ StateDirectory=pocketpc-ai
 StateDirectoryMode=0700
 Environment=POCKETPC_AI_MEMORY_FILE=/var/lib/pocketpc-ai/memory.json
 Environment=POCKETPC_AI_PORT=8765
+Environment=POCKETPC_MODEL_DIR=/var/lib/pocketpc-ai/models
+Environment=POCKETPC_LLAMA_SERVER=/usr/local/bin/llama-server
 Environment=POCKETPC_AI_TASKS_FILE=/var/lib/pocketpc-ai/tasks.json
 EnvironmentFile=-/etc/pocketpc-ai/providers.env
 ExecStart=/usr/bin/python3 /usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py

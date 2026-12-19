@@ -97,5 +97,23 @@ class ModelRouterTests(unittest.TestCase):
             router.local_models=lambda:[]
             self.assertEqual(router.models(),[])
 
+    def test_local_models_are_exposed_as_llama_cpp(self):
+        manager = type("Manager", (), {"installed": lambda self: [{"id": "qwen2.5-0.5b-instruct-q4_k_m", "capabilities": ["chat"]}]})()
+        router = kernel.ModelRouter(manager)
+        rows = router.local_models()
+        self.assertEqual(rows[0]["provider"], "llama.cpp")
+        self.assertTrue(rows[0]["local"])
+
+    def test_local_model_failure_does_not_fall_back_to_cloud(self):
+        class BrokenLocal:
+            def installed(self):
+                return [{"id": "qwen2.5-0.5b-instruct-q4_k_m", "capabilities": ["chat"]}]
+            def chat(self, model, messages):
+                raise RuntimeError("local runtime unavailable")
+        router = kernel.ModelRouter(BrokenLocal())
+        router.remote_providers = lambda: self.fail("cloud fallback must not be attempted")
+        with self.assertRaisesRegex(RuntimeError, "no silent cloud fallback"):
+            router.chat([{"role": "user", "content": "test"}], "qwen2.5-0.5b-instruct-q4_k_m", "llama.cpp")
+
 if __name__ == "__main__":
     unittest.main()

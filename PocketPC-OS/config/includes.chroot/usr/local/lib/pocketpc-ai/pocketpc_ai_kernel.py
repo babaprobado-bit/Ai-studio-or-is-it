@@ -11,7 +11,6 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.request import Request,urlopen
 from urllib.error import URLError,HTTPError
 HOST="127.0.0.1";PORT=int(os.getenv("POCKETPC_AI_PORT","8765"))
-OLLAMA=os.getenv("POCKETPC_OLLAMA_URL","http://127.0.0.1:11434").rstrip("/")
 MEMORY=Path(os.getenv("POCKETPC_AI_MEMORY_FILE","/var/lib/pocketpc-ai/memory.json"))
 APPROVALS=Path(os.getenv("POCKETPC_AI_APPROVALS_FILE",str(MEMORY.with_name("approvals.json"))))
 AGENT_RUNS=Path(os.getenv("POCKETPC_AI_RUNS_FILE",str(MEMORY.with_name("agent-runs.json"))))
@@ -134,12 +133,12 @@ class ToolRegistry:
   return self.memory.list()
 class ModelRouter:
  ROLE_AFFINITY = {
-  "builder":["ollama","nvidia","groq","zai","gemini","requesty","openrouter","merkium","apinex"],
-  "tester":["groq","ollama","zai","nvidia","gemini","merkium"],
+  "builder":["llama.cpp","nvidia","groq","zai","gemini","requesty","openrouter","merkium","apinex"],
+  "tester":["groq","llama.cpp","zai","nvidia","gemini","merkium"],
   "researcher":["gemini","openrouter","requesty","zai","nvidia","merkium","apinex"],
-  "security":["nvidia","gemini","groq","ollama","zai","requesty"],
-  "architect":["gemini","nvidia","zai","groq","openrouter","ollama","merkium"],
-  "reviewer":["gemini","nvidia","groq","zai","openrouter","merkium","ollama"],
+  "security":["nvidia","gemini","groq","llama.cpp","zai","requesty"],
+  "architect":["gemini","nvidia","zai","groq","openrouter","llama.cpp","merkium"],
+  "reviewer":["gemini","nvidia","groq","zai","openrouter","merkium","llama.cpp"],
  }
  FREE_MODELS = {
   "gemini":("gemini-3.8-flash","gemini-3.1-flash-lite-preview","gemini-3-flash-preview","gemini-2.5-flash-lite"),
@@ -160,7 +159,8 @@ class ModelRouter:
   "requesty":{"name":"Requesty Free Models","base_url":"https://router.requesty.ai/v1","style":"openai","access":"free-plan"},
   "apinex":{"name":"APInex Free Gateway","base_url":"https://api.apinex.bond/v1","style":"openai","access":"free-models"},
  }
- def __init__(self):
+ def __init__(self,model_manager=None):
+  self.model_manager=model_manager
   self.allow_failover=os.getenv("POCKETPC_ALLOW_PROVIDER_FAILOVER","0")=="1"
  @staticmethod
  def priority(value):
@@ -178,10 +178,10 @@ class ModelRouter:
    return bool(re.fullmatch(r"free/[a-z0-9][a-z0-9._-]{0,130}",value,re.I))
   return value in cls.FREE_MODELS.get(ident,())
  def local_models(self):
-  try:
-   d=http_json(OLLAMA+"/api/tags",timeout=3)
-   return [{"id":x["name"],"provider":"ollama","name":"Ollama","local":True,"priority":100,"capabilities":["chat","code"],"access":"local"} for x in d.get("models",[]) if isinstance(x,dict) and x.get("name")]
-  except (OSError,ValueError,HTTPError,URLError):return []
+  if not self.model_manager:return []
+  return [{"id":x["id"],"provider":"llama.cpp","name":"llama.cpp","local":True,
+           "priority":100,"capabilities":x.get("capabilities",["chat"]),"access":"local"}
+          for x in self.model_manager.installed()]
  def remote_providers(self):
   out=[]
   ids=[x.strip().lower() for x in os.getenv("POCKETPC_PROVIDER_IDS","").split(",") if x.strip()]
@@ -220,16 +220,15 @@ class ModelRouter:
      selected[provider]=dict(item)
   return sorted(selected.values(),key=lambda x:(rank.get(x["provider"],99),-int(x.get("priority") or 0),x["provider"]))
  def chat(self,messages,model="",provider_id=""):
-  if provider_id=="ollama" or (not provider_id and (not model or any(x["id"]==model for x in self.local_models()))):
+  if provider_id=="llama.cpp" or (not provider_id and (not model or any(x["id"]==model for x in self.local_models()))):
    local=self.local_models()
    chosen=next((x for x in local if x["id"]==model),None) if model else (local[0] if local else None)
    if chosen:
     try:
-     d=http_json(OLLAMA+"/api/chat",{"model":chosen["id"],"messages":messages,"stream":False,"options":{"num_predict":2048}})
-     return {"provider":"ollama","model":chosen["id"],"content":str(d.get("message",{}).get("content",""))}
-    except (OSError,ValueError,HTTPError,URLError) as exc:
-     raise RuntimeError("Local Ollama model failed; no silent cloud fallback is allowed") from exc
-   if provider_id=="ollama":raise RuntimeError("Requested Ollama model is not available")
+     return self.model_manager.chat(chosen["id"],messages)
+    except (OSError,ValueError,HTTPError,URLError,RuntimeError) as exc:
+     raise RuntimeError("Local llama.cpp model failed; no silent cloud fallback is allowed") from exc
+   if provider_id=="llama.cpp":raise RuntimeError("Requested llama.cpp model is not installed")
   remote=self.remote_providers()
   chosen=next((x for x in remote if x["provider"]==provider_id and (not model or x["id"]==model)),None) if provider_id else next((x for x in remote if x["id"]==model),None) if model else (remote[0] if remote else None)
   if chosen:
@@ -261,7 +260,7 @@ class ModelRouter:
    return {"provider":chosen["provider"],"model":chosen["id"],"content":str(content)}
   if provider_id:raise RuntimeError("Requested free provider/model is not configured or not on the free model allowlist")
   raise RuntimeError("No local model or allowlisted free API provider configured")
-memory=MemoryManager(MEMORY);tasks=TaskManager(TASKS_FILE);router=ModelRouter();model_manager=ModelManager(OLLAMA,tasks);registry=ToolRegistry(memory);approvals=ApprovalManager(APPROVALS);agent_store=AgentRunStore(AGENT_RUNS);agent_orchestrator=AgentOrchestrator(agent_store);mcp=MCPBridge(memory,tasks,model_manager,agent_store,approvals)
+memory=MemoryManager(MEMORY);tasks=TaskManager(TASKS_FILE);model_manager=ModelManager(tasks);router=ModelRouter(model_manager);registry=ToolRegistry(memory);approvals=ApprovalManager(APPROVALS);agent_store=AgentRunStore(AGENT_RUNS);agent_orchestrator=AgentOrchestrator(agent_store);mcp=MCPBridge(memory,tasks,model_manager,agent_store,approvals)
 def execute_approved_action(name,args):
  if name=="memory.save":return memory.save(args["title"],args["content"],True)
  raise PermissionError("AgentShield: action is not allowlisted")

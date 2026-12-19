@@ -48,17 +48,17 @@ class ModelManagerTests(unittest.TestCase):
     def test_pull_requires_confirmation_and_allowlist(self):
         with tempfile.TemporaryDirectory() as folder:
             manager=TaskManager(Path(folder)/"tasks.json")
-            models=model_module.ModelManager("http://127.0.0.1:11434",manager)
+            models=model_module.ModelManager(manager, model_dir=Path(folder)/"models")
             with self.assertRaises(PermissionError):
-                models.pull("qwen2.5:0.5b",False)
+                models.pull("qwen2.5-0.5b-instruct-q4_k_m",False)
             with self.assertRaises(PermissionError):
                 models.pull("unknown:latest",True)
 
     def test_catalog_is_bounded(self):
         with tempfile.TemporaryDirectory() as folder:
             manager=TaskManager(Path(folder)/"tasks.json")
-            catalog=model_module.ModelManager("http://127.0.0.1:11434",manager).catalog()
-            self.assertEqual({x["id"] for x in catalog},{"qwen2.5:0.5b","qwen2.5:1.5b","qwen2.5-coder:0.5b"})
+            catalog=model_module.ModelManager(manager, model_dir=Path(folder)/"models").catalog()
+            self.assertEqual({x["id"] for x in catalog},{"qwen2.5-0.5b-instruct-q4_k_m","qwen2.5-1.5b-instruct-q4_k_m"})
 
 if __name__ == "__main__":
     unittest.main()

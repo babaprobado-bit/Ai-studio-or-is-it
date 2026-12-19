@@ -1,53 +1,77 @@
-"""Allowlisted local model catalog and explicit Ollama pull manager."""
+"""Allowlisted GGUF model downloads and a loopback-only llama.cpp runner."""
+import hashlib
 import json
+import os
+import shutil
+import subprocess
 import threading
 import time
+from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
+MODEL_DIR = Path(os.getenv("POCKETPC_MODEL_DIR", "/var/lib/pocketpc-ai/models"))
+LLAMA_SERVER = os.getenv("POCKETPC_LLAMA_SERVER", "/usr/local/bin/llama-server")
+LLAMA_HOST = "127.0.0.1"
+LLAMA_PORT = 8766
+
+# Fixed upstream revisions and SHA-256 values. User input never supplies a URL.
 MODEL_CATALOG = {
-    "qwen2.5:0.5b": {
-        "name": "Qwen 2.5 · 0.5B",
+    "qwen2.5-0.5b-instruct-q4_k_m": {
+        "name": "Qwen 2.5 Instruct · 0.5B Q4_K_M",
         "purpose": "Hafif genel sohbet ve temel görevler",
-        "estimated_size": "~398 MB",
+        "estimated_size": "~491 MB",
+        "file": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+        "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/df5bf01389a39c743ab467d734bf501681e041c5/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+        "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
         "capabilities": ["chat"],
     },
-    "qwen2.5:1.5b": {
-        "name": "Qwen 2.5 · 1.5B",
+    "qwen2.5-1.5b-instruct-q4_k_m": {
+        "name": "Qwen 2.5 Instruct · 1.5B Q4_K_M",
         "purpose": "Daha güçlü çok dilli sohbet ve temel akıl yürütme",
-        "estimated_size": "~986 MB",
+        "estimated_size": "~1.12 GB",
+        "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+        "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/dd26da440ef0330c47919d1ecae0966d24022222/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+        "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
         "capabilities": ["chat"],
-    },
-    "qwen2.5-coder:0.5b": {
-        "name": "Qwen 2.5 Coder · 0.5B",
-        "purpose": "Hafif kod tamamlama ve kod açıklama",
-        "estimated_size": "model kütüphanesine göre değişebilir",
-        "capabilities": ["chat", "code"],
     },
 }
 
 class ModelManager:
-    def __init__(self, ollama_url, task_manager):
-        self.base = str(ollama_url or "").rstrip("/")
+    def __init__(self, task_manager, model_dir=None, server_binary=None):
         self.tasks = task_manager
+        self.model_dir = Path(model_dir or MODEL_DIR)
+        self.server_binary = str(server_binary or LLAMA_SERVER)
         self.lock = threading.RLock()
         self.active = set()
+        self.process = None
+        self.active_model = None
 
     def catalog(self):
-        return [{"id": key, **dict(value)} for key, value in MODEL_CATALOG.items()]
+        return [{"id": key, **{k: v for k, v in value.items() if k not in ("url", "sha256", "file")}}
+                for key, value in MODEL_CATALOG.items()]
+
+    def model_path(self, name):
+        item = MODEL_CATALOG.get(str(name or ""))
+        if not item:
+            raise PermissionError("Model is not in the PocketPC allowlisted catalog")
+        return self.model_dir / item["file"]
 
     def installed(self):
-        request = Request(self.base + "/api/tags", headers={"Accept": "application/json"})
-        try:
-            with urlopen(request, timeout=5) as response:
-                payload = json.loads(response.read(1024 * 1024).decode("utf-8"))
-            return [
-                {"id": row.get("name", ""), "size_bytes": row.get("size", 0),
-                 "modified_at": row.get("modified_at", "")}
-                for row in payload.get("models", []) if isinstance(row, dict) and row.get("name")
-            ]
-        except (OSError, ValueError, HTTPError, URLError):
-            return []
+        rows = []
+        for name, item in MODEL_CATALOG.items():
+            path = self.model_dir / item["file"]
+            try:
+                if path.is_file() and path.stat().st_size > 1024 * 1024:
+                    with path.open("rb") as stream:
+                        valid = stream.read(4) == b"GGUF"
+                    if valid:
+                        rows.append({"id": name, "name": item["name"], "size_bytes": path.stat().st_size,
+                                     "path": str(path), "provider": "llama.cpp", "local": True,
+                                     "capabilities": list(item["capabilities"])})
+            except OSError:
+                continue
+        return rows
 
     def pull(self, model, confirm=False):
         name = str(model or "").strip()
@@ -58,45 +82,107 @@ class ModelManager:
         with self.lock:
             if name in self.active:
                 raise RuntimeError("This model is already being downloaded")
+            if any(row["id"] == name for row in self.installed()):
+                raise RuntimeError("This model is already installed")
             self.active.add(name)
         task = self.tasks.create("Local model download: " + name, "model-download")
-        worker = threading.Thread(target=self._pull_worker, args=(name, task["id"]), daemon=True,
-                                  name="pocketpc-model-pull")
-        worker.start()
+        threading.Thread(target=self._download_worker, args=(name, task["id"]), daemon=True,
+                         name="pocketpc-gguf-download").start()
         return task
 
-    def _pull_worker(self, name, task_id):
+    def _download_worker(self, name, task_id):
+        item = MODEL_CATALOG[name]
+        target = self.model_dir / item["file"]
+        part = target.with_suffix(target.suffix + ".part")
         try:
             self.tasks.claim(task_id)
-            request = Request(
-                self.base + "/api/pull",
-                data=json.dumps({"name": name, "stream": True}).encode("utf-8"),
-                headers={"Content-Type": "application/json", "Accept": "application/json"},
-                method="POST",
-            )
-            last_detail = "Model download started"
-            with urlopen(request, timeout=1800) as response:
-                for raw in response:
-                    if not raw.strip():
-                        continue
-                    try:
-                        item = json.loads(raw.decode("utf-8"))
-                    except (UnicodeDecodeError, ValueError):
-                        continue
-                    status = str(item.get("status", "Downloading"))[:120]
-                    total = int(item.get("total", 0) or 0)
-                    completed = int(item.get("completed", 0) or 0)
-                    percent = int(completed * 100 / total) if total > 0 else 0
-                    self.tasks.progress(task_id, percent, status)
-                    last_detail = status
-                    if item.get("error"):
-                        raise RuntimeError(str(item["error"])[:240])
-            installed = {x["id"] for x in self.installed()}
-            if name not in installed:
-                raise RuntimeError("Ollama ended the pull without listing the requested model")
-            self.tasks.finish(task_id, "completed", "Installed: " + name)
+            self.model_dir.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha256()
+            request = Request(item["url"], headers={"User-Agent": "PocketPC-OS/0.2", "Accept": "application/octet-stream"})
+            received = 0
+            with urlopen(request, timeout=60) as response, part.open("wb") as output:
+                while True:
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    output.write(chunk)
+                    digest.update(chunk)
+                    received += len(chunk)
+                    self.tasks.progress(task_id, min(95, int(received / (1024 * 1024 * 12))),
+                                        "Downloaded " + str(received // (1024 * 1024)) + " MB")
+                output.flush()
+                os.fsync(output.fileno())
+            if received < 1024 * 1024:
+                raise RuntimeError("Downloaded model is unexpectedly small")
+            with part.open("rb") as stream:
+                if stream.read(4) != b"GGUF":
+                    raise RuntimeError("Downloaded file is not a GGUF model")
+            if digest.hexdigest() != item["sha256"]:
+                raise RuntimeError("Model SHA-256 verification failed")
+            os.chmod(part, 0o600)
+            part.replace(target)
+            self.tasks.finish(task_id, "completed", "Installed and verified: " + name)
         except Exception as exc:
+            try:
+                part.unlink(missing_ok=True)
+            except OSError:
+                pass
             self.tasks.finish(task_id, "failed", str(exc)[:240])
         finally:
             with self.lock:
                 self.active.discard(name)
+
+    def _server_ready(self):
+        request = Request("http://" + LLAMA_HOST + ":" + str(LLAMA_PORT) + "/health")
+        try:
+            with urlopen(request, timeout=1) as response:
+                return response.status == 200
+        except (OSError, HTTPError, URLError):
+            return False
+
+    def ensure_server(self, model):
+        path = self.model_path(model)
+        if not any(row["id"] == model for row in self.installed()):
+            raise RuntimeError("Requested local GGUF model is not installed")
+        with self.lock:
+            if self.active_model == model and self.process and self.process.poll() is None and self._server_ready():
+                return
+            if self.process and self.process.poll() is None:
+                self.process.terminate()
+                try:
+                    self.process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait(timeout=2)
+            if not os.path.isfile(self.server_binary) or not os.access(self.server_binary, os.X_OK):
+                raise RuntimeError("llama-server is not installed in this PocketPC OS image")
+            command = [self.server_binary, "--host", LLAMA_HOST, "--port", str(LLAMA_PORT),
+                       "--model", str(path), "--ctx-size", "4096"]
+            self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                            stderr=subprocess.DEVNULL, close_fds=True,
+                                            env={"PATH": "/usr/bin:/bin", "HOME": str(self.model_dir)})
+            self.active_model = model
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            if self.process.poll() is not None:
+                raise RuntimeError("llama-server exited during startup")
+            if self._server_ready():
+                return
+            time.sleep(0.25)
+        self.process.terminate()
+        raise RuntimeError("llama-server did not become ready")
+
+    def chat(self, model, messages):
+        self.ensure_server(model)
+        payload = {"model": "local-model", "messages": messages, "temperature": 0.4, "max_tokens": 2048}
+        request = Request("http://" + LLAMA_HOST + ":" + str(LLAMA_PORT) + "/v1/chat/completions",
+                          data=json.dumps(payload).encode("utf-8"),
+                          headers={"Content-Type": "application/json", "Accept": "application/json"},
+                          method="POST")
+        with urlopen(request, timeout=180) as response:
+            data = json.loads(response.read(2 * 1024 * 1024).decode("utf-8"))
+        choices = data.get("choices", [])
+        content = choices[0].get("message", {}).get("content", "") if choices else ""
+        if not isinstance(content, str) or not content.strip():
+            raise RuntimeError("llama.cpp returned no text")
+        return {"provider": "llama.cpp", "model": model, "content": content}
