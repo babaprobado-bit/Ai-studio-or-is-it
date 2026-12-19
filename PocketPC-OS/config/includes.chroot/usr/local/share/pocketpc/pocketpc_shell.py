@@ -2,6 +2,7 @@
 """PocketPC OS desktop shell with a loopback-connected AI Studio."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -12,6 +13,9 @@ from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+
+from pocketpc_control_client import PocketPcControlClient
+from pocketpc_social_studio import CreatorDraftStore, build_creator_prompt
 
 BG, PANEL, ALT, LINE = "#0b1020", "#111b30", "#17243b", "#263854"
 TEXT, MUTED, CYAN = "#edf3ff", "#9aacc8", "#75dce5"
@@ -34,6 +38,15 @@ class PocketPCShell(tk.Tk):
         self.ai_catalog = {}
         self.ai_task_id = None
         self.ai_chat_busy = False
+        self.social_window = None
+        self.social_busy = False
+        self.social_models = {}
+        self.social_store = CreatorDraftStore()
+        self.social_draft_rows = []
+        self.control_window = None
+        self.control_client = PocketPcControlClient()
+        self.control_busy = False
+        self.control_photo = None
         self.build()
         self.after(800, self.refresh_status)
 
@@ -117,6 +130,9 @@ class PocketPCShell(tk.Tk):
         self.button(side, "✳   AI Workspace", self.open_ai_studio, True).pack(
             fill=tk.X, pady=3
         )
+        self.button(side, "◉   Social Media Studio", self.open_social_studio).pack(
+            fill=tk.X, pady=3
+        )
         self.button(side, "⬡   AgentShield", self.open_agent_shield).pack(
             fill=tk.X, pady=3
         )
@@ -126,9 +142,7 @@ class PocketPCShell(tk.Tk):
                                 "built-in applications milestone")
         ).pack(fill=tk.X, pady=3)
         self.button(
-            side, "◈   Devices",
-            lambda: self.module("pocketpc-control", "Devices",
-                                "companion integration milestone")
+            side, "◈   Devices", self.open_pocketpc_control
         ).pack(fill=tk.X, pady=3)
         self.button(
             side, "⚙   System",
@@ -207,14 +221,12 @@ class PocketPCShell(tk.Tk):
         self.card(
             grid, 0, 1, "◉", "Social Media Studio",
             "Create and manage social content from one workspace.",
-            lambda: self.module("pocketpc-social-studio", "Social Media Studio",
-                                "built-in applications milestone"), CYAN
+            self.open_social_studio, CYAN
         )
         self.card(
             grid, 1, 0, "◈", "PocketPC Control",
             "Local device controls and paired Windows devices.",
-            lambda: self.module("pocketpc-control", "PocketPC Control",
-                                "companion integration milestone"), GREEN
+            self.open_pocketpc_control, GREEN
         )
         self.card(
             grid, 1, 1, "⬡", "AgentShield",
@@ -949,6 +961,517 @@ class PocketPCShell(tk.Tk):
             self.ai_history.append({"role": "assistant", "content": reply})
             self.append_chat("PocketPC AI", reply)
             self.ai_status.config(text="Response received from the selected model", fg=GREEN)
+
+
+
+    def social_window_open(self):
+        return self.social_window is not None and self.social_window.winfo_exists()
+
+    def open_social_studio(self):
+        if self.social_window_open():
+            self.social_window.deiconify()
+            self.social_window.lift()
+            self.refresh_social_models()
+            return
+
+        win = tk.Toplevel(self)
+        self.social_window = win
+        win.title("PocketPC · Social Media Studio")
+        win.configure(bg=BG)
+        win.geometry("1120x780")
+        win.minsize(880, 640)
+        win.protocol("WM_DELETE_WINDOW", self.close_social_studio)
+
+        header = tk.Frame(win, bg=BG, padx=22, pady=18)
+        header.pack(fill=tk.X)
+        self.label(header, "POCKETPC / CREATOR STUDIO", 9, CYAN, True).pack(anchor="w")
+        self.label(header, "Social Media Studio", 24, TEXT, True).pack(anchor="w", pady=(4, 0))
+        self.social_status = self.label(
+            header, "Yerel model listesi yükleniyor…", 9, AMBER, True
+        )
+        self.social_status.pack(anchor="w", pady=(6, 0))
+
+        toolbar = tk.Frame(win, bg=PANEL, padx=14, pady=12)
+        toolbar.pack(fill=tk.X, padx=22, pady=(0, 12))
+        self.label(toolbar, "CREATOR MODE", 8, CYAN, True).grid(row=0, column=0, sticky="w")
+        self.social_mode = tk.StringVar(value="What If")
+        mode_box = ttk.Combobox(
+            toolbar, textvariable=self.social_mode,
+            values=("What If", "In My Town", "Clips"),
+            state="readonly", width=22
+        )
+        mode_box.grid(row=1, column=0, sticky="ew", padx=(0, 12), pady=(5, 0))
+        self.label(toolbar, "LOCAL MODEL", 8, CYAN, True).grid(row=0, column=1, sticky="w")
+        self.social_model_var = tk.StringVar()
+        self.social_model_combo = ttk.Combobox(
+            toolbar, textvariable=self.social_model_var, state="readonly", width=50
+        )
+        self.social_model_combo.grid(row=1, column=1, sticky="ew", padx=(0, 12), pady=(5, 0))
+        self.button(toolbar, "Refresh models", self.refresh_social_models).grid(
+            row=1, column=2, pady=(5, 0)
+        )
+        toolbar.grid_columnconfigure(0, weight=1)
+        toolbar.grid_columnconfigure(1, weight=2)
+        self.social_mode_help = self.label(
+            win,
+            "What If: açıkça varsayımsal kısa video senaryosu oluşturur.",
+            9, MUTED, wraplength=1000
+        )
+        self.social_mode_help.pack(anchor="w", padx=24, pady=(0, 8))
+        mode_box.bind("<<ComboboxSelected>>", self.update_social_mode_help)
+
+        workspace = tk.Frame(win, bg=BG, padx=22, pady=4)
+        workspace.pack(fill=tk.BOTH, expand=True)
+        left = tk.Frame(workspace, bg=BG)
+        left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 8))
+        right = tk.Frame(workspace, bg=PANEL, width=250, padx=12, pady=12)
+        right.pack(side=tk.RIGHT, fill=tk.Y, padx=(8, 0))
+        right.pack_propagate(False)
+
+        self.label(left, "VIDEO IDEA / SOURCE DESCRIPTION", 8, CYAN, True).pack(anchor="w")
+        self.social_topic = scrolledtext.ScrolledText(
+            left, height=5, wrap=tk.WORD, bg=PANEL, fg=TEXT,
+            insertbackground=TEXT, relief=tk.FLAT, padx=12, pady=10,
+            font=("DejaVu Sans", 10)
+        )
+        self.social_topic.pack(fill=tk.X, pady=(5, 10))
+        audience_row = tk.Frame(left, bg=BG)
+        audience_row.pack(fill=tk.X)
+        self.label(audience_row, "AUDIENCE", 8, CYAN, True).pack(side=tk.LEFT)
+        self.social_audience = tk.Entry(
+            audience_row, bg=PANEL, fg=TEXT, insertbackground=TEXT,
+            relief=tk.FLAT, highlightthickness=1, highlightbackground=LINE
+        )
+        self.social_audience.insert(0, "Genel izleyici")
+        self.social_audience.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(12, 0), ipady=7)
+
+        action_row = tk.Frame(left, bg=BG)
+        action_row.pack(fill=tk.X, pady=(10, 12))
+        self.social_generate_button = self.button(
+            action_row, "Generate with local AI", self.generate_social_draft, True
+        )
+        self.social_generate_button.pack(side=tk.LEFT)
+        self.button(action_row, "Save draft", self.save_social_draft).pack(side=tk.LEFT, padx=8)
+        self.button(action_row, "Clear", self.clear_social_draft).pack(side=tk.LEFT)
+
+        self.label(left, "EDITABLE SCRIPT / CAPTION", 8, CYAN, True).pack(anchor="w")
+        self.social_output = scrolledtext.ScrolledText(
+            left, wrap=tk.WORD, bg="#0d1527", fg=TEXT, insertbackground=TEXT,
+            relief=tk.FLAT, padx=12, pady=10, font=("DejaVu Sans", 10)
+        )
+        self.social_output.pack(fill=tk.BOTH, expand=True, pady=(5, 0))
+
+        self.label(right, "LOCAL DRAFTS", 9, CYAN, True).pack(anchor="w")
+        self.label(
+            right, "Taslaklar bu bilgisayarda saklanır. API anahtarı veya hesap bilgisi kaydedilmez.",
+            8, MUTED, wraplength=215, justify=tk.LEFT
+        ).pack(anchor="w", pady=(6, 12))
+        self.social_draft_list = tk.Listbox(
+            right, bg="#0d1527", fg=TEXT, selectbackground="#34305c",
+            relief=tk.FLAT, highlightthickness=1, highlightbackground=LINE,
+            activestyle="none", font=("DejaVu Sans", 9)
+        )
+        self.social_draft_list.pack(fill=tk.BOTH, expand=True)
+        self.social_draft_list.bind("<Double-Button-1>", self.load_selected_social_draft)
+        self.render_social_drafts()
+        self.refresh_social_models()
+
+    def close_social_studio(self):
+        if self.social_window_open():
+            self.social_window.destroy()
+        self.social_window = None
+        self.social_busy = False
+
+    def update_social_mode_help(self, _event=None):
+        if not self.social_window_open():
+            return
+        descriptions = {
+            "What If": "What If: açıkça varsayımsal kısa video senaryosu oluşturur.",
+            "In My Town": "In My Town: yerel fikirleri işler; doğrulanmamış tarih, adres ve istatistikleri işaretler.",
+            "Clips": "Clips: sahip olduğun/izinli videolar için kurgu planı ve metin üretir; video dosyasını henüz kesmez."
+        }
+        self.social_mode_help.config(text=descriptions.get(self.social_mode.get(), ""))
+
+    def refresh_social_models(self):
+        if not self.social_window_open():
+            return
+        try:
+            rows = self.api_request("/v1/models", timeout=5).get("models", [])
+            self.social_models = {}
+            labels = []
+            for item in rows:
+                if not isinstance(item, dict) or not item.get("id"):
+                    continue
+                provider = str(item.get("provider", ""))
+                if item.get("local") is not True and provider != "llama.cpp":
+                    continue
+                name = str(item.get("name", item["id"]))
+                label = f"{name} · {item['id']}"
+                self.social_models[label] = item
+                labels.append(label)
+            self.social_model_combo["values"] = labels
+            if labels and self.social_model_var.get() not in self.social_models:
+                self.social_model_var.set(labels[0])
+            if labels:
+                self.social_status.config(
+                    text=f"{len(labels)} yerel model hazır · içerik cihazda üretilir", fg=GREEN
+                )
+            else:
+                self.social_status.config(
+                    text="Yerel model yok · önce AI Studio'dan bir GGUF model kur", fg=AMBER
+                )
+        except (RuntimeError, OSError, ValueError) as exc:
+            self.social_status.config(text=f"AI Kernel kullanılamıyor · {str(exc)[:120]}", fg=RED)
+            self.social_model_combo["values"] = []
+            self.social_model_var.set("")
+
+    def generate_social_draft(self):
+        if not self.social_window_open() or self.social_busy:
+            return
+        idea = self.social_topic.get("1.0", tk.END).strip()
+        audience = self.social_audience.get().strip()
+        mode = self.social_mode.get()
+        selected = self.social_models.get(self.social_model_var.get())
+        if not selected:
+            messagebox.showinfo(
+                "Local model required",
+                "Social Media Studio çevrimdışı üretim için AI Studio'da kurulu bir yerel model kullanır."
+            )
+            return
+        try:
+            prompt = build_creator_prompt(mode, idea, audience)
+        except ValueError as exc:
+            messagebox.showinfo("Video idea required", str(exc))
+            return
+        provider = str(selected.get("provider", "llama.cpp"))
+        model = str(selected.get("id", ""))
+        self.social_busy = True
+        self.social_generate_button.configure(state=tk.DISABLED)
+        self.social_status.config(text=f"{selected.get('name', model)} ile taslak hazırlanıyor…", fg=AMBER)
+
+        def worker():
+            try:
+                result = self.api_request(
+                    "/v1/chat",
+                    {
+                        "prompt": prompt,
+                        "history": [],
+                        "provider": provider,
+                        "model": model,
+                        "use_memory": False,
+                    },
+                    timeout=180,
+                )
+                content = result.get("content", result.get("text", result.get("response", "")))
+                if not isinstance(content, str) or not content.strip():
+                    raise RuntimeError("Yerel model boş yanıt döndürdü.")
+                self.after(0, lambda content=content: self.finish_social_generation(content, None))
+            except Exception as exc:
+                error_text = str(exc)
+                self.after(0, lambda error_text=error_text: self.finish_social_generation("", error_text))
+
+        threading.Thread(target=worker, name="pocketpc-social-draft", daemon=True).start()
+
+    def finish_social_generation(self, content, error):
+        self.social_busy = False
+        if not self.social_window_open():
+            return
+        self.social_generate_button.configure(state=tk.NORMAL)
+        if error:
+            self.social_status.config(text=f"Üretim başarısız · {error[:140]}", fg=RED)
+            return
+        self.social_output.delete("1.0", tk.END)
+        self.social_output.insert("1.0", content)
+        self.social_status.config(
+            text="Taslak hazır · düzenle, sonra Kaydet. Otomatik yayın yapılmaz.", fg=GREEN
+        )
+
+    def save_social_draft(self):
+        if not self.social_window_open():
+            return
+        try:
+            row = self.social_store.save(
+                self.social_mode.get(),
+                self.social_topic.get("1.0", tk.END),
+                self.social_output.get("1.0", tk.END),
+            )
+        except (ValueError, OSError) as exc:
+            messagebox.showerror("Draft could not be saved", str(exc))
+            return
+        self.render_social_drafts()
+        self.social_status.config(text=f"Taslak yerel olarak kaydedildi · {row['id'][:8]}", fg=GREEN)
+
+    def render_social_drafts(self):
+        if not self.social_window_open():
+            return
+        self.social_draft_rows = self.social_store.list()
+        self.social_draft_list.delete(0, tk.END)
+        for row in self.social_draft_rows:
+            mode = {"what_if": "What If", "in_my_town": "In My Town", "clips": "Clips"}.get(
+                row.get("mode"), "Draft"
+            )
+            title = str(row.get("idea", "Yeni taslak")).replace("\n", " ")[:34]
+            self.social_draft_list.insert(tk.END, f"{mode} · {title}")
+
+    def load_selected_social_draft(self, _event=None):
+        selection = self.social_draft_list.curselection()
+        if not selection:
+            return
+        row = self.social_draft_rows[selection[0]]
+        self.social_mode.set({
+            "what_if": "What If", "in_my_town": "In My Town", "clips": "Clips"
+        }.get(row.get("mode"), "What If"))
+        self.update_social_mode_help()
+        self.social_topic.delete("1.0", tk.END)
+        self.social_topic.insert("1.0", str(row.get("idea", "")))
+        self.social_output.delete("1.0", tk.END)
+        self.social_output.insert("1.0", str(row.get("content", "")))
+        self.social_status.config(text="Yerel taslak düzenleme için açıldı.", fg=GREEN)
+
+    def clear_social_draft(self):
+        if not self.social_window_open():
+            return
+        self.social_topic.delete("1.0", tk.END)
+        self.social_output.delete("1.0", tk.END)
+        self.social_status.config(text="Yeni taslak hazır.", fg=MUTED)
+
+    def control_window_open(self):
+        return self.control_window is not None and self.control_window.winfo_exists()
+
+    def open_pocketpc_control(self):
+        if self.control_window_open():
+            self.control_window.deiconify()
+            self.control_window.lift()
+            return
+
+        self.control_client = PocketPcControlClient()
+        win = tk.Toplevel(self)
+        self.control_window = win
+        win.title("PocketPC · Computer Control")
+        win.configure(bg=BG)
+        win.geometry("1080x760")
+        win.minsize(860, 620)
+        win.protocol("WM_DELETE_WINDOW", self.close_pocketpc_control)
+
+        header = tk.Frame(win, bg=BG, padx=22, pady=18)
+        header.pack(fill=tk.X)
+        self.label(header, "POCKETPC / DEVICES", 9, CYAN, True).pack(anchor="w")
+        self.label(header, "PocketPC Control", 24, TEXT, True).pack(anchor="w", pady=(4, 0))
+        self.control_status = self.label(
+            header, "Windows PocketPC lobisi bekleniyor.", 9, AMBER, True
+        )
+        self.control_status.pack(anchor="w", pady=(6, 0))
+
+        pairing = tk.Frame(win, bg=PANEL, padx=14, pady=13)
+        pairing.pack(fill=tk.X, padx=22, pady=(0, 12))
+        self.label(pairing, "WINDOWS CONTROL BRIDGE", 8, CYAN, True).grid(
+            row=0, column=0, columnspan=3, sticky="w"
+        )
+        self.label(pairing, "HTTPS address", 8, MUTED).grid(row=1, column=0, sticky="w", pady=(9, 3))
+        self.control_address = tk.Entry(pairing, bg=ALT, fg=TEXT, insertbackground=TEXT, relief=tk.FLAT)
+        self.control_address.grid(row=2, column=0, sticky="ew", padx=(0, 8), ipady=8)
+        self.control_address.insert(0, "https://192.168.1.20:8787")
+        self.label(pairing, "SHA-256 certificate fingerprint", 8, MUTED).grid(
+            row=1, column=1, sticky="w", pady=(9, 3)
+        )
+        self.control_fingerprint = tk.Entry(
+            pairing, bg=ALT, fg=TEXT, insertbackground=TEXT, relief=tk.FLAT
+        )
+        self.control_fingerprint.grid(row=2, column=1, sticky="ew", padx=(0, 8), ipady=8)
+        self.label(pairing, "6-digit lobby code", 8, MUTED).grid(
+            row=1, column=2, sticky="w", pady=(9, 3)
+        )
+        self.control_code = tk.Entry(
+            pairing, bg=ALT, fg=TEXT, insertbackground=TEXT, relief=tk.FLAT, width=14
+        )
+        self.control_code.grid(row=2, column=2, sticky="ew", ipady=8)
+        pairing.grid_columnconfigure(0, weight=2)
+        pairing.grid_columnconfigure(1, weight=2)
+        pairing.grid_columnconfigure(2, weight=1)
+        buttons = tk.Frame(pairing, bg=PANEL)
+        buttons.grid(row=3, column=0, columnspan=3, sticky="w", pady=(11, 0))
+        self.control_pair_button = self.button(buttons, "Pair device", self.pair_control_device, True)
+        self.control_pair_button.pack(side=tk.LEFT)
+        self.control_refresh_button = self.button(buttons, "Refresh screen", self.refresh_control_device)
+        self.control_refresh_button.pack(side=tk.LEFT, padx=8)
+        self.control_unpair_button = self.button(buttons, "Unpair", self.unpair_control_device)
+        self.control_unpair_button.pack(side=tk.LEFT)
+
+        area = tk.Frame(win, bg=BG, padx=22, pady=4)
+        area.pack(fill=tk.BOTH, expand=True)
+        screen_frame = tk.Frame(area, bg=PANEL, padx=12, pady=12)
+        screen_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 8))
+        windows_frame = tk.Frame(area, bg=PANEL, padx=12, pady=12, width=310)
+        windows_frame.pack(side=tk.RIGHT, fill=tk.BOTH, padx=(8, 0))
+        windows_frame.pack_propagate(False)
+        self.label(screen_frame, "REMOTE DESKTOP SNAPSHOT", 9, CYAN, True).pack(anchor="w")
+        self.control_image_label = self.label(
+            screen_frame, "Henüz ekran görüntüsü alınmadı.", 9, MUTED,
+            justify=tk.CENTER, anchor="center"
+        )
+        self.control_image_label.pack(fill=tk.BOTH, expand=True, pady=(12, 0))
+        self.label(windows_frame, "OPEN WINDOWS", 9, CYAN, True).pack(anchor="w")
+        self.control_windows_text = scrolledtext.ScrolledText(
+            windows_frame, wrap=tk.WORD, state=tk.DISABLED,
+            bg="#0d1527", fg=TEXT, relief=tk.FLAT, padx=10, pady=10,
+            font=("DejaVu Sans", 9)
+        )
+        self.control_windows_text.pack(fill=tk.BOTH, expand=True, pady=(8, 0))
+        self.label(
+            win,
+            "Bu ilk OS paneli eşleştirme ve salt-okunur görüntüleme yapar. Ekran bilgisi tek başına "
+            "eylem izni değildir; fare/klavye eylemleri AgentShield onay zinciri bağlanmadan sunulmaz.",
+            8, MUTED, wraplength=1000
+        ).pack(anchor="w", padx=24, pady=(8, 14))
+
+    def close_pocketpc_control(self):
+        client = self.control_client
+        if client.token:
+            def revoke_pairing():
+                try:
+                    client.unpair()
+                except Exception:
+                    pass
+            threading.Thread(
+                target=revoke_pairing, name="pocketpc-control-unpair-on-close", daemon=True
+            ).start()
+        if self.control_window_open():
+            self.control_window.destroy()
+        self.control_window = None
+        self.control_photo = None
+
+    def control_run_async(self, action, finished, busy_text):
+        if self.control_busy or not self.control_window_open():
+            return
+        self.control_busy = True
+        self.control_status.config(text=busy_text, fg=AMBER)
+        self.control_pair_button.configure(state=tk.DISABLED)
+        self.control_refresh_button.configure(state=tk.DISABLED)
+        self.control_unpair_button.configure(state=tk.DISABLED)
+
+        def worker():
+            try:
+                result = action()
+                error_text = None
+            except Exception as exc:
+                result = None
+                error_text = str(exc)
+            self.after(
+                0,
+                lambda result=result, error_text=error_text: self.finish_control_task(
+                    finished, result, error_text
+                )
+            )
+
+        threading.Thread(target=worker, name="pocketpc-control-request", daemon=True).start()
+
+    def finish_control_task(self, finished, result, error):
+        self.control_busy = False
+        if not self.control_window_open():
+            return
+        for button in (
+            self.control_pair_button, self.control_refresh_button, self.control_unpair_button
+        ):
+            button.configure(state=tk.NORMAL)
+        finished(result, error)
+
+    def pair_control_device(self):
+        if not self.control_window_open():
+            return
+        address = self.control_address.get().strip()
+        fingerprint = self.control_fingerprint.get().strip()
+        code = self.control_code.get().strip()
+
+        def done(result, error):
+            if error:
+                self.control_status.config(text=f"Eşleştirme başarısız · {error[:160]}", fg=RED)
+                return
+            self.control_code.delete(0, tk.END)
+            self.control_status.config(
+                text="Windows cihazı eşleşti. Ekran görüntüsü için Refresh screen kullan.",
+                fg=GREEN
+            )
+
+        self.control_run_async(
+            lambda: self.control_client.pair(address, fingerprint, code),
+            done,
+            "Sertifika parmak izi doğrulanıyor ve eşleştirme yapılıyor…"
+        )
+
+    def refresh_control_device(self):
+        def done(result, error):
+            if error:
+                self.control_status.config(text=f"Bilgisayar verisi alınamadı · {error[:160]}", fg=RED)
+                return
+            session = result.get("session", {})
+            connection = session.get("connection", {}) if isinstance(session, dict) else {}
+            connected = connection.get("connected") is True
+            tool_count = len(connection.get("tools", [])) if isinstance(connection, dict) else 0
+            self.control_status.config(
+                text=("Windows eşleşti · uzak masaüstü bağlı" if connected else
+                      "Windows eşleşti · uzak masaüstü bağlantısı bekleniyor")
+                     + f" · {tool_count} araç bildirildi",
+                fg=GREEN if connected else AMBER
+            )
+            windows = result.get("windows", {})
+            window_text = str(windows.get("text", "Açık pencere bilgisi yok."))[:10000]
+            self.control_windows_text.configure(state=tk.NORMAL)
+            self.control_windows_text.delete("1.0", tk.END)
+            self.control_windows_text.insert("1.0", window_text or "Açık pencere bilgisi yok.")
+            self.control_windows_text.configure(state=tk.DISABLED)
+            screen = result.get("screen", {})
+            image = screen.get("image", {}) if isinstance(screen, dict) else {}
+            data = image.get("data") if isinstance(image, dict) else None
+            mime = image.get("mimeType", "") if isinstance(image, dict) else ""
+            if data and mime in ("image/png", "image/gif"):
+                try:
+                    photo = tk.PhotoImage(data=data)
+                    max_width, max_height = 680, 480
+                    factor = max(
+                        1,
+                        (photo.width() + max_width - 1) // max_width,
+                        (photo.height() + max_height - 1) // max_height,
+                    )
+                    self.control_photo = photo.subsample(factor, factor)
+                    self.control_image_label.configure(image=self.control_photo, text="")
+                except tk.TclError:
+                    self.control_image_label.configure(
+                        image="", text="Ekran verisi alındı; bu görüntü biçimi önizlenemedi."
+                    )
+            else:
+                self.control_image_label.configure(
+                    image="",
+                    text="Ekran verisi yok veya desteklenmeyen görüntü biçimi: " + str(mime)
+                )
+
+        self.control_run_async(
+            self.control_client.refresh, done, "Ekran ve açık pencereler okunuyor…"
+        )
+
+    def unpair_control_device(self):
+        if not self.control_window_open() or not self.control_client.token:
+            self.control_status.config(text="Aktif eşleştirme yok.", fg=MUTED)
+            return
+        if not messagebox.askyesno(
+            "Remove device pairing",
+            "Windows cihazı eşleşmesi kaldırılsın mı? Bu oturumun erişim anahtarı silinecek."
+        ):
+            return
+
+        def done(_result, error):
+            self.control_status.config(
+                text=("Eşleştirme kaldırıldı." if not error else f"Eşleşme kaldırılamadı · {error}"),
+                fg=GREEN if not error else RED
+            )
+            self.control_windows_text.configure(state=tk.NORMAL)
+            self.control_windows_text.delete("1.0", tk.END)
+            self.control_windows_text.configure(state=tk.DISABLED)
+            self.control_image_label.configure(image="", text="Eşleştirme kaldırıldı.")
+            self.control_photo = None
+
+        self.control_run_async(
+            lambda: self.control_client.unpair(), done, "Eşleştirme kaldırılıyor…"
+        )
 
 
 if __name__ == "__main__":
