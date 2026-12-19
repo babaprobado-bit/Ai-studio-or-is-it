@@ -144,8 +144,11 @@ class ModelManager:
         path = self.model_path(model)
         if not any(row["id"] == model for row in self.installed()):
             raise RuntimeError("Requested local GGUF model is not installed")
+        # Keep the lock through health polling. Otherwise a second request can
+        # terminate this server while the first request is waiting for startup.
         with self.lock:
-            if self.active_model == model and self.process and self.process.poll() is None and self._server_ready():
+            if (self.active_model == model and self.process
+                    and self.process.poll() is None and self._server_ready()):
                 return
             if self.process and self.process.poll() is None:
                 self.process.terminate()
@@ -158,31 +161,53 @@ class ModelManager:
                 raise RuntimeError("llama-server is not installed in this PocketPC OS image")
             command = [self.server_binary, "--host", LLAMA_HOST, "--port", str(LLAMA_PORT),
                        "--model", str(path), "--ctx-size", "4096"]
-            self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                            stderr=subprocess.DEVNULL, close_fds=True,
-                                            env={"PATH": "/usr/bin:/bin", "HOME": str(self.model_dir)})
+            process = subprocess.Popen(
+                command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, close_fds=True,
+                env={"PATH": "/usr/bin:/bin", "HOME": str(self.model_dir)}
+            )
+            self.process = process
             self.active_model = model
-        deadline = time.monotonic() + 45
-        while time.monotonic() < deadline:
-            if self.process.poll() is not None:
-                raise RuntimeError("llama-server exited during startup")
-            if self._server_ready():
-                return
-            time.sleep(0.25)
-        self.process.terminate()
-        raise RuntimeError("llama-server did not become ready")
+            deadline = time.monotonic() + 45
+            while time.monotonic() < deadline:
+                if process.poll() is not None:
+                    if self.process is process:
+                        self.process = None
+                        self.active_model = None
+                    raise RuntimeError("llama-server exited during startup")
+                if self._server_ready():
+                    return
+                time.sleep(0.25)
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=2)
+            if self.process is process:
+                self.process = None
+                self.active_model = None
+            raise RuntimeError("llama-server did not become ready")
 
     def chat(self, model, messages):
-        self.ensure_server(model)
-        payload = {"model": "local-model", "messages": messages, "temperature": 0.4, "max_tokens": 2048}
-        request = Request("http://" + LLAMA_HOST + ":" + str(LLAMA_PORT) + "/v1/chat/completions",
-                          data=json.dumps(payload).encode("utf-8"),
-                          headers={"Content-Type": "application/json", "Accept": "application/json"},
-                          method="POST")
-        with urlopen(request, timeout=180) as response:
-            data = json.loads(response.read(2 * 1024 * 1024).decode("utf-8"))
-        choices = data.get("choices", [])
-        content = choices[0].get("message", {}).get("content", "") if choices else ""
-        if not isinstance(content, str) or not content.strip():
-            raise RuntimeError("llama.cpp returned no text")
-        return {"provider": "llama.cpp", "model": model, "content": content}
+        # Model selection, server readiness, and the request must be atomic
+        # with respect to other chat calls; otherwise the server could switch
+        # models between ensure_server() and the completion request.
+        with self.lock:
+            self.ensure_server(model)
+            payload = {"model": "local-model", "messages": messages,
+                       "temperature": 0.4, "max_tokens": 2048}
+            request = Request(
+                "http://" + LLAMA_HOST + ":" + str(LLAMA_PORT) + "/v1/chat/completions",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json", "Accept": "application/json"},
+                method="POST"
+            )
+            with urlopen(request, timeout=180) as response:
+                data = json.loads(response.read(2 * 1024 * 1024).decode("utf-8"))
+            choices = data.get("choices", [])
+            content = choices[0].get("message", {}).get("content", "") if choices else ""
+            if not isinstance(content, str) or not content.strip():
+                raise RuntimeError("llama.cpp returned no text")
+            return {"provider": "llama.cpp", "model": model, "content": content}
