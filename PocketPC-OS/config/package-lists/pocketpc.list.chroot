@@ -53,3 +53,4 @@ libgomp1
 cmake
 build-essential
 git
+python3-pil

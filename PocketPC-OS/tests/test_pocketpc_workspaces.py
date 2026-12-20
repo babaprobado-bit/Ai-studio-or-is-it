@@ -84,6 +84,16 @@ class PocketPcShellIntegrationTests(unittest.TestCase):
         self.assertIn('"use_memory": False', source)
         self.assertIn('self.api_request("/v1/chat"', source)
 
+    def test_control_panel_handles_bridge_image_formats(self):
+        source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
+        self.assertIn('"image/jpeg"', source)
+        self.assertIn('"image/webp"', source)
+        self.assertIn("Image.Resampling.LANCZOS", source)
+        package_list = (Path(__file__).resolve().parents[1] / "config" /
+                        "package-lists" / "pocketpc.list.chroot")
+        package_text = package_list.read_text(encoding="utf-8")
+        self.assertIn("python3-pil", package_text)
+
     def test_control_ui_explains_read_only_boundary(self):
         source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
         self.assertIn("AgentShield onay zinciri", source)

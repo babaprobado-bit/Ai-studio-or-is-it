@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import os
 import shutil
@@ -13,6 +14,11 @@ from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
 
 from pocketpc_control_client import PocketPcControlClient
 from pocketpc_social_studio import CreatorDraftStore, build_creator_prompt
@@ -1423,20 +1429,38 @@ class PocketPCShell(tk.Tk):
             image = screen.get("image", {}) if isinstance(screen, dict) else {}
             data = image.get("data") if isinstance(image, dict) else None
             mime = image.get("mimeType", "") if isinstance(image, dict) else ""
-            if data and mime in ("image/png", "image/gif"):
+            if data and mime in ("image/png", "image/jpeg", "image/webp", "image/gif"):
                 try:
-                    photo = tk.PhotoImage(data=data)
-                    max_width, max_height = 680, 480
-                    factor = max(
-                        1,
-                        (photo.width() + max_width - 1) // max_width,
-                        (photo.height() + max_height - 1) // max_height,
-                    )
-                    self.control_photo = photo.subsample(factor, factor)
+                    raw = base64.b64decode(data, validate=True)
+                    if len(raw) > 14 * 1024 * 1024:
+                        raise ValueError("Ekran görüntüsü izin verilen boyutu aşıyor.")
+                    if Image is not None:
+                        with Image.open(io.BytesIO(raw)) as source:
+                            if source.format not in ("PNG", "JPEG", "WEBP", "GIF"):
+                                raise ValueError("Desteklenmeyen ekran görüntüsü biçimi.")
+                            if source.width < 1 or source.height < 1 or source.width * source.height > 25_000_000:
+                                raise ValueError("Ekran görüntüsü boyutları çok büyük.")
+                            frame = source.convert("RGB")
+                            frame.thumbnail((680, 480), Image.Resampling.LANCZOS)
+                            rendered = io.BytesIO()
+                            frame.save(rendered, format="PNG", optimize=True)
+                            image_data = base64.b64encode(rendered.getvalue()).decode("ascii")
+                            self.control_photo = tk.PhotoImage(data=image_data)
+                    elif mime in ("image/png", "image/gif"):
+                        photo = tk.PhotoImage(data=data)
+                        max_width, max_height = 680, 480
+                        factor = max(
+                            1,
+                            (photo.width() + max_width - 1) // max_width,
+                            (photo.height() + max_height - 1) // max_height,
+                        )
+                        self.control_photo = photo.subsample(factor, factor)
+                    else:
+                        raise RuntimeError("JPEG/WebP önizlemesi için Pillow paketi gerekli.")
                     self.control_image_label.configure(image=self.control_photo, text="")
-                except tk.TclError:
+                except (ValueError, OSError, RuntimeError, tk.TclError) as exc:
                     self.control_image_label.configure(
-                        image="", text="Ekran verisi alındı; bu görüntü biçimi önizlenemedi."
+                        image="", text="Ekran görüntüsü önizlenemedi: " + str(exc)[:160]
                     )
             else:
                 self.control_image_label.configure(
