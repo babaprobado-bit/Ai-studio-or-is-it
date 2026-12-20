@@ -166,7 +166,7 @@ test('AgentShield HTTP flow keeps proposal, approval and one-time execution sepa
   assert.equal(executed.result.text, 'mock action acknowledged');
   assert.equal(toolCalls.length, 1);
   assert.deepEqual(toolCalls[0], {
-    name: 'mouse_click', arguments: { x: 120, y: 80, button: 'left' }
+    name: 'mouse_click', arguments: { x: 120, y: 80, button: 'left', click_count: 1 }
   });
 
   const replayResponse = await postJson(panelUrl, `/api/actions/${proposal.id}/execute`);
