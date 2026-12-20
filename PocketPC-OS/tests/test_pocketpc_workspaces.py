@@ -10,7 +10,7 @@ REPO_LIB = Path(__file__).resolve().parents[1] / "config" / "includes.chroot" / 
 LIB = Path(os.environ.get("POCKETPC_LIB_DIR", str(REPO_LIB)))
 sys.path.insert(0, str(LIB))
 
-from pocketpc_control_client import PocketPcControlClient, validate_target
+from pocketpc_control_client import PocketPcControlClient, validate_target, validate_action_suggestion
 from pocketpc_social_studio import CreatorDraftStore, build_creator_prompt
 
 
@@ -61,14 +61,45 @@ class PocketPcControlClientTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate_target(*target)
 
-    def test_client_is_read_only_and_endpoint_allowlisted(self):
+    def test_client_allows_only_paired_read_and_agent_shield_routes(self):
         self.assertIn(("POST", "/api/read/screenshot"), PocketPcControlClient.ALLOWED)
         self.assertIn(("POST", "/api/read/windows"), PocketPcControlClient.ALLOWED)
-        self.assertNotIn(("POST", "/api/actions/propose"), PocketPcControlClient.ALLOWED)
-        self.assertNotIn(("POST", "/api/actions/id/execute"), PocketPcControlClient.ALLOWED)
+        self.assertTrue(PocketPcControlClient.request_is_allowed("POST", "/api/actions/propose"))
+        action_id = "12345678-1234-1234-1234-123456789abc"
+        for operation in ("approve", "deny", "cancel", "execute"):
+            self.assertTrue(PocketPcControlClient.request_is_allowed("POST", f"/api/actions/{action_id}/{operation}"))
+        self.assertFalse(PocketPcControlClient.request_is_allowed("GET", f"/api/actions/{action_id}/execute"))
+        self.assertFalse(PocketPcControlClient.request_is_allowed("POST", "/api/actions/not-a-uuid/execute"))
+        self.assertFalse(PocketPcControlClient.request_is_allowed("POST", "/api/terminal"))
         client = PocketPcControlClient()
         with self.assertRaises(ValueError):
-            client._request("POST", "/api/actions/propose", {})
+            client._request("POST", "/api/terminal", {})
+
+    def test_model_action_suggestion_is_strictly_validated(self):
+        valid = validate_action_suggestion({
+            "summary": "Click at the coordinates explicitly supplied by the user.",
+            "tool": "mouse_click", "args": {"x": 1200, "y": 900}
+        }, task="click x=1200 y=900")
+        self.assertEqual(valid["args"], {"x": 1200, "y": 900, "button": "left", "click_count": 1})
+        none = validate_action_suggestion({"summary": "Coordinates are missing.", "tool": "none", "args": {}})
+        self.assertEqual(none["tool"], "none")
+        invalid = [
+            {"summary": "bad", "tool": "shell", "args": {"command": "whoami"}},
+            {"summary": "bad", "tool": "mouse_click", "args": {"x": 20000, "y": 1}},
+            {"summary": "bad", "tool": "type_text", "args": {"text": ""}},
+            {"summary": "bad", "tool": "key_press", "args": {"key": "NotAKey"}},
+            {"summary": "bad", "tool": "mouse_click", "args": {"x": 1, "y": 2, "extra": True}},
+        ]
+        for item in invalid:
+            with self.subTest(item=item):
+                with self.assertRaises(ValueError):
+                    validate_action_suggestion(item)
+        with self.assertRaises(ValueError):
+            validate_action_suggestion({"summary": "invented", "tool": "mouse_click", "args": {"x": 500, "y": 600}}, task="click the button")
+        with self.assertRaises(ValueError):
+            validate_action_suggestion({"summary": "invented text", "tool": "type_text", "args": {"text": "secret"}}, task="type hello")
+        with self.assertRaises(ValueError):
+            validate_action_suggestion({"summary": "terminal window", "tool": "key_press", "args": {"key": "Enter"}}, task="press Enter", window_text="Windows PowerShell")
 
 
 class PocketPcShellIntegrationTests(unittest.TestCase):
@@ -94,11 +125,15 @@ class PocketPcShellIntegrationTests(unittest.TestCase):
         package_text = package_list.read_text(encoding="utf-8")
         self.assertIn("python3-pil", package_text)
 
-    def test_control_ui_explains_read_only_boundary(self):
+    def test_control_ui_uses_separate_suggest_propose_approve_apply_steps(self):
         source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
-        self.assertIn("AgentShield onay zinciri", source)
-        self.assertIn("self.control_client.refresh", source)
-        self.assertNotIn('"/api/actions/propose"', source)
+        for name in ("suggest_control_action", "propose_control_action", "approve_control_action", "apply_control_action"):
+            self.assertIn(f"def {name}(self):", source)
+        self.assertIn('"/v1/chat"', source)
+        self.assertIn('"use_memory": False', source)
+        self.assertIn('"/api/actions/propose"', (LIB / "pocketpc_control_client.py").read_text(encoding="utf-8"))
+        self.assertIn("ekran piksellerini görmez", source)
+        self.assertNotIn("/api/terminal", source)
 
 
 if __name__ == "__main__":
