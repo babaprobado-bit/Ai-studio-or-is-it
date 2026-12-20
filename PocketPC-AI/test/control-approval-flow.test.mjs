@@ -1,0 +1,187 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { WebSocketServer } from 'ws';
+import { once } from 'node:events';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+async function reservePort() {
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address();
+  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  return port;
+}
+
+async function waitForHealth(child, url, stderr) {
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    if (child.exitCode !== null) throw new Error('PocketPC server exited early: ' + stderr());
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(500) });
+      if (response.ok) return;
+    } catch {}
+    await delay(100);
+  }
+  throw new Error('PocketPC server did not become ready: ' + stderr());
+}
+
+async function postJson(baseUrl, pathname, payload = {}) {
+  return fetch(baseUrl + pathname, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+}
+
+test('AgentShield HTTP flow keeps proposal, approval and one-time execution separate', async (t) => {
+  const dataDirectory = await mkdtemp(join(tmpdir(), 'pocketpc-control-flow-'));
+  const configPath = join(dataDirectory, 'hoptodesk-mcp.json');
+  const servicePort = await reservePort();
+  let panelPort = await reservePort();
+  while (panelPort === servicePort) panelPort = await reservePort();
+
+  const mcpServer = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+  await once(mcpServer, 'listening');
+  const mcpToken = 'pocketpc-flow-test-token-123456789';
+  const toolCalls = [];
+  mcpServer.on('connection', (socket) => {
+    let authenticated = false;
+    socket.on('message', (buffer) => {
+      const message = JSON.parse(buffer.toString('utf8'));
+      if (Object.hasOwn(message, 'auth')) {
+        authenticated = message.auth === mcpToken;
+        return;
+      }
+      if (message.method === 'notifications/initialized') return;
+      if (!authenticated) {
+        socket.close(1008, 'authentication required');
+        return;
+      }
+      if (message.method === 'initialize') {
+        socket.send(JSON.stringify({
+          jsonrpc: '2.0', id: message.id,
+          result: { protocolVersion: '2024-11-05', capabilities: {}, serverInfo: { name: 'fake-hoptodesk', version: '1' } }
+        }));
+      } else if (message.method === 'tools/list') {
+        socket.send(JSON.stringify({
+          jsonrpc: '2.0', id: message.id,
+          result: { tools: [
+            { name: 'screenshot' }, { name: 'get_window_list' },
+            { name: 'mouse_click' }, { name: 'type_text' }, { name: 'key_press' }
+          ] }
+        }));
+      } else if (message.method === 'tools/call') {
+        toolCalls.push(message.params);
+        socket.send(JSON.stringify({
+          jsonrpc: '2.0', id: message.id,
+          result: { content: [{ type: 'text', text: 'mock action acknowledged' }] }
+        }));
+      }
+    });
+  });
+
+  await writeFile(configPath, JSON.stringify({
+    mcp_version: '2024-11-05', server: 'hoptodesk-mcp', version: '1.0.0',
+    transport: 'websocket', url: 'ws://127.0.0.1:' + mcpServer.address().port,
+    port: mcpServer.address().port, token: mcpToken, pid: process.pid
+  }));
+
+  const child = spawn(process.execPath, ['src/server.mjs'], {
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      PORT: String(servicePort),
+      LOCAL_PANEL_PORT: String(panelPort),
+      POCKETPC_DATA_DIR: dataDirectory,
+      HOPTODESK_MCP_CONFIG: configPath
+    },
+    stdio: ['ignore', 'ignore', 'pipe']
+  });
+  let errorOutput = '';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => { errorOutput = (errorOutput + chunk).slice(-5000); });
+
+  t.after(async () => {
+    if (child.exitCode === null) {
+      child.kill('SIGTERM');
+      await Promise.race([once(child, 'exit'), delay(2500)]);
+      if (child.exitCode === null) child.kill('SIGKILL');
+    }
+    for (const socket of mcpServer.clients) socket.terminate();
+    await new Promise((resolve) => mcpServer.close(resolve));
+    await rm(dataDirectory, { recursive: true, force: true });
+  });
+
+  await waitForHealth(child, 'http://127.0.0.1:' + servicePort + '/api/health', () => errorOutput);
+  const panelUrl = 'http://127.0.0.1:' + panelPort;
+
+  const connectResponse = await postJson(panelUrl, '/api/connect/hoptodesk');
+  assert.equal(connectResponse.status, 200);
+  assert.equal((await connectResponse.json()).connection.connected, true);
+
+  const invalidResponse = await postJson(panelUrl, '/api/actions/propose', {
+    tool: 'run_command', args: { command: 'whoami' }
+  });
+  assert.equal(invalidResponse.status, 400);
+  assert.equal(toolCalls.length, 0);
+
+  const proposalResponse = await postJson(panelUrl, '/api/actions/propose', {
+    tool: 'mouse_click', args: { x: 120, y: 80, button: 'left' }
+  });
+  assert.equal(proposalResponse.status, 201);
+  const proposal = (await proposalResponse.json()).proposal;
+  assert.equal(proposal.status, 'pending');
+  assert.equal(toolCalls.length, 0, 'proposal must not call the remote desktop tool');
+
+  const executeBeforeApproval = await postJson(panelUrl, `/api/actions/${proposal.id}/execute`);
+  assert.equal(executeBeforeApproval.status, 500);
+  assert.equal(toolCalls.length, 0, 'unapproved action must not execute');
+
+  const missingConfirmation = await postJson(panelUrl, `/api/actions/${proposal.id}/approve`, { confirm: false });
+  assert.equal(missingConfirmation.status, 500);
+  const pendingAfterRejectedConfirmation = await fetch(panelUrl + '/api/session');
+  assert.equal((await pendingAfterRejectedConfirmation.json()).pendingApprovals.length, 1);
+  assert.equal(toolCalls.length, 0);
+
+  const approveResponse = await postJson(panelUrl, `/api/actions/${proposal.id}/approve`, { confirm: true });
+  assert.equal(approveResponse.status, 200);
+  assert.equal((await approveResponse.json()).proposal.status, 'approved');
+  const sessionAfterApproval = await fetch(panelUrl + '/api/session');
+  assert.equal((await sessionAfterApproval.json()).approvedActions.length, 1);
+  assert.equal(toolCalls.length, 0, 'approval must not itself execute the action');
+
+  const executeResponse = await postJson(panelUrl, `/api/actions/${proposal.id}/execute`);
+  assert.equal(executeResponse.status, 200);
+  const executed = await executeResponse.json();
+  assert.equal(executed.action.status, 'executed');
+  assert.equal(executed.action.tool, 'mouse_click');
+  assert.equal(executed.result.text, 'mock action acknowledged');
+  assert.equal(toolCalls.length, 1);
+  assert.deepEqual(toolCalls[0], {
+    name: 'mouse_click', arguments: { x: 120, y: 80, button: 'left' }
+  });
+
+  const replayResponse = await postJson(panelUrl, `/api/actions/${proposal.id}/execute`);
+  assert.equal(replayResponse.status, 500);
+  assert.equal(toolCalls.length, 1, 'consumed approval must not be replayed');
+
+  const deniedProposalResponse = await postJson(panelUrl, '/api/actions/propose', {
+    tool: 'type_text', args: { text: 'sample text' }
+  });
+  assert.equal(deniedProposalResponse.status, 201);
+  const deniedProposal = (await deniedProposalResponse.json()).proposal;
+  const denyResponse = await postJson(panelUrl, `/api/actions/${deniedProposal.id}/deny`);
+  assert.equal(denyResponse.status, 200);
+  assert.equal((await denyResponse.json()).proposal.status, 'denied');
+  const deniedExecuteResponse = await postJson(panelUrl, `/api/actions/${deniedProposal.id}/execute`);
+  assert.equal(deniedExecuteResponse.status, 500);
+  assert.equal(toolCalls.length, 1, 'denied action must never reach MCP');
+});
