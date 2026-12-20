@@ -75,6 +75,40 @@ class PocketPcControlClientTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             client._request("POST", "/api/terminal", {})
 
+    def test_proposal_revalidates_against_original_task_context(self):
+        client = PocketPcControlClient()
+        client.token = "paired-token"
+        calls = []
+        client._request = lambda method, path, payload=None, auth=True: calls.append(
+            (method, path, payload)
+        ) or {"proposal": {"status": "pending"}}
+        suggestion = {
+            "summary": "Click at the coordinates explicitly supplied by the user.",
+            "tool": "mouse_click",
+            "args": {"x": 1200, "y": 900},
+        }
+
+        with self.assertRaises(ValueError):
+            client.propose_action(
+                suggestion, task="click the button", window_text="Browser"
+            )
+        self.assertEqual(calls, [], "invalid task context must not reach AgentShield")
+
+        with self.assertRaises(ValueError):
+            client.propose_action(
+                suggestion, task="click x=1200 y=900", window_text="Windows PowerShell"
+            )
+        self.assertEqual(calls, [], "terminal-window suggestions must be blocked")
+
+        client.propose_action(
+            suggestion, task="click x=1200 y=900", window_text="Browser"
+        )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][1], "/api/actions/propose")
+        self.assertEqual(calls[0][2]["args"], {
+            "x": 1200, "y": 900, "button": "left", "click_count": 1
+        })
+
     def test_model_action_suggestion_is_strictly_validated(self):
         valid = validate_action_suggestion({
             "summary": "Click at the coordinates explicitly supplied by the user.",
@@ -131,7 +165,12 @@ class PocketPcShellIntegrationTests(unittest.TestCase):
             self.assertIn(f"def {name}(self):", source)
         self.assertIn('"/v1/chat"', source)
         self.assertIn('"use_memory": False', source)
-        self.assertIn('"/api/actions/propose"', (LIB / "pocketpc_control_client.py").read_text(encoding="utf-8"))
+        control_client_source = (LIB / "pocketpc_control_client.py").read_text(encoding="utf-8")
+        self.assertIn('"/api/actions/propose"', control_client_source)
+        self.assertIn("task=task, window_text=window_text", source)
+        self.assertIn("self.control_suggestion_task = task", source)
+        self.assertIn("current_task != task or self.control_last_windows != window_text", source)
+        self.assertIn('proposal_status in ("pending", "approved")', source)
         self.assertIn("ekran piksellerini görmez", source)
         self.assertNotIn("/api/terminal", source)
 

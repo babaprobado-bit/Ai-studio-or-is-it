@@ -55,6 +55,8 @@ class PocketPCShell(tk.Tk):
         self.control_photo = None
         self.control_last_windows = ""
         self.control_suggestion = None
+        self.control_suggestion_task = ""
+        self.control_suggestion_windows = ""
         self.control_proposal = None
         self.build()
         self.after(800, self.refresh_status)
@@ -1254,6 +1256,10 @@ class PocketPCShell(tk.Tk):
             return
 
         self.control_client = PocketPcControlClient()
+        self.control_suggestion = None
+        self.control_suggestion_task = ""
+        self.control_suggestion_windows = ""
+        self.control_proposal = None
         win = tk.Toplevel(self)
         self.control_window = win
         win.title("PocketPC · Computer Control")
@@ -1446,6 +1452,8 @@ class PocketPCShell(tk.Tk):
                 self.control_status.config(text=f"AI önerisi başarısız · {error[:150]}", fg=RED)
                 return
             self.control_suggestion = result
+            self.control_suggestion_task = task
+            self.control_suggestion_windows = self.control_last_windows
             self.control_proposal = None
             self.control_action_preview.configure(
                 text=f"Model önerisi: {result['summary']}\nAraç: {result['tool']} · Argümanlar: {json.dumps(result['args'], ensure_ascii=False)}\nHenüz Windows'a gönderilmedi."
@@ -1463,6 +1471,23 @@ class PocketPCShell(tk.Tk):
         if not isinstance(suggestion, dict) or suggestion.get("tool") in (None, "none"):
             return
 
+        task = self.control_suggestion_task
+        window_text = self.control_suggestion_windows
+        current_task = self.control_task_entry.get().strip()
+        if not task or not window_text:
+            self.control_status.config(text="Önerinin görev/pencere bağlamı yok. Yeni AI önerisi üret.", fg=AMBER)
+            return
+        if current_task != task or self.control_last_windows != window_text:
+            self.control_suggestion = None
+            self.control_suggestion_task = ""
+            self.control_suggestion_windows = ""
+            self.control_action_preview.configure(
+                text="Görev veya pencere listesi değişti. Eski öneri silindi; yeniden AI suggestion üret."
+            )
+            self.control_status.config(text="Eski öneri gönderilmedi; görev/pencere bağlamı değişmiş.", fg=AMBER)
+            self.update_control_action_buttons()
+            return
+
         def done(result, error):
             if error:
                 self.control_status.config(text=f"AgentShield önerisi gönderilemedi · {error[:150]}", fg=RED)
@@ -1475,7 +1500,9 @@ class PocketPCShell(tk.Tk):
             self.update_control_action_buttons()
 
         self.control_run_async(
-            lambda: self.control_client.propose_action(suggestion), done,
+            lambda: self.control_client.propose_action(
+                suggestion, task=task, window_text=window_text
+            ), done,
             "Öneri AgentShield'e gönderiliyor…"
         )
 
@@ -1513,10 +1540,16 @@ class PocketPCShell(tk.Tk):
             return
 
         def done(_result, error):
+            if error:
+                self.control_status.config(text=f"Reddetme başarısız · {error[:150]}", fg=RED)
+                self.update_control_action_buttons()
+                return
             self.control_proposal = None
             self.control_suggestion = None
+            self.control_suggestion_task = ""
+            self.control_suggestion_windows = ""
             self.control_action_preview.configure(text="Öneri reddedildi. Yeni bir görevle tekrar başlayabilirsin.")
-            self.control_status.config(text=(f"Reddetme başarısız · {error[:150]}" if error else "Öneri reddedildi."), fg=RED if error else MUTED)
+            self.control_status.config(text="Öneri reddedildi.", fg=MUTED)
             self.update_control_action_buttons()
 
         self.control_run_async(
@@ -1543,6 +1576,9 @@ class PocketPCShell(tk.Tk):
                 return
             action = result.get("action", {}) if isinstance(result, dict) else {}
             self.control_proposal = {**proposal, "status": "executed"}
+            self.control_suggestion = None
+            self.control_suggestion_task = ""
+            self.control_suggestion_windows = ""
             self.control_action_preview.configure(
                 text=f"Eylem tamamlandı: {action.get('tool', proposal.get('tool'))} · durum: {action.get('status', 'executed')}"
             )
@@ -1556,6 +1592,11 @@ class PocketPCShell(tk.Tk):
 
     def close_pocketpc_control(self):
         client = self.control_client
+        self.control_suggestion = None
+        self.control_suggestion_task = ""
+        self.control_suggestion_windows = ""
+        self.control_proposal = None
+        self.control_last_windows = ""
         if client.token:
             def revoke_pairing():
                 try:
@@ -1632,10 +1673,25 @@ class PocketPCShell(tk.Tk):
         )
 
     def refresh_control_device(self):
+        proposal_status = (self.control_proposal or {}).get("status")
+        if proposal_status in ("pending", "approved"):
+            self.control_status.config(
+                text="Önce bekleyen AgentShield eylemini onayla, reddet veya uygula.", fg=AMBER
+            )
+            return
+
         def done(result, error):
             if error:
                 self.control_status.config(text=f"Bilgisayar verisi alınamadı · {error[:160]}", fg=RED)
                 return
+            self.control_suggestion = None
+            self.control_suggestion_task = ""
+            self.control_suggestion_windows = ""
+            self.control_proposal = None
+            self.control_action_preview.configure(
+                text="Ekran yenilendi. Önceki öneri temizlendi; yeni bir AI suggestion üret."
+            )
+            self.update_control_action_buttons()
             session = result.get("session", {})
             connection = session.get("connection", {}) if isinstance(session, dict) else {}
             connected = connection.get("connected") is True
@@ -1722,6 +1778,8 @@ class PocketPCShell(tk.Tk):
             self.control_photo = None
             self.control_last_windows = ""
             self.control_suggestion = None
+            self.control_suggestion_task = ""
+            self.control_suggestion_windows = ""
             self.control_proposal = None
             self.control_action_preview.configure(text="Cihaz eşleşmesi kaldırıldı.")
             self.update_control_action_buttons()
@@ -1733,4 +1791,3 @@ class PocketPCShell(tk.Tk):
 
 if __name__ == "__main__":
     PocketPCShell().mainloop()
-

@@ -226,10 +226,15 @@ class PocketPcControlClient:
         return {"session": session, "screen": screen, "windows": windows}
 
 
-    def propose_action(self, suggestion: dict) -> dict:
+    def propose_action(
+        self, suggestion: dict, *, task: str, window_text: str = ""
+    ) -> dict:
+        """Revalidate a suggestion against the task and window snapshot that produced it."""
         if not self.token:
             raise RuntimeError("Önce Windows bilgisayarı eşleştir.")
-        checked = validate_action_suggestion(suggestion)
+        checked = validate_action_suggestion(
+            suggestion, task=task, window_text=window_text
+        )
         if checked["tool"] == "none":
             raise ValueError("Model uygulanabilir bir eylem önermedi.")
         return self._request("POST", "/api/actions/propose", {
