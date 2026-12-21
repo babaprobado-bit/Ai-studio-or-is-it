@@ -8,6 +8,7 @@ from pathlib import Path
 
 REPO_LIB = Path(__file__).resolve().parents[1] / "config" / "includes.chroot" / "usr" / "local" / "share" / "pocketpc"
 LIB = Path(os.environ.get("POCKETPC_LIB_DIR", str(REPO_LIB)))
+KERNEL_LIB = Path(__file__).resolve().parents[1] / "config" / "includes.chroot" / "usr" / "local" / "lib" / "pocketpc-ai"
 sys.path.insert(0, str(LIB))
 
 from pocketpc_control_client import PocketPcControlClient, validate_target, validate_action_suggestion
@@ -209,7 +210,7 @@ class PocketPcShellIntegrationTests(unittest.TestCase):
 
     def test_ai_team_workspace_exposes_cancel_and_resume_controls(self):
         source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
-        kernel = (LIB / "pocketpc_ai_kernel.py").read_text(encoding="utf-8")
+        kernel = (KERNEL_LIB / "pocketpc_ai_kernel.py").read_text(encoding="utf-8")
         self.assertIn('"Cancel selected run"', source)
         self.assertIn('"Resume from failed stage"', source)
         self.assertIn('def cancel_ai_team_run(self):', source)
