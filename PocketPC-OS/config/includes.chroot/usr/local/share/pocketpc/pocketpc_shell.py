@@ -489,6 +489,19 @@ class PocketPCShell(tk.Tk):
         self.ai_team_retry_button.pack(side=tk.LEFT, padx=(8, 0))
         self.ai_team_cancel_button.config(state=tk.DISABLED)
         self.ai_team_retry_button.config(state=tk.DISABLED)
+        stage_retry_actions = tk.Frame(right, bg=PANEL)
+        stage_retry_actions.pack(fill=tk.X, pady=(0, 8))
+        self.ai_team_retry_stage_choices = {}
+        self.label(stage_retry_actions, "Retry from stage", 8, MUTED).pack(side=tk.LEFT, padx=(0, 7))
+        self.ai_team_retry_stage = ttk.Combobox(
+            stage_retry_actions, state="disabled", width=24, values=()
+        )
+        self.ai_team_retry_stage.pack(side=tk.LEFT)
+        self.ai_team_retry_stage_button = self.button(
+            stage_retry_actions, "Retry selected + later", self.retry_ai_team_stage
+        )
+        self.ai_team_retry_stage_button.pack(side=tk.LEFT, padx=(8, 0))
+        self.ai_team_retry_stage_button.config(state=tk.DISABLED)
         self.ai_team_timeline = scrolledtext.ScrolledText(
             right, wrap=tk.WORD, state=tk.DISABLED, bg="#0d1527",
             fg=TEXT, insertbackground=TEXT, relief=tk.FLAT, borderwidth=0,
@@ -595,6 +608,41 @@ class PocketPCShell(tk.Tk):
         threading.Thread(target=worker, daemon=True).start()
 
     def retry_ai_team_run(self):
+        self._retry_ai_team_run(stage_id=None)
+
+    def retry_ai_team_stage(self):
+        ident = self.ai_team_selected
+        row = self.ai_team_runs.get(ident) if ident else None
+        if not row or row.get("status") not in ("failed", "cancelled") or self.ai_team_busy:
+            return
+        selected_label = self.ai_team_retry_stage.get() if hasattr(self, "ai_team_retry_stage") else ""
+        stage_id = self.ai_team_retry_stage_choices.get(selected_label)
+        if not stage_id:
+            return
+        plan = row.get("plan", {})
+        plan_stages = plan.get("stages", []) if isinstance(plan, dict) else []
+        selected_index = next(
+            (index for index, stage in enumerate(plan_stages)
+             if isinstance(stage, dict) and stage.get("id") == stage_id),
+            None,
+        )
+        completed = row.get("stages", [])
+        completed_count = len(completed) if isinstance(completed, list) else 0
+        if selected_index is None or selected_index > completed_count:
+            self._set_ai_team_status("Selected stage is not ready to retry · finish earlier dependencies first", RED)
+            return
+        invalidated = max(0, completed_count - selected_index)
+        if invalidated:
+            confirmed = messagebox.askyesno(
+                "Retry selected stage",
+                "This will replace the selected stage and all later dependent outputs. "
+                "Earlier completed stages and the event history will be preserved. Continue?",
+            )
+            if not confirmed:
+                return
+        self._retry_ai_team_run(stage_id=stage_id)
+
+    def _retry_ai_team_run(self, stage_id=None):
         ident = self.ai_team_selected
         row = self.ai_team_runs.get(ident) if ident else None
         if not row or row.get("status") not in ("failed", "cancelled") or self.ai_team_busy:
@@ -604,12 +652,18 @@ class PocketPCShell(tk.Tk):
             self.ai_team_run_button.config(state=tk.DISABLED)
         if hasattr(self, "ai_team_retry_button") and self.ai_team_retry_button.winfo_exists():
             self.ai_team_retry_button.config(state=tk.DISABLED)
-        self._set_ai_team_status("Resuming from the first incomplete stage…", AMBER)
+        if hasattr(self, "ai_team_retry_stage_button") and self.ai_team_retry_stage_button.winfo_exists():
+            self.ai_team_retry_stage_button.config(state=tk.DISABLED)
+        message = "Resuming from failed stage…" if stage_id is None else "Retrying selected stage and later dependents…"
+        self._set_ai_team_status(message, AMBER)
 
         def worker():
             try:
+                payload = {"use_memory": False}
+                if stage_id is not None:
+                    payload["stage_id"] = stage_id
                 response = self.api_request(
-                    "/v1/agents/runs/" + ident + "/retry", {"use_memory": False}, timeout=300
+                    "/v1/agents/runs/" + ident + "/retry", payload, timeout=300
                 )
                 run = response.get("run", {})
                 message = "Resume " + str(run.get("status", "finished"))
@@ -734,9 +788,49 @@ class PocketPCShell(tk.Tk):
         if hasattr(self, "ai_team_cancel_button") and self.ai_team_cancel_button.winfo_exists():
             cancel_ready = status == "running" and row.get("cancel_requested") is not True and not self.ai_team_cancel_busy
             self.ai_team_cancel_button.config(state=tk.NORMAL if cancel_ready else tk.DISABLED)
+        retry_ready = status in ("failed", "cancelled") and not self.ai_team_busy
         if hasattr(self, "ai_team_retry_button") and self.ai_team_retry_button.winfo_exists():
-            retry_ready = status in ("failed", "cancelled") and not self.ai_team_busy
             self.ai_team_retry_button.config(state=tk.NORMAL if retry_ready else tk.DISABLED)
+        if hasattr(self, "ai_team_retry_stage") and self.ai_team_retry_stage.winfo_exists():
+            plan_stages = plan.get("stages", []) if isinstance(plan, dict) else []
+            completed_rows = stages if isinstance(stages, list) else []
+            max_retry_index = min(len(plan_stages) - 1, len(completed_rows))
+            choices = {}
+            if retry_ready and plan_stages:
+                for index, stage in enumerate(plan_stages[:max_retry_index + 1]):
+                    if not isinstance(stage, dict) or not isinstance(stage.get("id"), str):
+                        continue
+                    stage_id = stage["id"]
+                    role = str(stage.get("role", "agent"))
+                    label = str(index + 1) + " · " + role + " (" + stage_id + ")"
+                    choices[label] = stage_id
+            self.ai_team_retry_stage_choices = choices
+            self.ai_team_retry_stage.configure(
+                values=list(choices.keys()),
+                state="readonly" if choices else "disabled",
+            )
+            current_choice = self.ai_team_retry_stage.get()
+            preferred_id = row.get("failed_stage_id") or row.get("current_stage_id")
+            preferred_label = current_choice if current_choice in choices else next(
+                (label for label, value in choices.items() if value == preferred_id), None
+            )
+            if preferred_label is None and choices:
+                next_index = len(completed_rows)
+                next_stage = (
+                    plan_stages[next_index]
+                    if next_index < len(plan_stages) and isinstance(plan_stages[next_index], dict)
+                    else {}
+                )
+                next_stage_id = next_stage.get("id")
+                preferred_label = next(
+                    (label for label, value in choices.items() if value == next_stage_id),
+                    next(iter(choices)),
+                )
+            self.ai_team_retry_stage.set(preferred_label or "")
+            if hasattr(self, "ai_team_retry_stage_button") and self.ai_team_retry_stage_button.winfo_exists():
+                self.ai_team_retry_stage_button.config(
+                    state=tk.NORMAL if choices and not self.ai_team_busy else tk.DISABLED
+                )
         events = row.get("events", [])
         if not isinstance(events, list) or not events:
             self._set_ai_team_timeline(
@@ -748,6 +842,7 @@ class PocketPCShell(tk.Tk):
             "agent_resumed": "AI Team resumed from failed stage",
             "agent_cancel_requested": "Cancellation requested",
             "agent_cancelled": "AI Team cancelled at safe boundary",
+            "agent_stage_retry_requested": "Selected stage retry requested · downstream outputs replaced",
             "stage_started": "Agent stage started",
             "model_attempt_started": "Model request started",
             "model_attempt_succeeded": "Model request succeeded",
@@ -786,6 +881,7 @@ class PocketPCShell(tk.Tk):
                 "affinity_rank": "role affinity rank",
                 "priority": "configured priority",
                 "retry_count": "resume attempt",
+                "invalidated_stage_count": "dependent outputs replaced",
                 "local_model": "local model",
                 "failover_enabled": "failover enabled",
                 "backup_provider": "backup provider",
@@ -794,7 +890,8 @@ class PocketPCShell(tk.Tk):
             for field in (
                 "role", "stage_id", "provider", "model", "attempt", "elapsed_ms",
                 "error_type", "reason", "route_reason", "candidate_rank",
-                "candidate_count", "affinity_rank", "priority", "retry_count", "local_model",
+                "candidate_count", "affinity_rank", "priority", "retry_count",
+                "invalidated_stage_count", "local_model",
                 "failover_enabled", "backup_provider", "backup_model",
                 "fallback_from", "fallback_reason",
             ):

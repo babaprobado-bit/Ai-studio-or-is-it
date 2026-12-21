@@ -15,7 +15,7 @@ MAX_HISTORY_CHARS = 12000
 MAX_RUN_EVENTS = 100
 _EVENT_TYPES = frozenset({
     "agent_started", "agent_resumed", "agent_cancel_requested", "agent_cancelled",
-    "stage_started", "model_attempt_started", "model_attempt_succeeded",
+    "agent_stage_retry_requested", "stage_started", "model_attempt_started", "model_attempt_succeeded",
     "model_attempt_failed", "stage_blocked", "stage_completed",
     "agent_completed", "agent_failed",
 })
@@ -26,6 +26,7 @@ _EVENT_STRING_FIELDS = frozenset({
 })
 _EVENT_INTEGER_FIELDS = frozenset({
     "stage_count", "stage_index", "attempt", "elapsed_ms", "retry_count",
+    "invalidated_stage_count",
     "candidate_rank", "candidate_count", "affinity_rank", "priority",
 })
 _EVENT_BOOL_FIELDS = frozenset({
@@ -211,6 +212,8 @@ class AgentOrchestrator:
                 return item
             item["status"] = "cancelled"
             item["cancel_requested"] = True
+            if isinstance(item.get("current_stage_id"), str):
+                item["failed_stage_id"] = item["current_stage_id"]
             item["finished_at"] = int(time.time())
             self.store.save(item)
             self._emit(item, "agent_cancelled", reason="user_requested", stage_index=len(item.get("stages", [])) + 1)
@@ -237,7 +240,7 @@ class AgentOrchestrator:
                 self._emit(item, "agent_cancel_requested", reason="user_requested")
             return self.store.get(str(run_id))
 
-    def retry(self, run_id, router, task_manager, memory_rows=None):
+    def retry(self, run_id, router, task_manager, memory_rows=None, stage_id=None):
         run_id = str(run_id)
         with self._active_lock:
             if run_id in self._active:
@@ -259,11 +262,30 @@ class AgentOrchestrator:
                 if (not isinstance(output, dict) or output.get("status") != "completed"
                         or output.get("id") != plan_stages[index].get("id")):
                     raise ValueError("Completed stages are not a valid plan prefix")
+            start_index = len(completed)
+            if stage_id is not None:
+                selected_id = str(stage_id).strip()
+                stage_indices = {
+                    stage.get("id"): index for index, stage in enumerate(plan_stages)
+                }
+                if selected_id not in stage_indices:
+                    raise ValueError("Selected retry stage is not part of this plan")
+                selected_index = stage_indices[selected_id]
+                if selected_index > len(completed):
+                    raise ValueError("A stage cannot be retried before its dependencies are completed")
+                start_index = selected_index
+            else:
+                selected_id = plan_stages[start_index].get("id") if start_index < len(plan_stages) else ""
+            invalidated_count = len(completed) - start_index
             task_record = task_manager.create("AI Team resume: " + str(item.get("task", ""))[:90], "agent-team")
             task_manager.claim(task_record["id"])
+            item["stages"] = completed[:start_index]
             item["task_id"] = task_record["id"]
             item["status"] = "running"
             item["cancel_requested"] = False
+            item["current_stage_id"] = selected_id if selected_id else None
+            item["current_stage_index"] = start_index + 1 if selected_id else 0
+            item["failed_stage_id"] = None
             item.pop("error", None)
             item.pop("finished_at", None)
             old_retry_count = item.get("retry_count", 0)
@@ -272,8 +294,18 @@ class AgentOrchestrator:
             item["resumed_at"] = int(time.time())
             self._active[run_id] = (threading.Event(), item)
             self.store.save(item)
-            start_index = len(completed)
-        return self._execute(item, router, task_manager, memory_rows, start_index=start_index, resumed=True, registered=True)
+            if stage_id is not None:
+                self._emit(
+                    item, "agent_stage_retry_requested", stage_id=selected_id,
+                    stage_index=start_index + 1, invalidated_stage_count=invalidated_count,
+                    retry_count=item["retry_count"], reason="user_selected_stage_and_dependents",
+                )
+        return self._execute(
+            item, router, task_manager, memory_rows,
+            start_index=start_index, resumed=True, registered=True,
+            start_reason="user_selected_stage_retry" if stage_id is not None else "controlled_resume_from_failed_stage",
+            emit_resume_event=stage_id is not None,
+        )
 
     def run(self, task, router, task_manager, memory_rows=None):
         plan = self.plan(task)
@@ -295,10 +327,14 @@ class AgentOrchestrator:
             "event_count": 0,
             "retry_count": 0,
             "cancel_requested": False,
+            "current_stage_id": None,
+            "current_stage_index": 0,
+            "failed_stage_id": None,
         }
         return self._execute(item, router, task_manager, memory_rows, start_index=0, resumed=False)
 
-    def _execute(self, item, router, task_manager, memory_rows=None, start_index=0, resumed=False, registered=False):
+    def _execute(self, item, router, task_manager, memory_rows=None, start_index=0, resumed=False,
+                 registered=False, start_reason="controlled_resume_from_failed_stage", emit_resume_event=False):
         if not registered:
             with self._active_lock:
                 self._active[item["id"]] = (threading.Event(), item)
@@ -308,12 +344,15 @@ class AgentOrchestrator:
         start_fields = {"stage_count": len(plan["stages"]), "stage_index": start_index + 1}
         if resumed:
             start_fields["retry_count"] = int(item.get("retry_count", 1))
-            start_fields["reason"] = "controlled_resume_from_failed_stage"
+            start_fields["reason"] = start_reason
+            if start_index < len(plan["stages"]):
+                start_fields["stage_id"] = plan["stages"][start_index]["id"]
         else:
             start_fields["execution_mode"] = plan["execution_mode"]
             start_fields["tools_enabled"] = False
         try:
-            self._emit(item, start_event, **start_fields)
+            if not emit_resume_event:
+                self._emit(item, start_event, **start_fields)
             previous = list(item.get("stages", []))
             safe_memory = []
             if isinstance(memory_rows, list):
@@ -331,6 +370,10 @@ class AgentOrchestrator:
             for stage_index, stage in enumerate(plan["stages"][start_index:], start=start_index + 1):
                 if self._cancel_requested(item):
                     return self._mark_cancelled(item, task_manager)
+                item["current_stage_id"] = stage["id"]
+                item["current_stage_index"] = stage_index
+                item["failed_stage_id"] = stage["id"]
+                self.store.save(item)
                 role_name, guidance = _ROLE_GUIDANCE[stage["role"]]
                 stage_started = time.monotonic()
                 self._emit(
@@ -494,6 +537,9 @@ class AgentOrchestrator:
                 }
                 item["stages"].append(output)
                 previous.append(output)
+                item["current_stage_id"] = None
+                item["current_stage_index"] = 0
+                item["failed_stage_id"] = None
                 progress = int((len(item["stages"]) / max(1, len(plan["stages"]))) * 100)
                 task_manager.progress(
                     task_record["id"],
@@ -515,6 +561,9 @@ class AgentOrchestrator:
                     item["status"] = "completed"
                     item["finished_at"] = int(time.time())
                     item["cancel_requested"] = False
+                    item["current_stage_id"] = None
+                    item["current_stage_index"] = 0
+                    item["failed_stage_id"] = None
                     self.store.save(item)
             if should_cancel:
                 return self._mark_cancelled(item, task_manager)
@@ -526,6 +575,7 @@ class AgentOrchestrator:
                 return self._mark_cancelled(item, task_manager)
             with self._active_lock:
                 item["status"] = "failed"
+                item["failed_stage_id"] = item.get("current_stage_id") or item.get("failed_stage_id")
                 item["error"] = str(exc)[:240]
                 item["finished_at"] = int(time.time())
                 self.store.save(item)

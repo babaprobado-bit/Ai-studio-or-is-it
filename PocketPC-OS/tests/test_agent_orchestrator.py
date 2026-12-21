@@ -314,6 +314,85 @@ class AgentOrchestratorTests(unittest.TestCase):
             self.assertTrue(any(event["type"] == "agent_resumed" for event in resumed["events"]))
             self.assertEqual(tasks.rows[-1]["status"], "completed")
 
+    def test_selected_stage_retry_preserves_prefix_and_replaces_dependent_outputs(self):
+        class FailOnFourthCall:
+            def __init__(self):
+                self.calls = 0
+            def chat(self, messages, model, provider_id=""):
+                self.calls += 1
+                if self.calls == 4:
+                    raise RuntimeError("final review provider unavailable")
+                return {
+                    "provider": "test", "model": "fake",
+                    "content": "original output " + str(self.calls),
+                }
+
+        with tempfile.TemporaryDirectory() as folder:
+            store = AgentRunStore(Path(folder) / "runs.json")
+            orchestrator = AgentOrchestrator(store)
+            tasks = FakeTasks()
+            with self.assertRaises(RuntimeError):
+                orchestrator.run("Araştır ve geliştir", FailOnFourthCall(), tasks)
+            failed = store.list()[0]
+            self.assertEqual(failed["status"], "failed")
+            self.assertEqual(failed["failed_stage_id"], "final-review")
+            self.assertEqual(
+                [row["id"] for row in failed["stages"]],
+                ["architecture", "research", "implementation"],
+            )
+            original_architecture = failed["stages"][0]["content"]
+            original_research = failed["stages"][1]["content"]
+
+            retry_router = FakeRouter([
+                "replacement research", "replacement implementation", "replacement final review"
+            ])
+            result = orchestrator.retry(
+                failed["id"], retry_router, tasks, stage_id="research"
+            )
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(len(retry_router.calls), 3)
+            self.assertEqual(result["stages"][0]["id"], "architecture")
+            self.assertEqual(result["stages"][0]["content"], original_architecture)
+            self.assertEqual(result["stages"][1]["id"], "research")
+            self.assertEqual(result["stages"][1]["content"], "replacement research")
+            self.assertNotEqual(result["stages"][1]["content"], original_research)
+            self.assertEqual(
+                [row["id"] for row in result["stages"]],
+                ["architecture", "research", "implementation", "final-review"],
+            )
+            retry_event = next(
+                event for event in result["events"]
+                if event["type"] == "agent_stage_retry_requested"
+            )
+            self.assertEqual(retry_event["stage_id"], "research")
+            self.assertEqual(retry_event["stage_index"], 2)
+            self.assertEqual(retry_event["invalidated_stage_count"], 2)
+            self.assertEqual(tasks.rows[-1]["status"], "completed")
+            self.assertEqual(
+                [event["seq"] for event in result["events"]],
+                sorted(event["seq"] for event in result["events"]),
+            )
+
+    def test_selected_stage_retry_rejects_unreached_future_stage(self):
+        class FailOnSecondCall:
+            def __init__(self):
+                self.calls = 0
+            def chat(self, messages, model, provider_id=""):
+                self.calls += 1
+                if self.calls == 2:
+                    raise RuntimeError("temporary failure")
+                return {"provider": "test", "model": "fake", "content": "safe output"}
+
+        with tempfile.TemporaryDirectory() as folder:
+            store = AgentRunStore(Path(folder) / "runs.json")
+            orchestrator = AgentOrchestrator(store)
+            with self.assertRaises(RuntimeError):
+                orchestrator.run("Araştır ve geliştir", FailOnSecondCall(), FakeTasks())
+            failed = store.list()[0]
+            with self.assertRaises(ValueError):
+                orchestrator.retry(failed["id"], FakeRouter(), FakeTasks(), stage_id="implementation")
+            self.assertEqual(store.get(failed["id"])["status"], "failed")
+
     def test_agentshield_blocked_run_cannot_be_retried(self):
         with tempfile.TemporaryDirectory() as folder:
             orchestrator = AgentOrchestrator(AgentRunStore(Path(folder) / "runs.json"))

@@ -391,7 +391,7 @@ class API(BaseHTTPRequestHandler):
     elif parts[4]=="retry":
      stored=agent_store.get(parts[3]) or {}
      memory_rows=memory.search(str(stored.get("task","")),d.get("memory_limit",5)) if d.get("use_memory") is True else []
-     run=agent_orchestrator.retry(parts[3],router,tasks,memory_rows)
+     run=agent_orchestrator.retry(parts[3],router,tasks,memory_rows,stage_id=d.get("stage_id"))
      self.send_data(200,{"run":run})
     else:self.send_data(404,{"error":"not_found"})
    elif self.path=="/v1/agents/plan":
