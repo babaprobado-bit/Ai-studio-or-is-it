@@ -175,5 +175,26 @@ class PocketPcShellIntegrationTests(unittest.TestCase):
         self.assertNotIn("/api/terminal", source)
 
 
+
+    def test_ai_team_workspace_exposes_harness_event_timeline(self):
+        source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
+        self.assertIn('"◎   AI Team"', source)
+        self.assertIn('def show_ai_team(self):', source)
+        self.assertIn('self.api_request("/v1/agents/runs"', source)
+        self.assertIn('self.api_request(\n                    "/v1/agents/run"', source)
+        self.assertIn('def _render_ai_team_run(self, row):', source)
+        for event_type in (
+            "agent_started", "stage_started", "model_attempt_started",
+            "model_attempt_succeeded", "model_attempt_failed",
+            "stage_blocked", "stage_completed", "agent_completed", "agent_failed"
+        ):
+            self.assertIn('"' + event_type + '"', source)
+
+    def test_ai_team_workspace_supports_legacy_runs_without_event_history(self):
+        source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
+        self.assertIn('Bu eski çalışmada olay günlüğü bulunmuyor.', source)
+        self.assertIn('events = row.get("events", [])', source)
+        self.assertIn('self.after(1800, self.refresh_ai_team)', source)
+
 if __name__ == "__main__":
     unittest.main()

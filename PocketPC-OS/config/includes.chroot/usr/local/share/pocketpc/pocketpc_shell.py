@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
@@ -58,6 +59,12 @@ class PocketPCShell(tk.Tk):
         self.control_suggestion_task = ""
         self.control_suggestion_windows = ""
         self.control_proposal = None
+        self.ai_team_active = False
+        self.ai_team_loading = False
+        self.ai_team_busy = False
+        self.ai_team_runs = {}
+        self.ai_team_selected = None
+        self.ai_team_poll_id = None
         self.build()
         self.after(800, self.refresh_status)
 
@@ -141,6 +148,7 @@ class PocketPCShell(tk.Tk):
         self.button(side, "✳   AI Workspace", self.open_ai_studio, True).pack(
             fill=tk.X, pady=3
         )
+        self.button(side, "◎   AI Team", self.show_ai_team).pack(fill=tk.X, pady=3)
         self.button(side, "◉   Social Media Studio", self.open_social_studio).pack(
             fill=tk.X, pady=3
         )
@@ -171,6 +179,7 @@ class PocketPCShell(tk.Tk):
         self.show_overview()
 
     def clear_body(self):
+        self.ai_team_active = False
         for child in self.body.winfo_children():
             child.destroy()
 
@@ -365,6 +374,332 @@ class PocketPCShell(tk.Tk):
                 "Session: live (runtime changes are temporary)"
             )
         self.after(10000, self.refresh_status)
+
+
+    def show_ai_team(self):
+        self.clear_body()
+        self.ai_team_active = True
+        self.ai_team_loading = False
+        self.ai_team_runs = {}
+        self.ai_team_selected = None
+
+        header = tk.Frame(self.body, bg=BG)
+        header.pack(fill=tk.X)
+        self.label(header, "POCKETPC / AGENT HARNESS", 9, CYAN, True).pack(anchor="w")
+        self.label(header, "AI Team", 25, TEXT, True).pack(anchor="w", pady=(4, 0))
+        self.label(
+            header,
+            "Ajan aşamalarını, model yönlendirmesini ve güvenlik kontrollerini izleyin.",
+            10, MUTED
+        ).pack(anchor="w", pady=(4, 0))
+
+        composer = tk.Frame(
+            self.body, bg=PANEL, highlightthickness=1,
+            highlightbackground=LINE, padx=14, pady=12
+        )
+        composer.pack(fill=tk.X, pady=(17, 12))
+        self.label(composer, "NEW TEAM TASK", 8, CYAN, True).pack(anchor="w")
+        self.ai_team_task = scrolledtext.ScrolledText(
+            composer, height=3, wrap=tk.WORD, bg="#0d1527", fg=TEXT,
+            insertbackground=TEXT, relief=tk.FLAT, borderwidth=0,
+            padx=10, pady=8, font=("DejaVu Sans", 10)
+        )
+        self.ai_team_task.pack(fill=tk.X, pady=(6, 9))
+        actions = tk.Frame(composer, bg=PANEL)
+        actions.pack(fill=tk.X)
+        self.ai_team_run_button = self.button(
+            actions, "Run AI Team", self.run_ai_team, True
+        )
+        self.ai_team_run_button.pack(side=tk.LEFT)
+        self.button(actions, "Preview plan", self.preview_ai_team_plan).pack(
+            side=tk.LEFT, padx=(8, 0)
+        )
+        self.button(actions, "Refresh history", self.refresh_ai_team).pack(
+            side=tk.LEFT, padx=(8, 0)
+        )
+        self.ai_team_status = self.label(
+            actions, "Loading recent agent runs…", 9, MUTED
+        )
+        self.ai_team_status.pack(side=tk.RIGHT, padx=(8, 0))
+
+        content = tk.Frame(self.body, bg=BG)
+        content.pack(fill=tk.BOTH, expand=True)
+        left = tk.Frame(
+            content, bg=PANEL, highlightthickness=1,
+            highlightbackground=LINE, padx=10, pady=10
+        )
+        left.pack(side=tk.LEFT, fill=tk.BOTH, expand=False, padx=(0, 8))
+        right = tk.Frame(
+            content, bg=PANEL, highlightthickness=1,
+            highlightbackground=LINE, padx=12, pady=10
+        )
+        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(8, 0))
+        self.label(left, "RECENT RUNS", 9, CYAN, True).pack(anchor="w", pady=(0, 8))
+
+        style = ttk.Style(self)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure(
+            "Pocket.Team.Treeview", background="#0d1527", foreground=TEXT,
+            fieldbackground="#0d1527", bordercolor=LINE, rowheight=29
+        )
+        style.configure(
+            "Pocket.Team.Treeview.Heading", background=ALT,
+            foreground=CYAN, relief=tk.FLAT
+        )
+        style.map(
+            "Pocket.Team.Treeview",
+            background=[("selected", "#34305c")],
+            foreground=[("selected", "#ffffff")]
+        )
+        self.ai_team_tree = ttk.Treeview(
+            left, columns=("status", "stages", "time"),
+            show="tree headings", style="Pocket.Team.Treeview",
+            height=12
+        )
+        self.ai_team_tree.heading("#0", text="Run")
+        self.ai_team_tree.heading("status", text="Status")
+        self.ai_team_tree.heading("stages", text="Stages")
+        self.ai_team_tree.heading("time", text="Started")
+        self.ai_team_tree.column("#0", width=150, minwidth=110, stretch=True)
+        self.ai_team_tree.column("status", width=78, minwidth=65, stretch=False)
+        self.ai_team_tree.column("stages", width=55, minwidth=48, stretch=False, anchor="center")
+        self.ai_team_tree.column("time", width=78, minwidth=70, stretch=False)
+        self.ai_team_tree.pack(fill=tk.BOTH, expand=True)
+        self.ai_team_tree.bind("<<TreeviewSelect>>", self.select_ai_team_run)
+
+        self.label(right, "RUN TIMELINE", 9, CYAN, True).pack(anchor="w")
+        self.ai_team_run_summary = self.label(
+            right, "Select a run to inspect its event history.", 9, MUTED,
+            wraplength=620, justify=tk.LEFT
+        )
+        self.ai_team_run_summary.pack(anchor="w", pady=(7, 9))
+        self.ai_team_timeline = scrolledtext.ScrolledText(
+            right, wrap=tk.WORD, state=tk.DISABLED, bg="#0d1527",
+            fg=TEXT, insertbackground=TEXT, relief=tk.FLAT, borderwidth=0,
+            padx=12, pady=10, font=("DejaVu Sans Mono", 9)
+        )
+        self.ai_team_timeline.pack(fill=tk.BOTH, expand=True)
+        self.ai_team_timeline.tag_configure("success", foreground=GREEN)
+        self.ai_team_timeline.tag_configure("pending", foreground=AMBER)
+        self.ai_team_timeline.tag_configure("blocked", foreground=RED)
+        self.ai_team_timeline.tag_configure("model", foreground=PURPLE)
+        self.ai_team_timeline.tag_configure("muted", foreground=MUTED)
+
+        self.refresh_ai_team()
+
+    def _ai_team_task_text(self):
+        if not hasattr(self, "ai_team_task") or not self.ai_team_task.winfo_exists():
+            return ""
+        return self.ai_team_task.get("1.0", "end").strip()[:6000]
+
+    def preview_ai_team_plan(self):
+        task = self._ai_team_task_text()
+        if not task:
+            messagebox.showinfo("AI Team", "Önce bir görev yaz.")
+            return
+
+        self.ai_team_status.config(text="Building a bounded plan…", fg=AMBER)
+
+        def worker():
+            try:
+                plan = self.api_request("/v1/agents/plan", {"task": task}, timeout=10).get("plan", {})
+                stages = plan.get("stages", []) if isinstance(plan, dict) else []
+                lines = [
+                    str(index) + ". " + str(stage.get("role", "agent")) +
+                    " · " + str(stage.get("objective", ""))[:180]
+                    for index, stage in enumerate(stages, start=1)
+                    if isinstance(stage, dict)
+                ]
+                summary = "Plan: " + str(plan.get("stage_count", len(stages))) + " bounded stages\n" + "\n".join(lines)
+                self.after(0, lambda value=summary: self._show_ai_team_plan(value))
+            except Exception as exc:
+                self.after(0, lambda value=str(exc)[:180:]: self._set_ai_team_status("Plan failed · " + value, RED))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_ai_team_plan(self, summary):
+        if self.ai_team_active and hasattr(self, "ai_team_status") and self.ai_team_status.winfo_exists():
+            self.ai_team_status.config(text=summary[:260], fg=PURPLE)
+
+    def run_ai_team(self):
+        task = self._ai_team_task_text()
+        if not task:
+            messagebox.showinfo("AI Team", "Çalıştırmadan önce bir görev yaz.")
+            return
+        if self.ai_team_busy:
+            return
+        self.ai_team_busy = True
+        if hasattr(self, "ai_team_run_button") and self.ai_team_run_button.winfo_exists():
+            self.ai_team_run_button.config(state=tk.DISABLED)
+        self._set_ai_team_status("AI Team is running · events are updating below…", AMBER)
+
+        def worker():
+            try:
+                response = self.api_request(
+                    "/v1/agents/run",
+                    {"task": task, "use_memory": False},
+                    timeout=300
+                )
+                run = response.get("run", {})
+                message = "Run " + str(run.get("status", "finished"))
+                color = GREEN if run.get("status") == "completed" else AMBER
+                self.after(0, lambda value=message, tint=color: self._finish_ai_team_run(value, tint))
+            except Exception as exc:
+                self.after(0, lambda value=str(exc)[:180:]: self._finish_ai_team_run("Run failed · " + value, RED))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self.refresh_ai_team()
+
+    def _finish_ai_team_run(self, message, color):
+        self.ai_team_busy = False
+        if hasattr(self, "ai_team_run_button") and self.ai_team_run_button.winfo_exists():
+            self.ai_team_run_button.config(state=tk.NORMAL)
+        self._set_ai_team_status(message, color)
+        if self.ai_team_active:
+            self.refresh_ai_team()
+
+    def _set_ai_team_status(self, message, color=MUTED):
+        if self.ai_team_active and hasattr(self, "ai_team_status") and self.ai_team_status.winfo_exists():
+            self.ai_team_status.config(text=str(message)[:260], fg=color)
+
+    def refresh_ai_team(self):
+        if not self.ai_team_active or self.ai_team_loading:
+            return
+        self.ai_team_loading = True
+
+        def worker():
+            try:
+                rows = self.api_request("/v1/agents/runs", timeout=8).get("runs", [])
+                safe_rows = [
+                    row for row in rows
+                    if isinstance(row, dict) and isinstance(row.get("id"), str)
+                ] if isinstance(rows, list) else []
+                self.after(0, lambda value=safe_rows: self._render_ai_team_runs(value))
+            except Exception as exc:
+                self.after(0, lambda value=str(exc)[:180:]: self._ai_team_load_failed(value))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _ai_team_load_failed(self, message):
+        self.ai_team_loading = False
+        self._set_ai_team_status("History unavailable · " + message, RED)
+        if self.ai_team_active:
+            self.ai_team_poll_id = self.after(2500, self.refresh_ai_team)
+
+    def _render_ai_team_runs(self, rows):
+        self.ai_team_loading = False
+        if not self.ai_team_active or not hasattr(self, "ai_team_tree") or not self.ai_team_tree.winfo_exists():
+            return
+        self.ai_team_runs = {row["id"]: row for row in rows}
+        previous = self.ai_team_selected
+        for item in self.ai_team_tree.get_children():
+            self.ai_team_tree.delete(item)
+        for row in rows[:40]:
+            ident = row["id"]
+            stages = row.get("stages", [])
+            stage_count = len(stages) if isinstance(stages, list) else 0
+            created = row.get("created_at", 0)
+            try:
+                started = time.strftime("%H:%M:%S", time.localtime(float(created)))
+            except (TypeError, ValueError, OverflowError):
+                started = "—"
+            self.ai_team_tree.insert(
+                "", tk.END, iid=ident,
+                text=ident[-12:],
+                values=(str(row.get("status", "unknown"))[:18], stage_count, started)
+            )
+        selected = previous if previous in self.ai_team_runs else (rows[0]["id"] if rows else None)
+        if selected:
+            self.ai_team_tree.selection_set(selected)
+            self.ai_team_tree.focus(selected)
+            self.ai_team_selected = selected
+            self._render_ai_team_run(self.ai_team_runs[selected])
+        else:
+            self.ai_team_selected = None
+            self._set_ai_team_timeline("Henüz AI Team çalışması yok. Yeni bir görev başlatabilirsiniz.")
+        if self.ai_team_active:
+            self.ai_team_poll_id = self.after(1800, self.refresh_ai_team)
+
+    def select_ai_team_run(self, _event=None):
+        if not hasattr(self, "ai_team_tree") or not self.ai_team_tree.winfo_exists():
+            return
+        selection = self.ai_team_tree.selection()
+        if not selection:
+            return
+        ident = selection[0]
+        row = self.ai_team_runs.get(ident)
+        if row:
+            self.ai_team_selected = ident
+            self._render_ai_team_run(row)
+
+    def _set_ai_team_timeline(self, content, tag="muted"):
+        if not hasattr(self, "ai_team_timeline") or not self.ai_team_timeline.winfo_exists():
+            return
+        self.ai_team_timeline.configure(state=tk.NORMAL)
+        self.ai_team_timeline.delete("1.0", tk.END)
+        self.ai_team_timeline.insert(tk.END, str(content), tag)
+        self.ai_team_timeline.configure(state=tk.DISABLED)
+
+    def _render_ai_team_run(self, row):
+        if not self.ai_team_active:
+            return
+        task = str(row.get("task", ""))[:360]
+        status = str(row.get("status", "unknown"))
+        plan = row.get("plan", {})
+        stage_total = plan.get("stage_count", 0) if isinstance(plan, dict) else 0
+        stages = row.get("stages", [])
+        stage_done = len(stages) if isinstance(stages, list) else 0
+        self.ai_team_run_summary.config(
+            text=f"{status.upper()} · {stage_done}/{stage_total} stages\n{task}"
+        )
+        events = row.get("events", [])
+        if not isinstance(events, list) or not events:
+            self._set_ai_team_timeline(
+                "Bu eski çalışmada olay günlüğü bulunmuyor. Yeni çalışmalar aşama olaylarını burada gösterecek."
+            )
+            return
+        labels = {
+            "agent_started": "AI Team started",
+            "stage_started": "Agent stage started",
+            "model_attempt_started": "Model request started",
+            "model_attempt_succeeded": "Model request succeeded",
+            "model_attempt_failed": "Model request failed",
+            "stage_blocked": "Stage blocked by AgentShield",
+            "stage_completed": "Agent stage completed",
+            "agent_completed": "AI Team completed",
+            "agent_failed": "AI Team failed",
+        }
+        self.ai_team_timeline.configure(state=tk.NORMAL)
+        self.ai_team_timeline.delete("1.0", tk.END)
+        for event in events[-100:]:
+            if not isinstance(event, dict):
+                continue
+            event_type = str(event.get("type", "unknown"))
+            try:
+                stamp = time.strftime("%H:%M:%S", time.localtime(float(event.get("at", 0))))
+            except (TypeError, ValueError, OverflowError):
+                stamp = "--:--:--"
+            seq = event.get("seq", "—")
+            line = f"#{seq}  {stamp}  {labels.get(event_type, event_type)}\n"
+            tag = (
+                "blocked" if event_type == "stage_blocked" or event_type in ("agent_failed", "model_attempt_failed")
+                else "success" if event_type in ("stage_completed", "agent_completed", "model_attempt_succeeded")
+                else "model" if event_type.startswith("model_attempt_")
+                else "pending"
+            )
+            self.ai_team_timeline.insert(tk.END, line, tag)
+            details = []
+            for field in ("role", "stage_id", "provider", "model", "attempt", "elapsed_ms", "error_type", "reason"):
+                value = event.get(field)
+                if value is not None and value != "":
+                    details.append(field.replace("_", " ") + ": " + str(value)[:90])
+            if details:
+                self.ai_team_timeline.insert(tk.END, "    " + " · ".join(details) + "\n", "muted")
+        self.ai_team_timeline.configure(state=tk.DISABLED)
+        self.ai_team_timeline.see(tk.END)
 
     def agent_shield_open(self):
         return self.shield_window is not None and self.shield_window.winfo_exists()
