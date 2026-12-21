@@ -1,3 +1,4 @@
+import json
 import sys
 import tempfile
 import unittest
@@ -172,6 +173,54 @@ class AgentOrchestratorTests(unittest.TestCase):
             )
             self.assertEqual(tasks.rows[0]["progress"], 99)
             self.assertIn("Completed:", tasks.rows[0]["progress_detail"])
+
+
+    def test_run_events_are_typed_sequenced_and_do_not_record_prompt_or_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            task_text = "PocketPC harness event trace test"
+            router = FakeRouter(["private stage output", "final review output"])
+            result = AgentOrchestrator(AgentRunStore(Path(folder) / "runs.json")).run(
+                task_text, router, FakeTasks()
+            )
+            events = result["events"]
+            self.assertEqual(events[0]["type"], "agent_started")
+            self.assertEqual(events[-1]["type"], "agent_completed")
+            self.assertEqual([event["seq"] for event in events], list(range(1, len(events) + 1)))
+            self.assertTrue(any(event["type"] == "stage_started" for event in events))
+            self.assertTrue(any(event["type"] == "stage_completed" for event in events))
+            encoded = json.dumps(events, ensure_ascii=False)
+            self.assertNotIn(task_text, encoded)
+            self.assertNotIn("private stage output", encoded)
+            self.assertNotIn("final review output", encoded)
+
+    def test_failed_primary_model_attempt_is_traced_before_backup_success(self):
+        with tempfile.TemporaryDirectory() as folder:
+            router = FailoverRouter()
+            result = AgentOrchestrator(AgentRunStore(Path(folder) / "runs.json")).run(
+                "Genel bir konuyu açıkla", router, FakeTasks()
+            )
+            events = result["events"]
+            failed = next(event for event in events if event["type"] == "model_attempt_failed")
+            succeeded = next(event for event in events if event["type"] == "model_attempt_succeeded")
+            self.assertEqual(failed["provider"], "primary")
+            self.assertEqual(failed["error_type"], "RuntimeError")
+            self.assertEqual(succeeded["provider"], "backup")
+            self.assertLess(failed["seq"], succeeded["seq"])
+
+    def test_event_history_is_bounded_and_sequence_remains_monotonic(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = AgentRunStore(Path(folder) / "runs.json")
+            orchestrator = AgentOrchestrator(store)
+            item = {"id": "agent-events", "status": "running", "events": [], "event_count": 0}
+            for index in range(105):
+                orchestrator._emit(
+                    item, "agent_started", stage_count=index,
+                    execution_mode="sequential-text-only", tools_enabled=False,
+                )
+            self.assertEqual(len(item["events"]), 100)
+            self.assertEqual(item["events"][0]["seq"], 6)
+            self.assertEqual(item["events"][-1]["seq"], 105)
+            self.assertEqual(item["event_count"], 105)
 
 if __name__ == "__main__":
     unittest.main()

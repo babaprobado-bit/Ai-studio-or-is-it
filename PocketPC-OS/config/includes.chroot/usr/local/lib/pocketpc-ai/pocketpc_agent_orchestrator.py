@@ -12,6 +12,20 @@ MAX_TASK_CHARS = 6000
 MAX_STAGES = 4
 MAX_STAGE_OUTPUT = 7000
 MAX_HISTORY_CHARS = 12000
+MAX_RUN_EVENTS = 100
+_EVENT_TYPES = frozenset({
+    "agent_started", "stage_started", "model_attempt_started",
+    "model_attempt_succeeded", "model_attempt_failed", "stage_blocked",
+    "stage_completed", "agent_completed", "agent_failed",
+})
+_EVENT_STRING_FIELDS = frozenset({
+    "stage_id", "role", "provider", "model", "execution_mode",
+    "error_type", "reason",
+})
+_EVENT_INTEGER_FIELDS = frozenset({
+    "stage_count", "stage_index", "attempt", "elapsed_ms",
+})
+_EVENT_FIELDS = _EVENT_STRING_FIELDS | _EVENT_INTEGER_FIELDS | {"tools_enabled"}
 
 _SIGNALS = {
     "research": re.compile(r"\b(research|investigate|compare|evaluate|araştır|incele|karşılaştır|değerlendir)\b", re.I),
@@ -86,6 +100,46 @@ class AgentOrchestrator:
     def __init__(self, store):
         self.store = store
 
+    def _emit(self, item, event_type, **fields):
+        """Persist a bounded, typed event without storing prompts or model output."""
+        if event_type not in _EVENT_TYPES:
+            raise ValueError("Unsupported agent event type")
+        unknown = set(fields) - _EVENT_FIELDS
+        if unknown:
+            raise ValueError("Unsupported agent event field")
+        safe_fields = {}
+        for key, value in fields.items():
+            if key in _EVENT_STRING_FIELDS:
+                if not isinstance(value, str):
+                    raise TypeError(key + " must be text")
+                safe_fields[key] = value.strip()[:80]
+            elif key in _EVENT_INTEGER_FIELDS:
+                if isinstance(value, bool) or not isinstance(value, int):
+                    raise TypeError(key + " must be an integer")
+                safe_fields[key] = max(0, min(value, 1_000_000))
+            elif key == "tools_enabled":
+                if not isinstance(value, bool):
+                    raise TypeError("tools_enabled must be a boolean")
+                safe_fields[key] = value
+        sequence = int(item.get("event_count", 0)) + 1
+        event = {
+            "seq": sequence,
+            "type": event_type,
+            "at": int(time.time()),
+            **safe_fields,
+        }
+        events = item.setdefault("events", [])
+        if not isinstance(events, list):
+            events = []
+            item["events"] = events
+        events.append(event)
+        if len(events) > MAX_RUN_EVENTS:
+            del events[:-MAX_RUN_EVENTS]
+        item["event_count"] = sequence
+        item["last_event_at"] = event["at"]
+        self.store.save(item)
+        return event
+
     @staticmethod
     def plan(task):
         value = str(task or "").strip()
@@ -144,7 +198,13 @@ class AgentOrchestrator:
             "created_at": int(time.time()),
             "plan": plan,
             "stages": [],
+            "events": [],
+            "event_count": 0,
         }
+        self._emit(
+            item, "agent_started", stage_count=len(plan["stages"]),
+            execution_mode=plan["execution_mode"], tools_enabled=False,
+        )
         try:
             previous = []
             safe_memory = []
@@ -160,8 +220,13 @@ class AgentOrchestrator:
                 + json.dumps(safe_memory, ensure_ascii=False)[:5000]
                 if safe_memory else ""
             )
-            for stage in plan["stages"]:
+            for stage_index, stage in enumerate(plan["stages"], start=1):
                 role_name, guidance = _ROLE_GUIDANCE[stage["role"]]
+                stage_started = time.monotonic()
+                self._emit(
+                    item, "stage_started", stage_id=stage["id"], role=stage["role"],
+                    stage_index=stage_index, stage_count=len(plan["stages"]),
+                )
                 context_parts = [memory_context] if memory_context else []
                 context_parts.extend(
                     "Önceki aşama (" + row["role"] + "):\n" + row["content"]
@@ -193,12 +258,32 @@ class AgentOrchestrator:
                     attempts.append(backup)
                 result = None
                 last_error = None
-                for candidate in attempts:
+                for attempt_index, candidate in enumerate(attempts, start=1):
+                    candidate_provider = str(candidate.get("provider", ""))[:80]
+                    candidate_model = str(candidate.get("id", ""))[:80]
+                    self._emit(
+                        item, "model_attempt_started", stage_id=stage["id"],
+                        role=stage["role"], attempt=attempt_index,
+                        provider=candidate_provider, model=candidate_model,
+                    )
                     try:
                         result = router.chat(messages, candidate.get("id", ""), candidate.get("provider", ""))
+                        if result is not None:
+                            self._emit(
+                                item, "model_attempt_succeeded", stage_id=stage["id"],
+                                role=stage["role"], attempt=attempt_index,
+                                provider=str(result.get("provider", candidate_provider))[:80],
+                                model=str(result.get("model", candidate_model))[:80],
+                            )
                         break
                     except Exception as exc:
                         last_error = exc
+                        self._emit(
+                            item, "model_attempt_failed", stage_id=stage["id"],
+                            role=stage["role"], attempt=attempt_index,
+                            provider=candidate_provider, model=candidate_model,
+                            error_type=type(exc).__name__,
+                        )
                 if result is None:
                     raise last_error or RuntimeError("No eligible provider is configured")
                 content = str(result.get("content", ""))[:MAX_STAGE_OUTPUT]
@@ -215,6 +300,10 @@ class AgentOrchestrator:
                     item["status"] = "blocked"
                     item["finished_at"] = int(time.time())
                     self.store.save(item)
+                    self._emit(
+                        item, "stage_blocked", stage_id=stage["id"],
+                        role=stage["role"], reason="agentshield",
+                    )
                     task_manager.finish(task_record["id"], "failed", "AgentShield blocked an agent output")
                     return item
                 output = {
@@ -231,10 +320,15 @@ class AgentOrchestrator:
                     min(progress, 99),
                     "Completed: " + role_name,
                 )
-                self.store.save(item)
+                self._emit(
+                    item, "stage_completed", stage_id=stage["id"],
+                    role=stage["role"], provider=str(result.get("provider", "unknown"))[:80],
+                    model=str(result.get("model", ""))[:80],
+                    elapsed_ms=int((time.monotonic() - stage_started) * 1000),
+                )
             item["status"] = "completed"
             item["finished_at"] = int(time.time())
-            self.store.save(item)
+            self._emit(item, "agent_completed", stage_count=len(item["stages"]))
             task_manager.finish(task_record["id"], "completed", "AI Team completed " + str(len(item["stages"])) + " stages")
             return item
         except Exception as exc:
@@ -242,5 +336,6 @@ class AgentOrchestrator:
             item["error"] = str(exc)[:240]
             item["finished_at"] = int(time.time())
             self.store.save(item)
+            self._emit(item, "agent_failed", error_type=type(exc).__name__)
             task_manager.finish(task_record["id"], "failed", str(exc)[:240])
             raise
