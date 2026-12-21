@@ -190,6 +190,17 @@ class PocketPcShellIntegrationTests(unittest.TestCase):
         ):
             self.assertIn('"' + event_type + '"', source)
 
+    def test_ai_team_timeline_displays_model_selection_and_failover_reasons(self):
+        source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
+        for field in (
+            "route_reason", "candidate_rank", "candidate_count", "affinity_rank",
+            "priority", "local_model", "failover_enabled", "backup_provider",
+            "backup_model", "fallback_from", "fallback_reason",
+        ):
+            self.assertIn('"' + field + '"', source)
+        self.assertIn('"selection reason"', source)
+        self.assertIn('"fallback reason"', source)
+
     def test_ai_team_workspace_supports_legacy_runs_without_event_history(self):
         source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
         self.assertIn('Bu eski çalışmada olay günlüğü bulunmuyor.', source)

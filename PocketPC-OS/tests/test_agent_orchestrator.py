@@ -37,12 +37,13 @@ class FakeRouter:
 
 class FailoverRouter:
     allow_failover = True
+    ROLE_AFFINITY = {"architect": ["primary", "backup"]}
     def __init__(self):
         self.calls = []
     def provider_candidates(self, role):
         return [
-            {"id": "primary-model", "provider": "primary"},
-            {"id": "backup-model", "provider": "backup"},
+            {"id": "primary-model", "provider": "primary", "priority": 90, "local": False},
+            {"id": "backup-model", "provider": "backup", "priority": 60, "local": False},
         ]
     def chat(self, messages, model, provider_id=""):
         self.calls.append(provider_id)
@@ -89,6 +90,39 @@ class AgentOrchestratorTests(unittest.TestCase):
             self.assertEqual(result["stages"][0]["assigned_primary"], "primary")
             self.assertEqual(result["stages"][0]["assigned_backup"], "backup")
             self.assertEqual(result["stages"][0]["provider"], "backup")
+
+    def test_model_route_events_explain_affinity_priority_and_fallback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            router = FailoverRouter()
+            result = AgentOrchestrator(AgentRunStore(Path(folder) / "runs.json")).run(
+                "Genel bir konuyu açıkla", router, FakeTasks()
+            )
+            events = result["events"]
+            attempts = [
+                event for event in events
+                if event["type"] == "model_attempt_started"
+                and event.get("stage_id") == "architecture"
+            ]
+            self.assertEqual(len(attempts), 2)
+            primary, backup = attempts
+            self.assertEqual(primary["provider"], "primary")
+            self.assertEqual(primary["candidate_rank"], 1)
+            self.assertEqual(primary["candidate_count"], 2)
+            self.assertEqual(primary["affinity_rank"], 1)
+            self.assertEqual(primary["priority"], 90)
+            self.assertEqual(primary["backup_provider"], "backup")
+            self.assertEqual(primary["backup_model"], "backup-model")
+            self.assertTrue(primary["failover_enabled"])
+            self.assertFalse(primary["local_model"])
+            self.assertIn("role affinity #1", primary["route_reason"])
+
+            self.assertEqual(backup["provider"], "backup")
+            self.assertEqual(backup["candidate_rank"], 2)
+            self.assertEqual(backup["affinity_rank"], 2)
+            self.assertEqual(backup["priority"], 60)
+            self.assertEqual(backup["fallback_from"], "primary/primary-model")
+            self.assertEqual(backup["fallback_reason"], "RuntimeError")
+            self.assertIn("backup after RuntimeError", backup["route_reason"])
 
     def test_secret_output_stops_later_stages(self):
         with tempfile.TemporaryDirectory() as folder:

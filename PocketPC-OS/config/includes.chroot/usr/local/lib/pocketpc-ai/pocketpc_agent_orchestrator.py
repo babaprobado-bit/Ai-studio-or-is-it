@@ -20,12 +20,17 @@ _EVENT_TYPES = frozenset({
 })
 _EVENT_STRING_FIELDS = frozenset({
     "stage_id", "role", "provider", "model", "execution_mode",
-    "error_type", "reason",
+    "error_type", "reason", "route_reason", "backup_provider",
+    "backup_model", "fallback_from", "fallback_reason",
 })
 _EVENT_INTEGER_FIELDS = frozenset({
     "stage_count", "stage_index", "attempt", "elapsed_ms",
+    "candidate_rank", "candidate_count", "affinity_rank", "priority",
 })
-_EVENT_FIELDS = _EVENT_STRING_FIELDS | _EVENT_INTEGER_FIELDS | {"tools_enabled"}
+_EVENT_BOOL_FIELDS = frozenset({
+    "tools_enabled", "local_model", "failover_enabled",
+})
+_EVENT_FIELDS = _EVENT_STRING_FIELDS | _EVENT_INTEGER_FIELDS | _EVENT_BOOL_FIELDS
 
 _SIGNALS = {
     "research": re.compile(r"\b(research|investigate|compare|evaluate|araştır|incele|karşılaştır|değerlendir)\b", re.I),
@@ -117,9 +122,9 @@ class AgentOrchestrator:
                 if isinstance(value, bool) or not isinstance(value, int):
                     raise TypeError(key + " must be an integer")
                 safe_fields[key] = max(0, min(value, 1_000_000))
-            elif key == "tools_enabled":
+            elif key in _EVENT_BOOL_FIELDS:
                 if not isinstance(value, bool):
-                    raise TypeError("tools_enabled must be a boolean")
+                    raise TypeError(key + " must be a boolean")
                 safe_fields[key] = value
         sequence = int(item.get("event_count", 0)) + 1
         event = {
@@ -253,19 +258,77 @@ class AgentOrchestrator:
                 candidates = router.provider_candidates(stage["role"]) if hasattr(router, "provider_candidates") else []
                 primary = candidates[0] if candidates else {}
                 backup = candidates[1] if len(candidates) > 1 else {}
+                failover_enabled = getattr(router, "allow_failover", False) is True
                 attempts = [primary] if primary else [{}]
-                if backup and getattr(router, "allow_failover", False):
+                if backup and failover_enabled:
                     attempts.append(backup)
+                affinity_map = getattr(router, "ROLE_AFFINITY", {})
+                role_order = (
+                    affinity_map.get(stage["role"], affinity_map.get("reviewer", []))
+                    if isinstance(affinity_map, dict) else []
+                )
                 result = None
                 last_error = None
                 for attempt_index, candidate in enumerate(attempts, start=1):
                     candidate_provider = str(candidate.get("provider", ""))[:80]
                     candidate_model = str(candidate.get("id", ""))[:80]
-                    self._emit(
-                        item, "model_attempt_started", stage_id=stage["id"],
-                        role=stage["role"], attempt=attempt_index,
-                        provider=candidate_provider, model=candidate_model,
+                    try:
+                        affinity_rank = role_order.index(candidate_provider) + 1
+                    except (AttributeError, ValueError):
+                        affinity_rank = 0
+                    raw_priority = candidate.get("priority")
+                    priority = (
+                        max(0, min(100, raw_priority))
+                        if isinstance(raw_priority, int) and not isinstance(raw_priority, bool)
+                        else None
                     )
+                    local_model = candidate.get("local") is True
+                    fallback_from = ""
+                    fallback_reason = ""
+                    if attempt_index > 1:
+                        previous_candidate = attempts[attempt_index - 2]
+                        previous_provider = str(previous_candidate.get("provider", ""))[:48]
+                        previous_model = str(previous_candidate.get("id", ""))[:48]
+                        fallback_from = (
+                            previous_provider + "/" + previous_model
+                            if previous_provider or previous_model else "previous candidate"
+                        )
+                        fallback_reason = type(last_error).__name__ if last_error else "previous candidate unavailable"
+                        route_reason = "backup after " + fallback_reason + " from " + fallback_from
+                    else:
+                        if affinity_rank:
+                            route_reason = "role affinity #" + str(affinity_rank)
+                        elif candidate_provider:
+                            route_reason = "router candidate #" + str(attempt_index)
+                        else:
+                            route_reason = "router default selection"
+                        if priority is not None:
+                            route_reason += "; priority " + str(priority)
+                        if local_model:
+                            route_reason += "; local model"
+                    event_fields = {
+                        "stage_id": stage["id"],
+                        "role": stage["role"],
+                        "attempt": attempt_index,
+                        "provider": candidate_provider,
+                        "model": candidate_model,
+                        "candidate_rank": attempt_index,
+                        "candidate_count": len(candidates),
+                        "local_model": local_model,
+                        "failover_enabled": failover_enabled,
+                        "route_reason": route_reason[:80],
+                    }
+                    if affinity_rank:
+                        event_fields["affinity_rank"] = affinity_rank
+                    if priority is not None:
+                        event_fields["priority"] = priority
+                    if attempt_index == 1 and backup:
+                        event_fields["backup_provider"] = str(backup.get("provider", ""))[:80]
+                        event_fields["backup_model"] = str(backup.get("id", ""))[:80]
+                    if fallback_from:
+                        event_fields["fallback_from"] = fallback_from
+                        event_fields["fallback_reason"] = fallback_reason[:80]
+                    self._emit(item, "model_attempt_started", **event_fields)
                     try:
                         result = router.chat(messages, candidate.get("id", ""), candidate.get("provider", ""))
                         if result is not None:

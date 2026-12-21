@@ -692,10 +692,32 @@ class PocketPCShell(tk.Tk):
             )
             self.ai_team_timeline.insert(tk.END, line, tag)
             details = []
-            for field in ("role", "stage_id", "provider", "model", "attempt", "elapsed_ms", "error_type", "reason"):
+            detail_labels = {
+                "route_reason": "selection reason",
+                "fallback_from": "fallback from",
+                "fallback_reason": "fallback reason",
+                "candidate_rank": "candidate order",
+                "candidate_count": "eligible candidates",
+                "affinity_rank": "role affinity rank",
+                "priority": "configured priority",
+                "local_model": "local model",
+                "failover_enabled": "failover enabled",
+                "backup_provider": "backup provider",
+                "backup_model": "backup model",
+            }
+            for field in (
+                "role", "stage_id", "provider", "model", "attempt", "elapsed_ms",
+                "error_type", "reason", "route_reason", "candidate_rank",
+                "candidate_count", "affinity_rank", "priority", "local_model",
+                "failover_enabled", "backup_provider", "backup_model",
+                "fallback_from", "fallback_reason",
+            ):
                 value = event.get(field)
+                if isinstance(value, bool):
+                    value = "yes" if value else "no"
                 if value is not None and value != "":
-                    details.append(field.replace("_", " ") + ": " + str(value)[:90])
+                    label = detail_labels.get(field, field.replace("_", " "))
+                    details.append(label + ": " + str(value)[:90])
             if details:
                 self.ai_team_timeline.insert(tk.END, "    " + " · ".join(details) + "\n", "muted")
         self.ai_team_timeline.configure(state=tk.DISABLED)
