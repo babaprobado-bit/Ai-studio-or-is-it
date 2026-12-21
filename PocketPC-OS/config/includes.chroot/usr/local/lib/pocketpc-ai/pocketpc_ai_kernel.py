@@ -380,6 +380,20 @@ class API(BaseHTTPRequestHandler):
     self.send_data(200,{"task":tasks.cancel(parts[2],d.get("confirm") is True)})
    elif self.path=="/v1/models/pull":
     task=model_manager.pull(d.get("model",""),d.get("confirm") is True);self.send_data(202,{"task":task})
+   elif self.path.startswith("/v1/agents/runs/"):
+    parts=self.path.strip("/").split("/")
+    if (len(parts)!=5 or parts[:3]!=["v1","agents","runs"]
+        or not re.fullmatch(r"agent-[a-f0-9]{12}",parts[3])):
+     self.send_data(404,{"error":"not_found"});return
+    if parts[4]=="cancel":
+     run=agent_orchestrator.cancel(parts[3],d.get("confirm") is True)
+     self.send_data(200,{"run":run})
+    elif parts[4]=="retry":
+     stored=agent_store.get(parts[3]) or {}
+     memory_rows=memory.search(str(stored.get("task","")),d.get("memory_limit",5)) if d.get("use_memory") is True else []
+     run=agent_orchestrator.retry(parts[3],router,tasks,memory_rows)
+     self.send_data(200,{"run":run})
+    else:self.send_data(404,{"error":"not_found"})
    elif self.path=="/v1/agents/plan":
     self.send_data(200,{"plan":agent_orchestrator.plan(d.get("task",""))})
    elif self.path=="/v1/agents/run":

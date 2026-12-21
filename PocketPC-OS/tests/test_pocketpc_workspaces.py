@@ -207,5 +207,20 @@ class PocketPcShellIntegrationTests(unittest.TestCase):
         self.assertIn('events = row.get("events", [])', source)
         self.assertIn('self.after(1800, self.refresh_ai_team)', source)
 
+    def test_ai_team_workspace_exposes_cancel_and_resume_controls(self):
+        source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
+        kernel = (LIB / "pocketpc_ai_kernel.py").read_text(encoding="utf-8")
+        self.assertIn('"Cancel selected run"', source)
+        self.assertIn('"Resume from failed stage"', source)
+        self.assertIn('def cancel_ai_team_run(self):', source)
+        self.assertIn('def retry_ai_team_run(self):', source)
+        self.assertIn('/v1/agents/runs/" + ident + "/cancel', source)
+        self.assertIn('/v1/agents/runs/" + ident + "/retry', source)
+        self.assertIn('self.ai_team_cancel_button.config(state=tk.NORMAL if cancel_ready else tk.DISABLED)', source)
+        self.assertIn('self.ai_team_retry_button.config(state=tk.NORMAL if retry_ready else tk.DISABLED)', source)
+        self.assertIn('agent_orchestrator.cancel(parts[3],d.get("confirm") is True)', kernel)
+        self.assertIn('agent_orchestrator.retry(parts[3],router,tasks,memory_rows)', kernel)
+        self.assertIn('agent-[a-f0-9]{12}', kernel)
+
 if __name__ == "__main__":
     unittest.main()

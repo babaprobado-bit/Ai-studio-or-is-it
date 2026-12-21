@@ -64,6 +64,7 @@ class PocketPCShell(tk.Tk):
         self.ai_team_busy = False
         self.ai_team_runs = {}
         self.ai_team_selected = None
+        self.ai_team_cancel_busy = False
         self.ai_team_poll_id = None
         self.build()
         self.after(800, self.refresh_status)
@@ -476,6 +477,18 @@ class PocketPCShell(tk.Tk):
             wraplength=620, justify=tk.LEFT
         )
         self.ai_team_run_summary.pack(anchor="w", pady=(7, 9))
+        run_actions = tk.Frame(right, bg=PANEL)
+        run_actions.pack(fill=tk.X, pady=(0, 8))
+        self.ai_team_cancel_button = self.button(
+            run_actions, "Cancel selected run", self.cancel_ai_team_run
+        )
+        self.ai_team_cancel_button.pack(side=tk.LEFT)
+        self.ai_team_retry_button = self.button(
+            run_actions, "Resume from failed stage", self.retry_ai_team_run
+        )
+        self.ai_team_retry_button.pack(side=tk.LEFT, padx=(8, 0))
+        self.ai_team_cancel_button.config(state=tk.DISABLED)
+        self.ai_team_retry_button.config(state=tk.DISABLED)
         self.ai_team_timeline = scrolledtext.ScrolledText(
             right, wrap=tk.WORD, state=tk.DISABLED, bg="#0d1527",
             fg=TEXT, insertbackground=TEXT, relief=tk.FLAT, borderwidth=0,
@@ -552,6 +565,69 @@ class PocketPCShell(tk.Tk):
 
         threading.Thread(target=worker, daemon=True).start()
         self.refresh_ai_team()
+
+    def cancel_ai_team_run(self):
+        ident = self.ai_team_selected
+        row = self.ai_team_runs.get(ident) if ident else None
+        if not row or row.get("status") != "running" or self.ai_team_cancel_busy:
+            return
+        if not messagebox.askyesno(
+            "Cancel AI Team run",
+            "Cancel at the next safe boundary? The current model request may finish first.",
+        ):
+            return
+        self.ai_team_cancel_busy = True
+        self._set_ai_team_status("Cancellation requested · waiting for a safe boundary…", AMBER)
+
+        def worker():
+            try:
+                self.api_request(
+                    "/v1/agents/runs/" + ident + "/cancel", {"confirm": True}, timeout=10
+                )
+                self.after(0, lambda: self._finish_ai_team_control(
+                    "Cancellation requested · current model response will not be applied", AMBER
+                ))
+            except Exception as exc:
+                self.after(0, lambda value=str(exc)[:180:]: self._finish_ai_team_control(
+                    "Cancel failed · " + value, RED
+                ))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def retry_ai_team_run(self):
+        ident = self.ai_team_selected
+        row = self.ai_team_runs.get(ident) if ident else None
+        if not row or row.get("status") not in ("failed", "cancelled") or self.ai_team_busy:
+            return
+        self.ai_team_busy = True
+        if hasattr(self, "ai_team_run_button") and self.ai_team_run_button.winfo_exists():
+            self.ai_team_run_button.config(state=tk.DISABLED)
+        if hasattr(self, "ai_team_retry_button") and self.ai_team_retry_button.winfo_exists():
+            self.ai_team_retry_button.config(state=tk.DISABLED)
+        self._set_ai_team_status("Resuming from the first incomplete stage…", AMBER)
+
+        def worker():
+            try:
+                response = self.api_request(
+                    "/v1/agents/runs/" + ident + "/retry", {"use_memory": False}, timeout=300
+                )
+                run = response.get("run", {})
+                message = "Resume " + str(run.get("status", "finished"))
+                tint = GREEN if run.get("status") == "completed" else AMBER
+                self.after(0, lambda value=message, color=tint: self._finish_ai_team_run(value, color))
+            except Exception as exc:
+                self.after(0, lambda value=str(exc)[:180:]: self._finish_ai_team_run(
+                    "Resume failed · " + value, RED
+                ))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self.refresh_ai_team()
+
+    def _finish_ai_team_control(self, message, color):
+        self.ai_team_cancel_busy = False
+        self._set_ai_team_status(message, color)
+        if self.ai_team_active:
+            self.refresh_ai_team()
 
     def _finish_ai_team_run(self, message, color):
         self.ai_team_busy = False
@@ -655,6 +731,12 @@ class PocketPCShell(tk.Tk):
         self.ai_team_run_summary.config(
             text=f"{status.upper()} · {stage_done}/{stage_total} stages\n{task}"
         )
+        if hasattr(self, "ai_team_cancel_button") and self.ai_team_cancel_button.winfo_exists():
+            cancel_ready = status == "running" and row.get("cancel_requested") is not True and not self.ai_team_cancel_busy
+            self.ai_team_cancel_button.config(state=tk.NORMAL if cancel_ready else tk.DISABLED)
+        if hasattr(self, "ai_team_retry_button") and self.ai_team_retry_button.winfo_exists():
+            retry_ready = status in ("failed", "cancelled") and not self.ai_team_busy
+            self.ai_team_retry_button.config(state=tk.NORMAL if retry_ready else tk.DISABLED)
         events = row.get("events", [])
         if not isinstance(events, list) or not events:
             self._set_ai_team_timeline(
@@ -663,6 +745,9 @@ class PocketPCShell(tk.Tk):
             return
         labels = {
             "agent_started": "AI Team started",
+            "agent_resumed": "AI Team resumed from failed stage",
+            "agent_cancel_requested": "Cancellation requested",
+            "agent_cancelled": "AI Team cancelled at safe boundary",
             "stage_started": "Agent stage started",
             "model_attempt_started": "Model request started",
             "model_attempt_succeeded": "Model request succeeded",
@@ -700,6 +785,7 @@ class PocketPCShell(tk.Tk):
                 "candidate_count": "eligible candidates",
                 "affinity_rank": "role affinity rank",
                 "priority": "configured priority",
+                "retry_count": "resume attempt",
                 "local_model": "local model",
                 "failover_enabled": "failover enabled",
                 "backup_provider": "backup provider",
@@ -708,7 +794,7 @@ class PocketPCShell(tk.Tk):
             for field in (
                 "role", "stage_id", "provider", "model", "attempt", "elapsed_ms",
                 "error_type", "reason", "route_reason", "candidate_rank",
-                "candidate_count", "affinity_rank", "priority", "local_model",
+                "candidate_count", "affinity_rank", "priority", "retry_count", "local_model",
                 "failover_enabled", "backup_provider", "backup_model",
                 "fallback_from", "fallback_reason",
             ):

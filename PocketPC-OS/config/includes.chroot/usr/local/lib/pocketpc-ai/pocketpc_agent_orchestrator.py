@@ -14,9 +14,10 @@ MAX_STAGE_OUTPUT = 7000
 MAX_HISTORY_CHARS = 12000
 MAX_RUN_EVENTS = 100
 _EVENT_TYPES = frozenset({
-    "agent_started", "stage_started", "model_attempt_started",
-    "model_attempt_succeeded", "model_attempt_failed", "stage_blocked",
-    "stage_completed", "agent_completed", "agent_failed",
+    "agent_started", "agent_resumed", "agent_cancel_requested", "agent_cancelled",
+    "stage_started", "model_attempt_started", "model_attempt_succeeded",
+    "model_attempt_failed", "stage_blocked", "stage_completed",
+    "agent_completed", "agent_failed",
 })
 _EVENT_STRING_FIELDS = frozenset({
     "stage_id", "role", "provider", "model", "execution_mode",
@@ -24,7 +25,7 @@ _EVENT_STRING_FIELDS = frozenset({
     "backup_model", "fallback_from", "fallback_reason",
 })
 _EVENT_INTEGER_FIELDS = frozenset({
-    "stage_count", "stage_index", "attempt", "elapsed_ms",
+    "stage_count", "stage_index", "attempt", "elapsed_ms", "retry_count",
     "candidate_rank", "candidate_count", "affinity_rank", "priority",
 })
 _EVENT_BOOL_FIELDS = frozenset({
@@ -77,8 +78,13 @@ class AgentRunStore:
             now = int(time.time())
             for row in rows:
                 if isinstance(row, dict) and row.get("status") == "running":
-                    row["status"] = "failed"
-                    row["error"] = "PocketPC restarted before this AI Team run completed."
+                    was_cancel_requested = row.get("cancel_requested") is True
+                    row["status"] = "cancelled" if was_cancel_requested else "failed"
+                    row["error"] = (
+                        "PocketPC restarted after cancellation was requested."
+                        if was_cancel_requested else
+                        "PocketPC restarted before this AI Team run completed."
+                    )
                     row["finished_at"] = now
                     changed = True
             if changed:
@@ -87,6 +93,11 @@ class AgentRunStore:
     def list(self):
         with self.lock:
             return [dict(row) for row in self._read() if isinstance(row, dict)]
+
+    def get(self, ident):
+        with self.lock:
+            row = next((row for row in self._read() if isinstance(row, dict) and row.get("id") == ident), None)
+            return json.loads(json.dumps(row, ensure_ascii=False)) if row is not None else None
 
     def save(self, item):
         with self.lock:
@@ -104,6 +115,8 @@ class AgentOrchestrator:
 
     def __init__(self, store):
         self.store = store
+        self._active_lock = threading.RLock()
+        self._active = {}
 
     def _emit(self, item, event_type, **fields):
         """Persist a bounded, typed event without storing prompts or model output."""
@@ -187,6 +200,81 @@ class AgentOrchestrator:
     def list_runs(self):
         return self.store.list()
 
+    def _cancel_requested(self, item):
+        with self._active_lock:
+            active = self._active.get(item.get("id"))
+            return bool(active and active[0].is_set()) or item.get("cancel_requested") is True
+
+    def _mark_cancelled(self, item, task_manager):
+        with self._active_lock:
+            if item.get("status") != "running":
+                return item
+            item["status"] = "cancelled"
+            item["cancel_requested"] = True
+            item["finished_at"] = int(time.time())
+            self.store.save(item)
+            self._emit(item, "agent_cancelled", reason="user_requested", stage_index=len(item.get("stages", [])) + 1)
+        task_manager.finish(item["task_id"], "cancelled", "AI Team cancellation completed at a safe boundary")
+        return item
+
+    def cancel(self, run_id, confirm=False):
+        if confirm is not True:
+            raise PermissionError("Explicit confirmation required")
+        with self._active_lock:
+            active = self._active.get(str(run_id))
+            if not active:
+                row = self.store.get(str(run_id))
+                if row is None:
+                    raise ValueError("AI Team run not found")
+                raise ValueError("Only an active AI Team run can be cancelled")
+            event, item = active
+            if item.get("status") != "running":
+                raise ValueError("Only an active AI Team run can be cancelled")
+            if not event.is_set():
+                event.set()
+                item["cancel_requested"] = True
+                self.store.save(item)
+                self._emit(item, "agent_cancel_requested", reason="user_requested")
+            return self.store.get(str(run_id))
+
+    def retry(self, run_id, router, task_manager, memory_rows=None):
+        run_id = str(run_id)
+        with self._active_lock:
+            if run_id in self._active:
+                raise ValueError("AI Team run is already active")
+            item = self.store.get(run_id)
+            if item is None:
+                raise ValueError("AI Team run not found")
+            if item.get("status") not in ("failed", "cancelled"):
+                raise ValueError("Only failed or cancelled runs can be resumed; AgentShield-blocked runs cannot be retried")
+            plan = item.get("plan")
+            plan_stages = plan.get("stages") if isinstance(plan, dict) else None
+            completed = item.get("stages")
+            if (not isinstance(plan_stages, list) or not isinstance(completed, list)
+                    or len(completed) > len(plan_stages)
+                    or any(not isinstance(stage, dict) or not isinstance(stage.get("id"), str)
+                           for stage in plan_stages)):
+                raise ValueError("Stored AI Team plan is invalid")
+            for index, output in enumerate(completed):
+                if (not isinstance(output, dict) or output.get("status") != "completed"
+                        or output.get("id") != plan_stages[index].get("id")):
+                    raise ValueError("Completed stages are not a valid plan prefix")
+            task_record = task_manager.create("AI Team resume: " + str(item.get("task", ""))[:90], "agent-team")
+            task_manager.claim(task_record["id"])
+            item["task_id"] = task_record["id"]
+            item["status"] = "running"
+            item["cancel_requested"] = False
+            item.pop("error", None)
+            item.pop("finished_at", None)
+            old_retry_count = item.get("retry_count", 0)
+            old_retry_count = old_retry_count if isinstance(old_retry_count, int) and not isinstance(old_retry_count, bool) else 0
+            item["retry_count"] = min(100, max(0, old_retry_count) + 1)
+            item["resumed_at"] = int(time.time())
+            self._active[run_id] = (threading.Event(), item)
+            self.store.save(item)
+            start_index = len(completed)
+        return self._execute(item, router, task_manager, memory_rows, start_index=start_index, resumed=True, registered=True)
+
     def run(self, task, router, task_manager, memory_rows=None):
         plan = self.plan(task)
         initial_scan = AgentShield.scan(plan["task"], source="user-task", max_chars=MAX_TASK_CHARS)
@@ -205,13 +293,28 @@ class AgentOrchestrator:
             "stages": [],
             "events": [],
             "event_count": 0,
+            "retry_count": 0,
+            "cancel_requested": False,
         }
-        self._emit(
-            item, "agent_started", stage_count=len(plan["stages"]),
-            execution_mode=plan["execution_mode"], tools_enabled=False,
-        )
+        return self._execute(item, router, task_manager, memory_rows, start_index=0, resumed=False)
+
+    def _execute(self, item, router, task_manager, memory_rows=None, start_index=0, resumed=False, registered=False):
+        if not registered:
+            with self._active_lock:
+                self._active[item["id"]] = (threading.Event(), item)
+        plan = item["plan"]
+        task_record = {"id": item["task_id"]}
+        start_event = "agent_resumed" if resumed else "agent_started"
+        start_fields = {"stage_count": len(plan["stages"]), "stage_index": start_index + 1}
+        if resumed:
+            start_fields["retry_count"] = int(item.get("retry_count", 1))
+            start_fields["reason"] = "controlled_resume_from_failed_stage"
+        else:
+            start_fields["execution_mode"] = plan["execution_mode"]
+            start_fields["tools_enabled"] = False
         try:
-            previous = []
+            self._emit(item, start_event, **start_fields)
+            previous = list(item.get("stages", []))
             safe_memory = []
             if isinstance(memory_rows, list):
                 for row in memory_rows[:5]:
@@ -225,7 +328,9 @@ class AgentOrchestrator:
                 + json.dumps(safe_memory, ensure_ascii=False)[:5000]
                 if safe_memory else ""
             )
-            for stage_index, stage in enumerate(plan["stages"], start=1):
+            for stage_index, stage in enumerate(plan["stages"][start_index:], start=start_index + 1):
+                if self._cancel_requested(item):
+                    return self._mark_cancelled(item, task_manager)
                 role_name, guidance = _ROLE_GUIDANCE[stage["role"]]
                 stage_started = time.monotonic()
                 self._emit(
@@ -270,6 +375,8 @@ class AgentOrchestrator:
                 result = None
                 last_error = None
                 for attempt_index, candidate in enumerate(attempts, start=1):
+                    if self._cancel_requested(item):
+                        return self._mark_cancelled(item, task_manager)
                     candidate_provider = str(candidate.get("provider", ""))[:80]
                     candidate_model = str(candidate.get("id", ""))[:80]
                     try:
@@ -331,6 +438,8 @@ class AgentOrchestrator:
                     self._emit(item, "model_attempt_started", **event_fields)
                     try:
                         result = router.chat(messages, candidate.get("id", ""), candidate.get("provider", ""))
+                        if self._cancel_requested(item):
+                            return self._mark_cancelled(item, task_manager)
                         if result is not None:
                             self._emit(
                                 item, "model_attempt_succeeded", stage_id=stage["id"],
@@ -340,6 +449,8 @@ class AgentOrchestrator:
                             )
                         break
                     except Exception as exc:
+                        if self._cancel_requested(item):
+                            return self._mark_cancelled(item, task_manager)
                         last_error = exc
                         self._emit(
                             item, "model_attempt_failed", stage_id=stage["id"],
@@ -348,7 +459,11 @@ class AgentOrchestrator:
                             error_type=type(exc).__name__,
                         )
                 if result is None:
+                    if self._cancel_requested(item):
+                        return self._mark_cancelled(item, task_manager)
                     raise last_error or RuntimeError("No eligible provider is configured")
+                if self._cancel_requested(item):
+                    return self._mark_cancelled(item, task_manager)
                 content = str(result.get("content", ""))[:MAX_STAGE_OUTPUT]
                 scan = AgentShield.scan(content, source="agent-" + stage["role"], max_chars=MAX_STAGE_OUTPUT)
                 if scan["blocked"]:
@@ -360,9 +475,11 @@ class AgentOrchestrator:
                         "assigned_backup": backup.get("provider", ""),
                         "shield": scan,
                     })
-                    item["status"] = "blocked"
-                    item["finished_at"] = int(time.time())
-                    self.store.save(item)
+                    with self._active_lock:
+                        item["status"] = "blocked"
+                        item["cancel_requested"] = False
+                        item["finished_at"] = int(time.time())
+                        self.store.save(item)
                     self._emit(
                         item, "stage_blocked", stage_id=stage["id"],
                         role=stage["role"], reason="agentshield",
@@ -389,16 +506,32 @@ class AgentOrchestrator:
                     model=str(result.get("model", ""))[:80],
                     elapsed_ms=int((time.monotonic() - stage_started) * 1000),
                 )
-            item["status"] = "completed"
-            item["finished_at"] = int(time.time())
+            with self._active_lock:
+                active = self._active.get(item["id"])
+                if active and active[0].is_set():
+                    should_cancel = True
+                else:
+                    should_cancel = False
+                    item["status"] = "completed"
+                    item["finished_at"] = int(time.time())
+                    item["cancel_requested"] = False
+                    self.store.save(item)
+            if should_cancel:
+                return self._mark_cancelled(item, task_manager)
             self._emit(item, "agent_completed", stage_count=len(item["stages"]))
             task_manager.finish(task_record["id"], "completed", "AI Team completed " + str(len(item["stages"])) + " stages")
             return item
         except Exception as exc:
-            item["status"] = "failed"
-            item["error"] = str(exc)[:240]
-            item["finished_at"] = int(time.time())
-            self.store.save(item)
+            if self._cancel_requested(item):
+                return self._mark_cancelled(item, task_manager)
+            with self._active_lock:
+                item["status"] = "failed"
+                item["error"] = str(exc)[:240]
+                item["finished_at"] = int(time.time())
+                self.store.save(item)
             self._emit(item, "agent_failed", error_type=type(exc).__name__)
             task_manager.finish(task_record["id"], "failed", str(exc)[:240])
             raise
+        finally:
+            with self._active_lock:
+                self._active.pop(item["id"], None)
