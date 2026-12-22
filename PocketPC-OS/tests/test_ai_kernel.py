@@ -35,6 +35,33 @@ class KernelTests(unittest.TestCase):
    t=k.TaskManager(Path(d)/"tasks.json");x=t.create("test");t.claim(x["id"]);self.assertEqual(t.finish(x["id"],"completed")["status"],"completed")
 
 
+ def test_agent_run_recovery_reconciles_task_statuses(self):
+  with tempfile.TemporaryDirectory() as folder:
+   task_path=Path(folder)/"tasks.json"
+   tasks=k.TaskManager(task_path)
+   cancelled=tasks.create("cancelled AI Team run","agent-team")
+   tasks.claim(cancelled["id"])
+   failed=tasks.create("failed AI Team run","agent-team")
+   tasks.claim(failed["id"])
+
+   run_path=Path(folder)/"agent-runs.json"
+   run_path.write_text(json.dumps([
+    {"id":"agent-aaaaaaaaaaaa","task_id":cancelled["id"],"status":"running","cancel_requested":True},
+    {"id":"agent-bbbbbbbbbbbb","task_id":failed["id"],"status":"running","cancel_requested":False},
+   ]),"utf-8")
+
+   restarted_tasks=k.TaskManager(task_path)
+   recovered_runs=k.AgentRunStore(run_path)
+   self.assertEqual(recovered_runs.get("agent-aaaaaaaaaaaa")["status"],"cancelled")
+   self.assertEqual(recovered_runs.get("agent-bbbbbbbbbbbb")["status"],"failed")
+   self.assertEqual(k.reconcile_agent_task_states(recovered_runs,restarted_tasks),1)
+
+   rows={row["id"]:row for row in restarted_tasks.list()}
+   self.assertEqual(rows[cancelled["id"]]["status"],"cancelled")
+   self.assertEqual(rows[cancelled["id"]]["detail"],"AI Team cancellation was preserved after restart.")
+   self.assertEqual(rows[failed["id"]]["status"],"failed")
+
+
 class FakeAgentStore:
  def get(self,run_id):
   return {"id":run_id,"task":"test task"}

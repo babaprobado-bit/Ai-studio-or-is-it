@@ -260,7 +260,35 @@ class ModelRouter:
    return {"provider":chosen["provider"],"model":chosen["id"],"content":str(content)}
   if provider_id:raise RuntimeError("Requested free provider/model is not configured or not on the free model allowlist")
   raise RuntimeError("No local model or allowlisted free API provider configured")
+def reconcile_agent_task_states(agent_runs, task_manager):
+ """Keep persisted task statuses consistent with terminal AI Team runs."""
+ task_rows = {
+  row["id"]: row for row in task_manager.list()
+  if isinstance(row, dict) and isinstance(row.get("id"), str)
+ }
+ details = {
+  "completed": "AI Team run completed.",
+  "failed": "AI Team run failed or was interrupted.",
+  "cancelled": "AI Team cancellation was preserved after restart.",
+ }
+ updated = 0
+ for run in agent_runs.list():
+  if not isinstance(run, dict):
+   continue
+  status = run.get("status")
+  task_id = run.get("task_id")
+  if status not in details or not isinstance(task_id, str):
+   continue
+  task = task_rows.get(task_id)
+  if task is None or task.get("status") == status:
+   continue
+  if task_manager.finish(task_id, status, details[status]) is not None:
+   task["status"] = status
+   updated += 1
+ return updated
+
 memory=MemoryManager(MEMORY);tasks=TaskManager(TASKS_FILE);model_manager=ModelManager(tasks);router=ModelRouter(model_manager);registry=ToolRegistry(memory);approvals=ApprovalManager(APPROVALS);agent_store=AgentRunStore(AGENT_RUNS);agent_orchestrator=AgentOrchestrator(agent_store);mcp=MCPBridge(memory,tasks,model_manager,agent_store,approvals)
+reconcile_agent_task_states(agent_store,tasks)
 def execute_approved_action(name,args):
  if name=="memory.save":return memory.save(args["title"],args["content"],True)
  raise PermissionError("AgentShield: action is not allowlisted")
