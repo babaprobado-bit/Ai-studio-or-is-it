@@ -294,4 +294,13 @@ test('AgentShield HTTP flow keeps proposal, approval and one-time execution sepa
   assert.equal(staleActionResponse.status, 403);
   assert.equal(toolCalls.length, 2, 'an action from a stale automation session must not execute');
   await postJson(panelUrl, '/api/automation/stop', { sessionId: secondAutomationLease.sessionId });
+
+  const disconnectLeaseResponse = await postJson(panelUrl, '/api/automation/start');
+  const disconnectLease = await disconnectLeaseResponse.json();
+  assert.equal(disconnectLease.active, true);
+  const disconnectResponse = await postJson(panelUrl, '/api/disconnect');
+  assert.equal(disconnectResponse.status, 200);
+  const disconnectedState = await disconnectResponse.json();
+  assert.equal(disconnectedState.automation.active, false);
+  assert.equal((await (await fetch(panelUrl + '/api/session')).json()).automation.active, false);
 });

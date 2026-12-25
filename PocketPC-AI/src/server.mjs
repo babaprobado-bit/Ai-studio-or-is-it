@@ -309,8 +309,12 @@ async function handleApi(request, response, url) {
     return sendJson(response, 200, { connection: state });
   }
   if (method === 'POST' && pathname === '/api/disconnect') {
+    permissions.stopAutomation(actorId);
     await mcp.disconnect();
-    return sendJson(response, 200, { connection: mcp.getStatus() });
+    return sendJson(response, 200, {
+      connection: mcp.getStatus(),
+      automation: permissions.automationStatus(actorId)
+    });
   }
   if (method === 'POST' && pathname === '/api/read/screenshot') {
     const result = await mcp.callTool('screenshot', {});
