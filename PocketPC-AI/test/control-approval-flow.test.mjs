@@ -25,9 +25,22 @@ test('autonomous grants are device-scoped and only authorize allowlisted GUI wri
   assert.throws(
     () => broker.authorizeAutonomousAction('run_command', { command: 'whoami' }, 'device-a')
   );
+  assert.throws(
+    () => broker.authorizeAutonomousAction('type_text', { text: 'secret' }, 'device-a', 'open settings')
+  );
+  const typed = broker.authorizeAutonomousAction('type_text', { text: 'Search' }, 'device-a', 'Search for Wi-Fi');
+  assert.equal(typed.tool, 'type_text');
   const action = broker.authorizeAutonomousAction('mouse_click', { x: 1, y: 2 }, 'device-a');
   assert.equal(action.mode, 'autonomous');
   assert.deepEqual(action.args, { x: 1, y: 2, button: 'left', click_count: 1 });
+  assert.equal(broker.automationStatus('device-a').remainingActions, 38);
+  for (let index = 0; index < 37; index += 1) {
+    broker.authorizeAutonomousAction('mouse_move', { x: index, y: 1 }, 'device-a');
+  }
+  assert.throws(
+    () => broker.authorizeAutonomousAction('mouse_click', { x: 1, y: 2 }, 'device-a'),
+    /40-action/
+  );
   broker.stopAutomation('device-a');
   assert.equal(broker.automationStatus('device-a').active, false);
 });
@@ -213,7 +226,8 @@ test('AgentShield HTTP flow keeps proposal, approval and one-time execution sepa
   assert.equal((await activeSession.json()).automation.active, true);
 
   const autonomousResponse = await postJson(panelUrl, '/api/actions/propose', {
-    tool: 'mouse_click', args: { x: 240, y: 160, button: 'left' }, autonomous: true
+    tool: 'mouse_click', args: { x: 240, y: 160, button: 'left' }, autonomous: true,
+    task: 'Open the network settings'
   });
   assert.equal(autonomousResponse.status, 200);
   const autonomousResult = await autonomousResponse.json();

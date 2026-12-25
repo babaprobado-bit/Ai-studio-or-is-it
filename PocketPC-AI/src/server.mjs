@@ -321,7 +321,7 @@ async function handleApi(request, response, url) {
     const body = await readJsonBody(request);
     const args = validateToolArguments(body.tool, body.args || {});
     if (body.autonomous === true) {
-      const action = permissions.authorizeAutonomousAction(body.tool, args, actorId);
+      const action = permissions.authorizeAutonomousAction(body.tool, args, actorId, body.task);
       const result = await mcp.callTool(action.tool, action.args);
       return sendJson(response, 200, {
         action: { id: action.id, tool: action.tool, status: 'executed', mode: 'autonomous' },

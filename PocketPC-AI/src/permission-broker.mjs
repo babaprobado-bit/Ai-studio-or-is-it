@@ -3,6 +3,7 @@ import { accessForTool, validateToolArguments } from './protocol.mjs';
 
 const DEFAULT_TTL_MS = 120_000;
 const DEFAULT_AUTOMATION_LEASE_MS = 60_000;
+const MAX_AUTONOMOUS_ACTIONS = 40;
 const LOCAL_ACTOR = 'local';
 
 export class PermissionBroker {
@@ -25,7 +26,7 @@ export class PermissionBroker {
   startAutomation(actorId = LOCAL_ACTOR) {
     this.#assertActorId(actorId);
     const now = Date.now();
-    const grant = { actorId, startedAt: now, expiresAt: now + this.#automationLeaseMs };
+    const grant = { actorId, startedAt: now, expiresAt: now + this.#automationLeaseMs, actionCount: 0 };
     this.#automationGrants.set(actorId, grant);
     return this.#automationStatus(grant, now);
   }
@@ -60,7 +61,7 @@ export class PermissionBroker {
     return this.#automationStatus(grant, now);
   }
 
-  authorizeAutonomousAction(tool, args = {}, actorId = LOCAL_ACTOR) {
+  authorizeAutonomousAction(tool, args = {}, actorId = LOCAL_ACTOR, task = '') {
     if (!this.automationStatus(actorId).active) {
       const error = new Error('Autonomous control is not enabled for this device session');
       error.statusCode = 403;
@@ -69,12 +70,27 @@ export class PermissionBroker {
     if (accessForTool(tool) !== 'write') {
       throw new TypeError('Autonomous control only permits validated GUI write actions');
     }
+    const grant = this.#automationGrants.get(actorId);
+    if (grant.actionCount >= MAX_AUTONOMOUS_ACTIONS) {
+      const error = new Error('Autonomous control reached its 40-action session limit');
+      error.statusCode = 403;
+      throw error;
+    }
+    const safeArgs = validateToolArguments(tool, args);
+    if (tool === 'type_text' &&
+        (typeof task !== 'string' || task.length > 1200 || !task.includes(safeArgs.text))) {
+      const error = new Error('Autonomous text input must exactly match text supplied in the screened user task');
+      error.statusCode = 403;
+      throw error;
+    }
+    grant.actionCount += 1;
     return {
       id: randomUUID(),
       tool,
-      args: validateToolArguments(tool, args),
+      args: safeArgs,
       requestedById: actorId,
-      mode: 'autonomous'
+      mode: 'autonomous',
+      actionCount: grant.actionCount
     };
   }
 
@@ -89,7 +105,9 @@ export class PermissionBroker {
       active: true,
       startedAt: grant.startedAt,
       expiresAt: grant.expiresAt,
-      remainingMs: Math.max(0, grant.expiresAt - now)
+      remainingMs: Math.max(0, grant.expiresAt - now),
+      actionCount: grant.actionCount,
+      remainingActions: Math.max(0, MAX_AUTONOMOUS_ACTIONS - grant.actionCount)
     };
   }
 

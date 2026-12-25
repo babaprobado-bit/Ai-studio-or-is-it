@@ -53,7 +53,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   let token='',proposal=null,busy=false;
   let livePreviewTimer=null,livePreviewInFlight=false;
   let autonomousActive=false,autonomousLoopRunning=false,autonomousSteps=0,autonomousRenewTimer=null;
-  let autonomousTaskApproved=false;
+  let autonomousTaskApproved=false,autonomousTaskText='';
   const MAX_AUTONOMOUS_STEPS=40;
   const autonomousStartButton=$('pcAutoStart'),autonomousStopButton=$('pcAutoStop'),autonomousStatusNode=$('pcAutoStatus');
   const PERMISSION_KEY='ai-studio-computer-agent-permissions-v1';
@@ -330,6 +330,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     const wasActive=autonomousActive;
     autonomousActive=false;
     autonomousTaskApproved=false;
+    autonomousTaskText='';
     if(autonomousRenewTimer!==null){window.clearInterval(autonomousRenewTimer);autonomousRenewTimer=null;}
     if(token){try{await request('/api/automation/stop',{method:'POST',body:{}});}catch{}}
     renderAutonomyControls();
@@ -390,6 +391,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     await request('/api/automation/start',{method:'POST',body:{}});
     autonomousActive=true;
     autonomousTaskApproved=true;
+    autonomousTaskText=task;
     autonomousSteps=0;
     stopLivePreview();
     if(autonomousRenewTimer!==null)window.clearInterval(autonomousRenewTimer);
@@ -439,7 +441,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     addAudit('Bilgisayar bağlantısı','Eşleşme kaldırıldı','Bu oturumun eşleştirme anahtarı silindi.','info');
   }
   async function proposeNextAction(){
-    const task=String(taskInput.value||'').trim();
+    const task=String(autonomousActive&&autonomousTaskText?autonomousTaskText:taskInput.value||'').trim();
     if(!task)throw new Error('Önce bilgisayarda yapılacak görevi yaz.');
     if(!token)throw new Error('Önce bilgisayar kontrol bağlantısına bağlan.');
     requireComputerPermission('screen');
@@ -478,16 +480,22 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     const permissionAgentId=permissionAgent?.value||'computer-control';
     requireComputerPermission(permissionForTool(decision.action.tool),permissionAgentId);
     if(autonomousLoopRunning&&!autonomousActive)return {stopped:true};
+    const autonomousRequest=autonomousActive;
     const created=await request('/api/actions/propose',{method:'POST',body:{
-      tool:decision.action.tool,args:decision.action.args,autonomous:autonomousActive
+      tool:decision.action.tool,args:decision.action.args,autonomous:autonomousRequest,
+      task:autonomousRequest?task:undefined
     }});
-    if(autonomousActive){
+    if(autonomousRequest){
       if(created.action?.status!=='executed'||created.action?.mode!=='autonomous'){
         throw new Error('PocketPC otonom eylemi doğrulanmış biçimde uygulamadı.');
       }
       proposal=null;renderProposal();
       const label=TOOL_LABELS[created.action.tool||decision.action.tool]||decision.action.tool;
       voiceAssistant.setReply('Uygulandı: '+decision.explanation);
+      if(!autonomousActive){
+        addAudit('PocketPC Live','Durduruldu','Durdur isteği, bu eylem sunucuya gönderildikten sonra geldi; bu tek eylem tamamlandı, yenisi gönderilmeyecek.','warning');
+        return {stopped:true};
+      }
       setStatus('Otonom eylem uygulandı: '+label,'success');
       addAudit('PocketPC Live','Uygulandı',label+' · '+decision.explanation,'success');
       await logActivity('PocketPC Live','Uygulandı',label+' · '+decision.explanation);
@@ -533,6 +541,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     stopLivePreview();
     autonomousActive=false;
     autonomousTaskApproved=false;
+    autonomousTaskText='';
     if(autonomousRenewTimer!==null){window.clearInterval(autonomousRenewTimer);autonomousRenewTimer=null;}
   },{once:true});
   $('pcPairConnect').addEventListener('click',async()=>{
@@ -813,4 +822,5 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     }
   }catch(error){token='';connectionNode.textContent='Bağlı değil';setStatus(describePocketPcError(error),'warning');addAudit('Bilgisayar bağlantısı','Erişilemiyor',describePocketPcError(error),'warning');}
   renderProposal();
+  renderAutonomyControls();
 }
