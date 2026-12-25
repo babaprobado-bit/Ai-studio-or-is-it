@@ -26,6 +26,13 @@ export class PermissionBroker {
   startAutomation(actorId = LOCAL_ACTOR) {
     this.#assertActorId(actorId);
     const now = Date.now();
+    const existing = this.#automationGrants.get(actorId);
+    if (existing && existing.expiresAt > now) {
+      const error = new Error('Autonomous control is already active for this device session');
+      error.statusCode = 409;
+      throw error;
+    }
+    this.#automationGrants.delete(actorId);
     const grant = { actorId, startedAt: now, expiresAt: now + this.#automationLeaseMs, actionCount: 0 };
     this.#automationGrants.set(actorId, grant);
     return this.#automationStatus(grant, now);

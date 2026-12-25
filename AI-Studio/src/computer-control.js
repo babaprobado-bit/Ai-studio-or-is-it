@@ -72,7 +72,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   function requireComputerPermission(capability,agentId=permissionAgent?.value||'computer-control'){if(!currentPermissionProfile(agentId)[capability]){const labels={screen:'ekran okuma',mouse:'fare kontrolü',keyboard:'klavye kontrolü',text:'metin yazma'};throw new Error('“'+agentId+'” ajanının “'+(labels[capability]||capability)+'” izni yok. Önce bu ajan için izin profilini düzenle.');}}
   function permissionForTool(tool){if(tool==='type_text')return 'text';if(tool==='key_press')return 'keyboard';return 'mouse';}
   function renderAutonomyControls(){
-    if(autonomousStartButton)autonomousStartButton.disabled=autonomousActive||busy||!token;
+    if(autonomousStartButton)autonomousStartButton.disabled=autonomousActive||autonomousLoopRunning||busy||!token;
     if(autonomousStopButton)autonomousStopButton.disabled=!autonomousActive;
     if(taskInput)taskInput.disabled=autonomousActive;
     const nextActionButton=$('pcNextAction');
@@ -335,7 +335,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     autonomousTaskApproved=false;
     autonomousTaskText='';
     if(autonomousRenewTimer!==null){window.clearInterval(autonomousRenewTimer);autonomousRenewTimer=null;}
-    if(token){try{await request('/api/automation/stop',{method:'POST',body:{}});}catch{}}
+    if(token&&wasActive){try{await request('/api/automation/stop',{method:'POST',body:{}});}catch{}}
     renderAutonomyControls();
     if(autonomousStatusNode){autonomousStatusNode.dataset.state='stopped';autonomousStatusNode.textContent=message;}
     if(wasActive)addAudit('PocketPC Live','Durduruldu','Yeni eylemler gönderilmeyecek. Devam eden tek istek tamamlanabilir.','info');
