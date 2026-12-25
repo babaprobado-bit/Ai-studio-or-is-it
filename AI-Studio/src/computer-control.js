@@ -536,7 +536,12 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     }
   });
   $('pcLivePreviewToggle')?.addEventListener('click',()=>toggleLivePreview());
-  document.addEventListener('aistudio:navigated',event=>{if(event.detail?.id!=='computerControl')stopLivePreview();});
+  document.addEventListener('aistudio:navigated',event=>{
+    if(event.detail?.id!=='computerControl'){
+      stopLivePreview();
+      if(autonomousActive)void stopAutonomousControl('Bilgisayar kontrol ekranından ayrıldığın için otonom kontrol durduruldu.');
+    }
+  });
   window.addEventListener('pagehide',()=>{
     stopLivePreview();
     autonomousActive=false;

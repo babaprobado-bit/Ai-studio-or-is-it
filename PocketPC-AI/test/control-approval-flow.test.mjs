@@ -34,7 +34,7 @@ test('autonomous grants are device-scoped and only authorize allowlisted GUI wri
   assert.equal(action.mode, 'autonomous');
   assert.deepEqual(action.args, { x: 1, y: 2, button: 'left', click_count: 1 });
   assert.equal(broker.automationStatus('device-a').remainingActions, 38);
-  for (let index = 0; index < 37; index += 1) {
+  for (let index = 0; index < 38; index += 1) {
     broker.authorizeAutonomousAction('mouse_move', { x: index, y: 1 }, 'device-a');
   }
   assert.throws(
