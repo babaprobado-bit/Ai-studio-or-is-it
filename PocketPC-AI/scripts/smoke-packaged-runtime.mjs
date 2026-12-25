@@ -32,13 +32,25 @@ if (version.error || version.status !== 0 || !/^v22\./.test(version.stdout.trim(
 }
 
 async function reservePorts() {
-  const servers = [createServer(), createServer()];
+  // The QR lobby contract intentionally fixes the HTTPS service at 8787.
+  // Exercise the production defaults instead of an arbitrary ephemeral port.
+  const ports = [8787, 8788];
+  const servers = ports.map(() => createServer());
   try {
-    const ports = await Promise.all(servers.map(async (server) => {
-      server.listen(0, '127.0.0.1');
-      await once(server, 'listening');
-      return server.address().port;
-    }));
+    for (let index = 0; index < servers.length; index += 1) {
+      const server = servers[index];
+      const port = ports[index];
+      await new Promise((resolve, reject) => {
+        const onError = (error) => reject(new Error(
+          'PocketPC smoke test requires production port ' + port + ' to be free: ' + error.message
+        ));
+        server.once('error', onError);
+        server.listen(port, '127.0.0.1', () => {
+          server.removeListener('error', onError);
+          resolve();
+        });
+      });
+    }
     return ports;
   } finally {
     await Promise.all(servers.map((server) => new Promise((resolve) => {
@@ -182,7 +194,7 @@ async function runServerMode({ lanMode, dataDirectory, lanConfig }) {
 
     if (lanMode) {
       const lanInfo = await fetchJson('http://127.0.0.1:' + panelPort + '/api/lan-info');
-      assert.equal(lanInfo.response.status, 200);
+      assert.equal(lanInfo.response.status, 200, 'LAN info endpoint must return HTTP 200: ' + JSON.stringify(lanInfo.json));
       assert.equal(lanInfo.json.enabled, true);
       assert.equal(String(lanInfo.json.fingerprint).toLowerCase(), String(lanConfig.fingerprint).toLowerCase());
       assert.ok(Array.isArray(lanInfo.json.addresses) && lanInfo.json.addresses.length > 0,
