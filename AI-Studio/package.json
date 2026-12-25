@@ -30,6 +30,7 @@
     "test:model-context": "node scripts/test-model-context.mjs",
     "test:agent-systems": "node scripts/test-agent-systems.mjs",
     "test:computer-control": "node scripts/test-computer-control.mjs",
+    "test:voice-runtime-fetch": "node --test scripts/test-voice-runtime-fetch.mjs",
     "prebuild": "node scripts/prepare-voice-runtime.mjs",
     "test:route-llm": "node scripts/test-route-llm.mjs",
     "test:product-ui": "node scripts/test-product-ui.mjs",

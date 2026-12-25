@@ -52,6 +52,7 @@ jobs:
           npm run test:skills
           npm run test:local-coder-router
           npm run test:plugin-marketplace
+          npm run test:voice-runtime-fetch
       - name: Build standalone AI Studio web app
         working-directory: AI-Studio
         shell: pwsh

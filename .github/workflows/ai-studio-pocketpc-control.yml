@@ -42,6 +42,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Test computer-control action contract
         run: npm run test:computer-control
+      - name: Test voice runtime retry policy
+        run: npm run test:voice-runtime-fetch
       - name: Check JavaScript syntax
         run: |
           node --check src/main.js

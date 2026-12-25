@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fetchWithRetry } from './voice-runtime-fetch.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const pub=path.join(root,'public');
 const vosk=path.join(pub,'vendor','vosk-browser');
@@ -9,8 +10,7 @@ const ort=path.join(tts,'ort');
 const commit='cf3cdfaaa54a9e8ec541081bb5c2e97c3d563db4';
 const base='https://raw.githubusercontent.com/erkinemreta1/zerre-tts/'+commit;
 async function fetchText(url){
- const response=await fetch(url,{redirect:'follow'});
- if(!response.ok)throw new Error('Voice runtime download failed: '+response.status+' '+url);
+ const response=await fetchWithRetry(url);
  return response.text();
 }
 await mkdir(vosk,{recursive:true});
