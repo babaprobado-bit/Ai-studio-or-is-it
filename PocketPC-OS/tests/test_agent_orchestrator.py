@@ -179,6 +179,25 @@ class AgentOrchestratorTests(unittest.TestCase):
             self.assertEqual(len(succeeded), 2)
             self.assertTrue(all(event["provider"] == "backup" for event in succeeded))
 
+    def test_empty_candidate_list_never_falls_back_to_unfiltered_router_default(self):
+        class NoEligibleCandidates:
+            allow_failover = True
+            def __init__(self):
+                self.chat_calls = 0
+            def provider_candidates(self, role):
+                return []
+            def chat(self, messages, model, provider_id=""):
+                self.chat_calls += 1
+                return {"provider": "default", "model": "fallback", "content": "must not run"}
+
+        with tempfile.TemporaryDirectory() as folder:
+            router = NoEligibleCandidates()
+            with self.assertRaisesRegex(RuntimeError, "No eligible provider"):
+                AgentOrchestrator(AgentRunStore(Path(folder) / "runs.json")).run(
+                    "Genel bir konuyu açıkla", router, FakeTasks()
+                )
+            self.assertEqual(router.chat_calls, 0)
+
     def test_secret_output_stops_later_stages(self):
         with tempfile.TemporaryDirectory() as folder:
             store = AgentRunStore(Path(folder) / "runs.json")

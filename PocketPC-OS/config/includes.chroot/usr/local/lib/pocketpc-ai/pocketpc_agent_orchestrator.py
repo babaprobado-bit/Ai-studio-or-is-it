@@ -403,11 +403,15 @@ class AgentOrchestrator:
                     "sonraki aşamaların sorumluluğunu üstlenme. Somut ve doğrulanabilir çıktı ver."
                 )
                 messages.append({"role": "user", "content": stage_prompt})
-                candidates = router.provider_candidates(stage["role"]) if hasattr(router, "provider_candidates") else []
+                candidate_selector = getattr(router, "provider_candidates", None)
+                has_candidate_selector = callable(candidate_selector)
+                candidates = candidate_selector(stage["role"]) if has_candidate_selector else []
+                if not isinstance(candidates, (list, tuple)):
+                    candidates = []
                 primary = candidates[0] if candidates else {}
                 backup = candidates[1] if len(candidates) > 1 else {}
                 failover_enabled = getattr(router, "allow_failover", False) is True
-                attempts = [primary] if primary else [{}]
+                attempts = [primary] if primary else ([{}] if not has_candidate_selector else [])
                 if backup and failover_enabled:
                     attempts.append(backup)
                 affinity_map = getattr(router, "ROLE_AFFINITY", {})

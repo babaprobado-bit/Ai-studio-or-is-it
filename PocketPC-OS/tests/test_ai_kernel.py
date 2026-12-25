@@ -62,6 +62,38 @@ class KernelTests(unittest.TestCase):
    self.assertEqual(rows[failed["id"]]["status"],"failed")
 
 
+class ModelRouterCapabilityTests(unittest.TestCase):
+ def test_provider_candidates_require_chat_by_default(self):
+  class FakeModelManager:
+   def installed(self):
+    return [
+     {"id":"vision-only","capabilities":["vision"]},
+     {"id":"chat-only","capabilities":["chat"]},
+     {"id":"multimodal","capabilities":["chat","vision"]},
+     {"id":"malformed","capabilities":"chat"},
+    ]
+
+  router=k.ModelRouter(FakeModelManager())
+  candidates=router.provider_candidates("architect")
+  self.assertEqual([item["id"] for item in candidates],["chat-only"])
+  self.assertTrue(all("chat" in item["capabilities"] for item in candidates))
+
+ def test_provider_candidates_accept_explicit_capability_requirements(self):
+  class FakeModelManager:
+   def installed(self):
+    return [
+     {"id":"chat-only","capabilities":["chat"]},
+     {"id":"multimodal","capabilities":["chat","vision"]},
+     {"id":"vision-only","capabilities":["vision"]},
+    ]
+
+  router=k.ModelRouter(FakeModelManager())
+  candidates=router.provider_candidates(
+   "architect",required_capabilities=("chat","vision")
+  )
+  self.assertEqual([item["id"] for item in candidates],["multimodal"])
+
+
 class FakeAgentStore:
  def get(self,run_id):
   return {"id":run_id,"task":"test task"}

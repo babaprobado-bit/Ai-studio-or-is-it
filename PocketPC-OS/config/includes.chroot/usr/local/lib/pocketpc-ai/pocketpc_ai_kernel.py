@@ -204,12 +204,24 @@ class ModelRouter:
   local=self.local_models()
   remote=self.remote_providers()
   return local+[{k:v for k,v in x.items() if k not in ("api_key","base_url")} for x in remote]
- def provider_candidates(self,role):
+ def provider_candidates(self,role,required_capabilities=("chat",)):
   all_models=self.models()
+  if isinstance(required_capabilities,str):
+   requested=(required_capabilities,)
+  elif isinstance(required_capabilities,(list,tuple,set)):
+   requested=required_capabilities
+  else:
+   requested=("chat",)
+  required={value.strip().lower() for value in requested if isinstance(value,str) and value.strip()}
+  if not required:required={"chat"}
   affinity=self.ROLE_AFFINITY.get(role,self.ROLE_AFFINITY["reviewer"])
   rank={provider:index for index,provider in enumerate(affinity)}
   selected={}
   for item in all_models:
+   capabilities=item.get("capabilities",["chat"])
+   if not isinstance(capabilities,(list,tuple,set)):continue
+   available={value.strip().lower() for value in capabilities if isinstance(value,str) and value.strip()}
+   if not required.issubset(available):continue
    provider=item.get("provider","")
    if provider not in selected:
     selected[provider]=dict(item)
