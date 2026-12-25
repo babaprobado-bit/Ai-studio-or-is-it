@@ -27,7 +27,13 @@ function Protect-StateDirectory {
     $userGrant = "*" + $sid + ":(OI)(CI)F"
     $systemGrant = "*S-1-5-18:(OI)(CI)F"
     $adminsGrant = "*S-1-5-32-544:(OI)(CI)F"
-    & icacls.exe $Path /inheritance:r /grant:r $userGrant $systemGrant $adminsGrant /T /C | Out-Null
+    & icacls.exe $Path /inheritance:r /grant:r $userGrant $systemGrant $adminsGrant /T /C
+    if ($LASTEXITCODE -ne 0) { throw "Could not restrict the LAN certificate folder permissions." }
+    $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+    Write-Host ("LAN ACL identity: " + $identity.Name + " (" + $sid + ")")
+    & icacls.exe $Path
+    $configFile = Join-Path $Path "lan-config.json"
+    if (Test-Path -LiteralPath $configFile) { & icacls.exe $configFile }
     if ($LASTEXITCODE -ne 0) { throw "Could not restrict the LAN certificate folder permissions." }
 }
 

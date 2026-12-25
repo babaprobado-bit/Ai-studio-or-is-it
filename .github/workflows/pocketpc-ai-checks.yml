@@ -142,6 +142,14 @@ jobs:
           & (Join-Path $env:GITHUB_WORKSPACE "PocketPC-AI\tools\setup-lan.ps1")
           if (-not (Test-Path (Join-Path $lanData "lan-config.json"))) { throw "LAN setup did not create lan-config.json." }
           "POCKETPC_LAN_SMOKE_DATA=$lanData" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Verify bundled Node can read secured LAN configuration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $node = Join-Path $env:GITHUB_WORKSPACE "output\\publish\\Runtime\\node.exe"
+          $config = Join-Path $env:POCKETPC_LAN_SMOKE_DATA "lan-config.json"
+          & $node -e "require('node:fs').accessSync(process.argv[1], require('node:fs').constants.R_OK); console.log('Bundled Node can read secured LAN configuration.');" $config
+          if ($LASTEXITCODE -ne 0) { throw "Bundled Node cannot read the secured LAN configuration." }
       - name: Smoke-test packaged PocketPC runtime
         run: node PocketPC-AI/scripts/smoke-packaged-runtime.mjs output/publish
       - name: Upload Windows desktop package
