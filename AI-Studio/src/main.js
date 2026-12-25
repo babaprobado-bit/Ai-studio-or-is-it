@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { supportsComputerVisionModel } from './computer-control-contract.js';
 import { APINEX_CHAT_ENDPOINT, APINEX_DEFAULT_FREE_MODEL, APINEX_MODELS_ENDPOINT, extractApinexFreeModels, isFreeApinexModelId } from './apinex-provider.js';
 import { GEMINI_FREE_MODELS, GROQ_FREE_MODELS, ZAI_FREE_MODELS, MERKIUM_FREE_MODELS, NVIDIA_NIM_DEVELOPER_MODELS, REQUESTY_FREE_MODELS, isFreeApiProviderModel } from './free-api-providers.js';
 import { connectOpenShorts, callOpenShortsTool, validateOpenShortsSourceUrl } from './openshorts-mcp.js';
@@ -967,8 +968,11 @@ async function fetchJson(url,options,timeoutMs=50000){
 }
 async function callProvider(id,prompt,history,options={}){
   const visionImage=options?.image||null;
+  const visionModel=String(options?.modelOverride||(id==='ollama'?(settings.ollamaModel||providerModel(id)):providerModel(id))||'').trim();
   if(visionImage&&(!['image/png','image/jpeg','image/webp'].includes(visionImage.mimeType)||typeof visionImage.data!=='string'||visionImage.data.length>12000000||!/^[A-Za-z0-9+/]+={0,2}$/.test(visionImage.data)))throw new Error('Ekran görüntüsü biçimi veya boyutu desteklenmiyor.');
-  if(visionImage&&id==='device')throw new Error('Telefon içi GGUF bu bilgisayar kontrolü akışında görüntü analizi desteklemiyor. Görüntü destekleyen bir model seç.');
+  if(visionImage&&!supportsComputerVisionModel(id,visionModel)){
+    throw new Error('Seçilen modelin görüntü girişi desteklediği doğrulanamadı. Bilgisayar ekranını anlayabilen bir görsel model seç; dinamik free havuzları ve metin modelleri bu işlemde kullanılmaz.');
+  }
   if(id!=='device'&&id!=='ollama'){
     const requestedModel=String(options?.modelOverride||providerModel(id)||'').trim();
     if(!isFreeApiProviderModel(id,requestedModel))throw new Error('Güvenlik engeli: Bu modelin ücretsiz erişimi doğrulanmadı. API isteği gönderilmedi.');

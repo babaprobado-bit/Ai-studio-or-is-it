@@ -1,5 +1,20 @@
 const WRITE_TOOLS = new Set(['mouse_move','mouse_drag','mouse_click','type_text','key_press']);
 
+// Only pass screenshots to model families with a recognizable image-input interface.
+// Unknown aliases and dynamic free-model pools are rejected rather than assumed multimodal.
+export function supportsComputerVisionModel(providerId, model) {
+ const id=String(providerId||'').trim().toLowerCase();
+ const name=String(model||'').trim().toLowerCase();
+ if(!name||id==='device'||/^(?:openrouter\/free|free|auto|default)$/.test(name))return false;
+ return /(?:^|[/:])gemini-(?:1\.5|2(?:[.-]|$)|2\.5|3(?:[.-]|$))/.test(name)||
+  /(?:^|[/:])claude-(?:3|4)(?:[.-]|$)/.test(name)||
+  /(?:^|[/:])gpt-(?:4o|4\.1|4\.5|5)(?:[-/:]|$)/.test(name)||
+  /(?:^|[/:])o[134](?:[-/:]|$)/.test(name)||
+  /llama[-./ ]?4[-./ ]?(?:scout|maverick)/.test(name)||
+  /(?:llava|qwen(?:2\.5|3)[-_.]?vl|minicpm[-_.]?v|pixtral|internvl|idefics|molmo|phi-3\.5-vision|phi-4-multimodal)/.test(name)||
+  /(?:^|[/:])[^/]+(?:vision|multimodal)(?:[-/:]|$)/.test(name);
+}
+
 export function describePocketPcError(error) {
  const message=String(error?.message||error||'').trim();
  const lower=message.toLowerCase();

@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {describePocketPcError,parseComputerDecision} from '../src/computer-control-contract.js';
+import {describePocketPcError,parseComputerDecision,supportsComputerVisionModel} from '../src/computer-control-contract.js';
+
+test('recognizes only explicit image-capable model families for computer screenshots',()=>{
+ assert.equal(supportsComputerVisionModel('gemini','gemini-3.8-flash'),true);
+ assert.equal(supportsComputerVisionModel('anthropic','claude-3-7-sonnet'),true);
+ assert.equal(supportsComputerVisionModel('openai','gpt-4o-mini'),true);
+ assert.equal(supportsComputerVisionModel('ollama','qwen2.5-vl:7b'),true);
+ assert.equal(supportsComputerVisionModel('openrouter','meta-llama/llama-4-scout-17b:free'),true);
+ assert.equal(supportsComputerVisionModel('device','llava:latest'),false);
+ assert.equal(supportsComputerVisionModel('openrouter','openrouter/free'),false);
+ assert.equal(supportsComputerVisionModel('groq','openai/gpt-oss-120b'),false);
+ assert.equal(supportsComputerVisionModel('deepseek','deepseek-chat'),false);
+ assert.equal(supportsComputerVisionModel('custom',''),false);
+});
 
 test('parses a supported GUI action',()=>{
  const value=parseComputerDecision('{"done":false,"explanation":"Open the menu","action":{"tool":"mouse_click","args":{"x":20,"y":40}}}');
