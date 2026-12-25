@@ -220,7 +220,6 @@ try {
   console.log('Windows package smoke tests passed in local and LAN/TLS modes.');
 } finally {
   await rm(localDataDirectory, { recursive: true, force: true });
-  if (lanDataDirectory) {
-    await rm(lanDataDirectory, { recursive: true, force: true });
-  }
+  // The LAN folder intentionally has a restrictive Windows ACL. GitHub's
+  // ephemeral runner removes its TEMP directory after the job completes.
 }
