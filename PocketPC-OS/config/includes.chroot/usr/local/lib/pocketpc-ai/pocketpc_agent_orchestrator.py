@@ -416,6 +416,7 @@ class AgentOrchestrator:
                     if isinstance(affinity_map, dict) else []
                 )
                 result = None
+                validated_content = None
                 last_error = None
                 for attempt_index, candidate in enumerate(attempts, start=1):
                     if self._cancel_requested(item):
@@ -480,20 +481,30 @@ class AgentOrchestrator:
                         event_fields["fallback_reason"] = fallback_reason[:80]
                     self._emit(item, "model_attempt_started", **event_fields)
                     try:
-                        result = router.chat(messages, candidate.get("id", ""), candidate.get("provider", ""))
+                        candidate_result = router.chat(
+                            messages, candidate.get("id", ""), candidate.get("provider", "")
+                        )
                         if self._cancel_requested(item):
                             return self._mark_cancelled(item, task_manager)
-                        if result is not None:
-                            self._emit(
-                                item, "model_attempt_succeeded", stage_id=stage["id"],
-                                role=stage["role"], attempt=attempt_index,
-                                provider=str(result.get("provider", candidate_provider))[:80],
-                                model=str(result.get("model", candidate_model))[:80],
-                            )
+                        if not isinstance(candidate_result, dict):
+                            raise ValueError("Model returned an invalid response object")
+                        candidate_content = candidate_result.get("content")
+                        if not isinstance(candidate_content, str) or not candidate_content.strip():
+                            raise ValueError("Model returned an empty or invalid text response")
+                        result = candidate_result
+                        validated_content = candidate_content.strip()
+                        self._emit(
+                            item, "model_attempt_succeeded", stage_id=stage["id"],
+                            role=stage["role"], attempt=attempt_index,
+                            provider=str(result.get("provider", candidate_provider))[:80],
+                            model=str(result.get("model", candidate_model))[:80],
+                        )
                         break
                     except Exception as exc:
                         if self._cancel_requested(item):
                             return self._mark_cancelled(item, task_manager)
+                        result = None
+                        validated_content = None
                         last_error = exc
                         self._emit(
                             item, "model_attempt_failed", stage_id=stage["id"],
@@ -507,7 +518,7 @@ class AgentOrchestrator:
                     raise last_error or RuntimeError("No eligible provider is configured")
                 if self._cancel_requested(item):
                     return self._mark_cancelled(item, task_manager)
-                content = str(result.get("content", ""))[:MAX_STAGE_OUTPUT]
+                content = validated_content[:MAX_STAGE_OUTPUT]
                 scan = AgentShield.scan(content, source="agent-" + stage["role"], max_chars=MAX_STAGE_OUTPUT)
                 if scan["blocked"]:
                     item["stages"].append({

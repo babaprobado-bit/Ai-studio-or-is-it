@@ -124,6 +124,61 @@ class AgentOrchestratorTests(unittest.TestCase):
             self.assertEqual(backup["fallback_reason"], "RuntimeError")
             self.assertIn("backup after RuntimeError", backup["route_reason"])
 
+    def test_empty_or_non_text_model_output_is_rejected(self):
+        invalid_outputs = ["", "   ", None, [], 7, {"unexpected": "shape"}]
+        for invalid_output in invalid_outputs:
+            with self.subTest(invalid_output=invalid_output):
+                with tempfile.TemporaryDirectory() as folder:
+                    path = Path(folder) / "runs.json"
+                    router = FakeRouter([invalid_output])
+                    with self.assertRaises(ValueError):
+                        AgentOrchestrator(AgentRunStore(path)).run(
+                            "Genel bir konuyu açıkla", router, FakeTasks()
+                        )
+                    failed = AgentRunStore(path).list()[0]
+                    self.assertEqual(failed["status"], "failed")
+                    self.assertEqual(failed["failed_stage_id"], "architecture")
+                    self.assertEqual(failed["stages"], [])
+                    self.assertTrue(any(
+                        event["type"] == "model_attempt_failed"
+                        and event["error_type"] == "ValueError"
+                        for event in failed["events"]
+                    ))
+                    self.assertFalse(any(
+                        event["type"] == "model_attempt_succeeded"
+                        for event in failed["events"]
+                    ))
+
+    def test_invalid_primary_text_response_uses_enabled_backup(self):
+        class InvalidPrimaryRouter(FailoverRouter):
+            def chat(self, messages, model, provider_id=""):
+                self.calls.append(provider_id)
+                if provider_id == "primary":
+                    return {"provider": "primary", "model": model, "content": "  "}
+                return {"provider": "backup", "model": model, "content": "backup valid output"}
+
+        with tempfile.TemporaryDirectory() as folder:
+            router = InvalidPrimaryRouter()
+            result = AgentOrchestrator(AgentRunStore(Path(folder) / "runs.json")).run(
+                "Genel bir konuyu açıkla", router, FakeTasks()
+            )
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(router.calls, ["primary", "backup", "primary", "backup"])
+            self.assertTrue(all(stage["provider"] == "backup" for stage in result["stages"]))
+            self.assertTrue(all(stage["content"] == "backup valid output" for stage in result["stages"]))
+            failed = [
+                event for event in result["events"]
+                if event["type"] == "model_attempt_failed"
+            ]
+            succeeded = [
+                event for event in result["events"]
+                if event["type"] == "model_attempt_succeeded"
+            ]
+            self.assertEqual(len(failed), 2)
+            self.assertTrue(all(event["error_type"] == "ValueError" for event in failed))
+            self.assertEqual(len(succeeded), 2)
+            self.assertTrue(all(event["provider"] == "backup" for event in succeeded))
+
     def test_secret_output_stops_later_stages(self):
         with tempfile.TemporaryDirectory() as folder:
             store = AgentRunStore(Path(folder) / "runs.json")
