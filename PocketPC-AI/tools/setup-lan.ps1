@@ -29,14 +29,25 @@ function Protect-StateDirectory {
     $adminsGrant = "*S-1-5-32-544:(OI)(CI)F"
     & icacls.exe $Path /inheritance:r /grant:r $userGrant $systemGrant $adminsGrant /T /C
     if ($LASTEXITCODE -ne 0) { throw "Could not restrict the LAN certificate folder permissions." }
+
     $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
     Write-Host ("LAN ACL identity: " + $identity.Name + " (" + $sid + ")")
     & icacls.exe $Path
-    $configFile = Join-Path $Path "lan-config.json"
-    if (Test-Path -LiteralPath $configFile) { & icacls.exe $configFile }
-    if ($LASTEXITCODE -ne 0) { throw "Could not restrict the LAN certificate folder permissions." }
-}
 
+    # Grant trusted principals directly on sensitive files instead of relying
+    # only on directory inheritance.
+    $fileUserGrant = "*" + $sid + ":F"
+    $fileSystemGrant = "*S-1-5-18:F"
+    $fileAdminsGrant = "*S-1-5-32-544:F"
+    foreach ($fileName in @("lan-config.json", "server.pfx")) {
+        $filePath = Join-Path $Path $fileName
+        if (Test-Path -LiteralPath $filePath -PathType Leaf) {
+            & icacls.exe $filePath /inheritance:r /grant:r $fileUserGrant $fileSystemGrant $fileAdminsGrant
+            if ($LASTEXITCODE -ne 0) { throw "Could not protect LAN state file: $fileName" }
+            & icacls.exe $filePath
+        }
+    }
+}
 function Get-Sha256Fingerprint {
     param([System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate)
     $bytes = $Certificate.GetCertHash([System.Security.Cryptography.HashAlgorithmName]::SHA256)
