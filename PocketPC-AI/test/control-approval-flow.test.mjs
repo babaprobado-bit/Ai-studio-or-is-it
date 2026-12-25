@@ -61,6 +61,9 @@ test('autonomous grants are device-scoped and only authorize allowlisted GUI wri
   );
   assert.equal(broker.stopAutomation('device-a', firstLease.sessionId).sessionId, secondLease.sessionId);
   assert.equal(broker.automationStatus('device-a').active, true);
+  const renewedLease = broker.renewAutomation('device-a', secondLease.sessionId);
+  assert.equal(renewedLease.sessionId, secondLease.sessionId);
+  assert.equal(renewedLease.active, true);
   broker.stopAutomation('device-a', secondLease.sessionId);
   assert.equal(broker.automationStatus('device-a').active, false);
 });
@@ -276,6 +279,11 @@ test('AgentShield HTTP flow keeps proposal, approval and one-time execution sepa
   const secondAutomationResponse = await postJson(panelUrl, '/api/automation/start');
   const secondAutomationLease = await secondAutomationResponse.json();
   assert.notEqual(secondAutomationLease.sessionId, automationLease.sessionId);
+  const renewAutomationResponse = await postJson(panelUrl, '/api/automation/renew', { sessionId: secondAutomationLease.sessionId });
+  assert.equal(renewAutomationResponse.status, 200);
+  assert.equal((await renewAutomationResponse.json()).sessionId, secondAutomationLease.sessionId);
+  const staleRenewResponse = await postJson(panelUrl, '/api/automation/renew', { sessionId: automationLease.sessionId });
+  assert.equal(staleRenewResponse.status, 403);
   const staleStopResponse = await postJson(panelUrl, '/api/automation/stop', { sessionId: automationLease.sessionId });
   assert.equal(staleStopResponse.status, 200);
   assert.equal((await staleStopResponse.json()).sessionId, secondAutomationLease.sessionId);
