@@ -8,8 +8,29 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PermissionBroker } from '../src/permission-broker.mjs';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+
+test('autonomous grants are device-scoped and only authorize allowlisted GUI writes', () => {
+  const broker = new PermissionBroker({ automationLeaseMs: 5_000 });
+  assert.equal(broker.automationStatus('device-a').active, false);
+  broker.startAutomation('device-a');
+  assert.equal(broker.automationStatus('device-a').active, true);
+  assert.equal(broker.automationStatus('device-b').active, false);
+  assert.throws(
+    () => broker.authorizeAutonomousAction('mouse_click', { x: 1, y: 2 }, 'device-b'),
+    /not enabled/
+  );
+  assert.throws(
+    () => broker.authorizeAutonomousAction('run_command', { command: 'whoami' }, 'device-a')
+  );
+  const action = broker.authorizeAutonomousAction('mouse_click', { x: 1, y: 2 }, 'device-a');
+  assert.equal(action.mode, 'autonomous');
+  assert.deepEqual(action.args, { x: 1, y: 2, button: 'left', click_count: 1 });
+  broker.stopAutomation('device-a');
+  assert.equal(broker.automationStatus('device-a').active, false);
+});
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 async function reservePort() {
@@ -184,4 +205,31 @@ test('AgentShield HTTP flow keeps proposal, approval and one-time execution sepa
   const deniedExecuteResponse = await postJson(panelUrl, `/api/actions/${deniedProposal.id}/execute`);
   assert.equal(deniedExecuteResponse.status, 500);
   assert.equal(toolCalls.length, 1, 'denied action must never reach MCP');
+
+  const startAutomationResponse = await postJson(panelUrl, '/api/automation/start');
+  assert.equal(startAutomationResponse.status, 200);
+  assert.equal((await startAutomationResponse.json()).active, true);
+  const activeSession = await fetch(panelUrl + '/api/session');
+  assert.equal((await activeSession.json()).automation.active, true);
+
+  const autonomousResponse = await postJson(panelUrl, '/api/actions/propose', {
+    tool: 'mouse_click', args: { x: 240, y: 160, button: 'left' }, autonomous: true
+  });
+  assert.equal(autonomousResponse.status, 200);
+  const autonomousResult = await autonomousResponse.json();
+  assert.equal(autonomousResult.action.status, 'executed');
+  assert.equal(autonomousResult.action.mode, 'autonomous');
+  assert.equal(toolCalls.length, 2, 'granted autonomous action executes without an approval proposal');
+
+  const stopAutomationResponse = await postJson(panelUrl, '/api/automation/stop');
+  assert.equal(stopAutomationResponse.status, 200);
+  assert.equal((await stopAutomationResponse.json()).active, false);
+  const inactiveSession = await fetch(panelUrl + '/api/session');
+  assert.equal((await inactiveSession.json()).automation.active, false);
+
+  const noGrantAutonomousResponse = await postJson(panelUrl, '/api/actions/propose', {
+    tool: 'mouse_click', args: { x: 300, y: 180, button: 'left' }, autonomous: true
+  });
+  assert.equal(noGrantAutonomousResponse.status, 403);
+  assert.equal(toolCalls.length, 2, 'stopped autonomous grants must not execute');
 });

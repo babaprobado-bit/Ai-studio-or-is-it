@@ -52,6 +52,10 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   let auditList=$('pcAuditList'),clearAuditButton=$('pcClearAudit');
   let token='',proposal=null,busy=false;
   let livePreviewTimer=null,livePreviewInFlight=false;
+  let autonomousActive=false,autonomousLoopRunning=false,autonomousSteps=0,autonomousRenewTimer=null;
+  let autonomousTaskApproved=false;
+  const MAX_AUTONOMOUS_STEPS=40;
+  const autonomousStartButton=$('pcAutoStart'),autonomousStopButton=$('pcAutoStop'),autonomousStatusNode=$('pcAutoStatus');
   const PERMISSION_KEY='ai-studio-computer-agent-permissions-v1';
   const permissionAgent=$('pcPermissionAgent');
   const permissionControls={screen:$('pcPermissionScreen'),mouse:$('pcPermissionMouse'),keyboard:$('pcPermissionKeyboard'),text:$('pcPermissionText')};
@@ -67,6 +71,15 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   renderPermissionProfile();
   function requireComputerPermission(capability,agentId=permissionAgent?.value||'computer-control'){if(!currentPermissionProfile(agentId)[capability]){const labels={screen:'ekran okuma',mouse:'fare kontrolü',keyboard:'klavye kontrolü',text:'metin yazma'};throw new Error('“'+agentId+'” ajanının “'+(labels[capability]||capability)+'” izni yok. Önce bu ajan için izin profilini düzenle.');}}
   function permissionForTool(tool){if(tool==='type_text')return 'text';if(tool==='key_press')return 'keyboard';return 'mouse';}
+  function renderAutonomyControls(){
+    if(autonomousStartButton)autonomousStartButton.disabled=autonomousActive||busy||!token;
+    if(autonomousStopButton)autonomousStopButton.disabled=!autonomousActive;
+    const nextActionButton=$('pcNextAction');
+    if(nextActionButton)nextActionButton.disabled=autonomousActive||busy;
+    if(autonomousStatusNode&&!autonomousActive&&autonomousStatusNode.dataset.state!=='limit'){
+      autonomousStatusNode.textContent='Otonom mod kapalı. Başlatınca eylemler tek tek onay beklemeden uygulanır; Durdur düğmesi her zaman kullanılabilir.';
+    }
+  }
 
   if(nativeApp){
     const savedTarget=readNativeTarget();
@@ -204,6 +217,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       const button=$(id);if(button)button.disabled=value||(id==='pcExecute'&&proposal?.status!=='approved')||
         ((id==='pcApprove'||id==='pcDeny')&&proposal?.status!=='pending');
     }
+    renderAutonomyControls();
   }
   function apiUrl(path){return localEndpoint(endpointInput.value)+path;}
   async function request(path,options={},authenticated=true){
@@ -312,6 +326,81 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     livePreviewTimer=window.setInterval(livePreviewTick,3000);
   }
 
+  async function stopAutonomousControl(message='Otonom kontrol durduruldu.'){
+    const wasActive=autonomousActive;
+    autonomousActive=false;
+    autonomousTaskApproved=false;
+    if(autonomousRenewTimer!==null){window.clearInterval(autonomousRenewTimer);autonomousRenewTimer=null;}
+    if(token){try{await request('/api/automation/stop',{method:'POST',body:{}});}catch{}}
+    renderAutonomyControls();
+    if(autonomousStatusNode){autonomousStatusNode.dataset.state='stopped';autonomousStatusNode.textContent=message;}
+    if(wasActive)addAudit('PocketPC Live','Durduruldu','Yeni eylemler gönderilmeyecek. Devam eden tek istek tamamlanabilir.','info');
+  }
+
+  async function renewAutonomousControl(){
+    if(!autonomousActive||!token)return;
+    try{
+      const lease=await request('/api/automation/renew',{method:'POST',body:{}});
+      if(lease?.active!==true)throw new Error('Otonom kontrol izni yenilenemedi.');
+    }catch(error){
+      autonomousActive=false;
+      autonomousTaskApproved=false;
+      if(autonomousRenewTimer!==null){window.clearInterval(autonomousRenewTimer);autonomousRenewTimer=null;}
+      renderAutonomyControls();
+      reportError('PocketPC Live oturum izni',error);
+    }
+  }
+
+  async function runAutonomousLoop(){
+    if(autonomousLoopRunning)return;
+    autonomousLoopRunning=true;
+    renderAutonomyControls();
+    try{
+      while(autonomousActive&&autonomousSteps<MAX_AUTONOMOUS_STEPS){
+        autonomousSteps+=1;
+        if(autonomousStatusNode)autonomousStatusNode.textContent='Otonom kontrol çalışıyor · '+autonomousSteps+'/'+MAX_AUTONOMOUS_STEPS+' eylem.';
+        const outcome=await proposeNextAction();
+        if(!autonomousActive)break;
+        if(outcome?.done){
+          await stopAutonomousControl('Görev tamamlandı. Otonom kontrol kapatıldı.');
+          return;
+        }
+        if(outcome?.stopped)break;
+        if(outcome?.executed)continue;
+        throw new Error('Otonom eylem doğrulanamadı; kontrol güvenli biçimde durduruldu.');
+      }
+      if(autonomousActive&&autonomousSteps>=MAX_AUTONOMOUS_STEPS){
+        await stopAutonomousControl(MAX_AUTONOMOUS_STEPS+' eylem sınırına ulaşıldı. Devam etmek için görevi yeniden başlat.');
+      }
+    }catch(error){
+      reportError('PocketPC Live',error);
+      await stopAutonomousControl('Hata nedeniyle otonom kontrol durduruldu.');
+    }finally{
+      autonomousLoopRunning=false;
+      renderAutonomyControls();
+    }
+  }
+
+  async function startAutonomousControl(){
+    const task=String(taskInput.value||'').trim();
+    if(!task)throw new Error('Önce bilgisayarda yapılacak görevi yaz.');
+    if(!token)throw new Error('Önce bilgisayar kontrol bağlantısına bağlan.');
+    requireComputerPermission('screen');
+    if(!await scanPrompt(task,'computer-control-task'))throw new Error('AgentShield görevi engelledi.');
+    await request('/api/automation/start',{method:'POST',body:{}});
+    autonomousActive=true;
+    autonomousTaskApproved=true;
+    autonomousSteps=0;
+    stopLivePreview();
+    if(autonomousRenewTimer!==null)window.clearInterval(autonomousRenewTimer);
+    autonomousRenewTimer=window.setInterval(renewAutonomousControl,20_000);
+    if(autonomousStatusNode){autonomousStatusNode.dataset.state='active';autonomousStatusNode.textContent='Otonom kontrol açık. Eylemler ayrı ayrı onay beklemeden uygulanıyor.';}
+    addAudit('PocketPC Live','Başlatıldı','Bu cihaz için 60 saniyelik yenilenen oturum izni açıldı.','success');
+    setStatus('PocketPC Live başladı. Eylemler ayrı ayrı onay beklemeden uygulanır; Durdur yeni eylemleri keser.','success');
+    renderAutonomyControls();
+    await runAutonomousLoop();
+  }
+
   async function connect(){
     if(nativeApp){
       const target=validateNativeTarget(endpointInput.value,fingerprintInput?.value||'');
@@ -328,7 +417,9 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       if(typeof paired.token!=='string'||!paired.token)throw new Error('Bilgisayar kontrol köprüsü eşleştirme anahtarı döndürmedi.');
       token=paired.token;await saveSecret(SECRET_ID,token);if(!nativeApp)writeSessionToken(token);pairCodeInput.value='';
     }
-    const session=await request('/api/session');showConnection(session);
+    const session=await request('/api/session');
+    if(session?.automation?.active)await request('/api/automation/stop',{method:'POST',body:{}});
+    showConnection(session);
     const connected=await request('/api/connect/hoptodesk',{method:'POST'});
     const hoptodeskConnected=showConnection({connection:connected.connection||connected});
     addAudit('Bilgisayar bağlantısı','Eşleşti','AI Studio bilgisayar kontrol köprüsüne bağlandı.','success');
@@ -340,6 +431,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   }
   async function unpair(){
     stopLivePreview();
+    await stopAutonomousControl('Bilgisayar eşleşmesi kaldırıldı; otonom kontrol kapatıldı.');
     if(token){try{await request('/api/unpair',{method:'POST'});}catch{}}
     token='';proposal=null;clearSessionToken();await deleteSecret(SECRET_ID);renderProposal();
     connectionNode.textContent='Bağlı değil';connectionNode.dataset.connected='false';
@@ -351,39 +443,62 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     if(!task)throw new Error('Önce bilgisayarda yapılacak görevi yaz.');
     if(!token)throw new Error('Önce bilgisayar kontrol bağlantısına bağlan.');
     requireComputerPermission('screen');
-    if(!await scanPrompt(task,'computer-control-task'))throw new Error('AgentShield görevi engelledi.');
-    addAudit('AgentShield','İzin verildi','Görev güvenlik kontrolünden geçti.','success');
+    if(!autonomousTaskApproved){
+      if(!await scanPrompt(task,'computer-control-task'))throw new Error('AgentShield görevi engelledi.');
+      if(autonomousActive)autonomousTaskApproved=true;
+      addAudit('AgentShield','İzin verildi','Görev güvenlik kontrolünden geçti.','success');
+    }
     const providerId=getProviderId();
     const {screen}=await refreshComputer();
     if(!screen.image)throw new Error('Ekran görüntüsü alınamadı; HopToDesk ekran iznini kontrol et.');
     const prompt=[
       'Sen AI Studio içindeki bağımsız bilgisayar kontrol ajanısın. Bu panel PocketPC ürününden ayrıdır; yalnızca kullanıcının eşleştirdiği masaüstünde izinli GUI eylemleri önerirsin.',
-      'Görev için yalnızca bir sonraki güvenli GUI eylemini öner. Eylemi kendin çalıştırma.',
+      autonomousActive
+        ? 'Otonom oturum kullanıcı tarafından bir kez başlatıldı. Yalnızca görevin güvenli GUI adımlarını sırayla öner; her adım için ayrıca onay isteme. Eylemin yapıldığını yalnızca API başarıyla döndüğünde kabul et.'
+        : 'Görev için yalnızca bir sonraki güvenli GUI eylemini öner. Eylemi kendin çalıştırma.',
       'İzin verilen araçlar: mouse_move, mouse_drag, mouse_click, type_text, key_press.',
       'Terminal, komut satırı, PowerShell, script çalıştırma, dosya silme, program yükleme/kaldırma, güvenlik ayarlarını değiştirme, parola veya gizli bilgi okuma/gönderme önerme.',
-      'Geri döndürülemez veya hassas işlem gerekiyorsa dur ve done=true ile kullanıcıdan manuel işlem iste.',
+      'Geri döndürülemez veya hassas işlem gerekiyorsa dur ve done=true ile kullanıcıdan manuel işlem iste. Görev dışına çıkma; komut satırı, dosya sistemi veya program çalıştırma aracı yok.',
       'Ekran görüntüsünü ve açık pencere listesini dikkatle incele. Koordinatları ekran görüntüsüne göre belirle.',
-      'Bir seferde yalnızca tek eylem öner. Her eylem kullanıcı onayına sunulacak.',
+      'Bir seferde yalnızca tek eylem öner. Otonom oturumda sıradaki eylem onay beklemeden yürütülür; normal modda onaya sunulur.',
       'Yalnızca JSON döndür. Eylem şeması: {"done":false,"explanation":"kısa Türkçe açıklama","action":{"tool":"mouse_click","args":{"x":100,"y":200}}}.',
       'Görev tamamlandıysa veya güvenli devam edemiyorsan: {"done":true,"explanation":"Türkçe açıklama"}.',
       'Kullanıcı görevi: '+task,
       'Açık pencereler:\n'+String(windowsNode.textContent||'').slice(0,10000)
     ].join('\n\n');
     const answer=await callProvider(providerId,prompt,[],{image:screen.image});
+    if(autonomousLoopRunning&&!autonomousActive)return {stopped:true};
     const decision=parseComputerDecision(answer);
     if(decision.done){
       proposal=null;renderProposal();setStatus(decision.explanation,'success');voiceAssistant.setReply(decision.explanation);
       addAudit('AI ajanı','Görev tamamlandı veya durduruldu','AI başka bir GUI eylemi önermedi.','success');
-      await logActivity('AI Studio bilgisayar ajanı','Görev tamamlandı / durdu',decision.explanation);return;
+      await logActivity('AI Studio bilgisayar ajanı','Görev tamamlandı / durdu',decision.explanation);
+      return {done:true};
     }
     const permissionAgentId=permissionAgent?.value||'computer-control';
     requireComputerPermission(permissionForTool(decision.action.tool),permissionAgentId);
-    const created=await request('/api/actions/propose',{method:'POST',body:{tool:decision.action.tool,args:decision.action.args}});
+    if(autonomousLoopRunning&&!autonomousActive)return {stopped:true};
+    const created=await request('/api/actions/propose',{method:'POST',body:{
+      tool:decision.action.tool,args:decision.action.args,autonomous:autonomousActive
+    }});
+    if(autonomousActive){
+      if(created.action?.status!=='executed'||created.action?.mode!=='autonomous'){
+        throw new Error('PocketPC otonom eylemi doğrulanmış biçimde uygulamadı.');
+      }
+      proposal=null;renderProposal();
+      const label=TOOL_LABELS[created.action.tool||decision.action.tool]||decision.action.tool;
+      voiceAssistant.setReply('Uygulandı: '+decision.explanation);
+      setStatus('Otonom eylem uygulandı: '+label,'success');
+      addAudit('PocketPC Live','Uygulandı',label+' · '+decision.explanation,'success');
+      await logActivity('PocketPC Live','Uygulandı',label+' · '+decision.explanation);
+      return {executed:true};
+    }
     proposal={...created.proposal,explanation:decision.explanation,status:'pending',permissionAgentId};
     voiceAssistant.setReply('Önerilen adım: '+decision.explanation+'. Bilgisayarda henüz işlem yapılmadı.');
     renderProposal();setStatus('AI bir sonraki adımı önerdi. Henüz bilgisayarda işlem yapılmadı.','warning');
     addAudit('AI eylem önerisi','Onay bekliyor',TOOL_LABELS[decision.action.tool]||decision.action.tool,'warning');
     await logActivity('AI Studio bilgisayar eylem önerisi','Onay bekliyor',decision.action.tool+' · '+decision.explanation);
+    return {executed:false};
   }
 
   $('pcScanQr')?.addEventListener('click',async()=>{
@@ -414,7 +529,12 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   });
   $('pcLivePreviewToggle')?.addEventListener('click',()=>toggleLivePreview());
   document.addEventListener('aistudio:navigated',event=>{if(event.detail?.id!=='computerControl')stopLivePreview();});
-  window.addEventListener('pagehide',stopLivePreview,{once:true});
+  window.addEventListener('pagehide',()=>{
+    stopLivePreview();
+    autonomousActive=false;
+    autonomousTaskApproved=false;
+    if(autonomousRenewTimer!==null){window.clearInterval(autonomousRenewTimer);autonomousRenewTimer=null;}
+  },{once:true});
   $('pcPairConnect').addEventListener('click',async()=>{
     setBusy(true);try{await connect();}catch(error){reportError('Bilgisayar bağlantısı',error);}
     finally{setBusy(false);renderProposal();}
@@ -429,9 +549,18 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     }catch(error){reportError('Ekran yenileme',error);}finally{setBusy(false);renderProposal();}
   });
   $('pcNextAction').addEventListener('click',async()=>{
+    if(autonomousActive)return;
     setBusy(true);try{await proposeNextAction();}catch(error){reportError('AI sonraki adım önerisi',error);}
     finally{setBusy(false);renderProposal();}
   });
+  autonomousStartButton?.addEventListener('click',async()=>{
+    autonomousStartButton.disabled=true;
+    try{await startAutonomousControl();}
+    catch(error){reportError('PocketPC Live başlatma',error);await stopAutonomousControl('Otonom kontrol başlatılamadı.');}
+    finally{renderAutonomyControls();renderProposal();}
+  });
+  autonomousStopButton?.addEventListener('click',()=>stopAutonomousControl());
+  renderAutonomyControls();
   document.addEventListener('aistudio:computer-agent-request',async event=>{
     const task=String(event.detail?.task||'').trim().slice(0,1200);
     if(!task)return;
@@ -672,6 +801,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       addAudit('Bilgisayar bağlantısı','Adres bekleniyor','Kayıtlı eşleştirme anahtarı mevcut; Windows ağ adresi yeniden girilmeli.','info');
     }else if(token){
       const session=await request('/api/session');
+      if(session?.automation?.active)await request('/api/automation/stop',{method:'POST',body:{}});
       showConnection(session);
       setStatus('Önceden eşleştirilmiş AI Studio bağlantısı bulundu.','success');
       addAudit('Bilgisayar bağlantısı','Oturum bulundu','Önceden eşleştirilmiş cihaz anahtarı bu oturumda kullanılabilir.','success');

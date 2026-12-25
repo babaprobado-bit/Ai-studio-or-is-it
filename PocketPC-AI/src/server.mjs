@@ -203,6 +203,7 @@ async function handleApi(request, response, url) {
     }
     const revoked = await pairing.revoke(body.deviceId);
     if (revoked) {
+      permissions.stopAutomation(body.deviceId);
       streamSignaling.closeDevice(body.deviceId);
       phoneControlSignaling.closeDevice(body.deviceId);
     }
@@ -243,6 +244,7 @@ async function handleApi(request, response, url) {
     if (!device || !await pairing.revoke(device.id)) {
       return sendJson(response, 401, { error: 'Device authorization is not valid' });
     }
+    permissions.stopAutomation(device.id);
     streamSignaling.closeDevice(device.id);
     phoneControlSignaling.closeDevice(device.id);
     return sendJson(response, 200, { revoked: true });
@@ -283,8 +285,21 @@ async function handleApi(request, response, url) {
       connection: mcp.getStatus(),
       pendingApprovals: permissions.listPending(actorId),
       approvedActions: permissions.listApproved(actorId),
+      automation: permissions.automationStatus(actorId),
       device: authenticatedDevice
     });
+  }
+  if (method === 'POST' && pathname === '/api/automation/start') {
+    await readJsonBody(request);
+    return sendJson(response, 200, permissions.startAutomation(actorId));
+  }
+  if (method === 'POST' && pathname === '/api/automation/renew') {
+    await readJsonBody(request);
+    return sendJson(response, 200, permissions.renewAutomation(actorId));
+  }
+  if (method === 'POST' && pathname === '/api/automation/stop') {
+    await readJsonBody(request);
+    return sendJson(response, 200, permissions.stopAutomation(actorId));
   }
   if (method === 'POST' && pathname === '/api/connect/hoptodesk') {
     const state = await mcp.connect();
@@ -305,6 +320,14 @@ async function handleApi(request, response, url) {
   if (method === 'POST' && pathname === '/api/actions/propose') {
     const body = await readJsonBody(request);
     const args = validateToolArguments(body.tool, body.args || {});
+    if (body.autonomous === true) {
+      const action = permissions.authorizeAutonomousAction(body.tool, args, actorId);
+      const result = await mcp.callTool(action.tool, action.args);
+      return sendJson(response, 200, {
+        action: { id: action.id, tool: action.tool, status: 'executed', mode: 'autonomous' },
+        result: summarizeToolResult(result)
+      });
+    }
     const proposal = permissions.propose({
       tool: body.tool,
       args,

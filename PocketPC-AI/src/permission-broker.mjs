@@ -2,17 +2,95 @@ import { randomUUID } from 'node:crypto';
 import { accessForTool, validateToolArguments } from './protocol.mjs';
 
 const DEFAULT_TTL_MS = 120_000;
+const DEFAULT_AUTOMATION_LEASE_MS = 60_000;
 const LOCAL_ACTOR = 'local';
 
 export class PermissionBroker {
   #proposals = new Map();
+  #automationGrants = new Map();
   #ttlMs;
+  #automationLeaseMs;
 
-  constructor({ ttlMs = DEFAULT_TTL_MS } = {}) {
+  constructor({ ttlMs = DEFAULT_TTL_MS, automationLeaseMs = DEFAULT_AUTOMATION_LEASE_MS } = {}) {
     if (!Number.isInteger(ttlMs) || ttlMs < 1_000 || ttlMs > 600_000) {
       throw new TypeError('ttlMs must be between 1000 and 600000');
     }
+    if (!Number.isInteger(automationLeaseMs) || automationLeaseMs < 1_000 || automationLeaseMs > 300_000) {
+      throw new TypeError('automationLeaseMs must be between 1000 and 300000');
+    }
     this.#ttlMs = ttlMs;
+    this.#automationLeaseMs = automationLeaseMs;
+  }
+
+  startAutomation(actorId = LOCAL_ACTOR) {
+    this.#assertActorId(actorId);
+    const now = Date.now();
+    const grant = { actorId, startedAt: now, expiresAt: now + this.#automationLeaseMs };
+    this.#automationGrants.set(actorId, grant);
+    return this.#automationStatus(grant, now);
+  }
+
+  renewAutomation(actorId = LOCAL_ACTOR) {
+    this.#assertActorId(actorId);
+    const grant = this.#automationGrants.get(actorId);
+    if (!grant || grant.expiresAt <= Date.now()) {
+      this.#automationGrants.delete(actorId);
+      const error = new Error('Autonomous control lease expired; start it again');
+      error.statusCode = 403;
+      throw error;
+    }
+    grant.expiresAt = Date.now() + this.#automationLeaseMs;
+    return this.#automationStatus(grant, Date.now());
+  }
+
+  stopAutomation(actorId = LOCAL_ACTOR) {
+    this.#assertActorId(actorId);
+    this.#automationGrants.delete(actorId);
+    return { active: false, expiresAt: null, remainingMs: 0 };
+  }
+
+  automationStatus(actorId = LOCAL_ACTOR) {
+    this.#assertActorId(actorId);
+    const grant = this.#automationGrants.get(actorId);
+    const now = Date.now();
+    if (!grant || grant.expiresAt <= now) {
+      this.#automationGrants.delete(actorId);
+      return { active: false, expiresAt: null, remainingMs: 0 };
+    }
+    return this.#automationStatus(grant, now);
+  }
+
+  authorizeAutonomousAction(tool, args = {}, actorId = LOCAL_ACTOR) {
+    if (!this.automationStatus(actorId).active) {
+      const error = new Error('Autonomous control is not enabled for this device session');
+      error.statusCode = 403;
+      throw error;
+    }
+    if (accessForTool(tool) !== 'write') {
+      throw new TypeError('Autonomous control only permits validated GUI write actions');
+    }
+    return {
+      id: randomUUID(),
+      tool,
+      args: validateToolArguments(tool, args),
+      requestedById: actorId,
+      mode: 'autonomous'
+    };
+  }
+
+  #assertActorId(actorId) {
+    if (typeof actorId !== 'string' || !actorId || actorId.length > 128) {
+      throw new TypeError('A valid requester identity is required');
+    }
+  }
+
+  #automationStatus(grant, now) {
+    return {
+      active: true,
+      startedAt: grant.startedAt,
+      expiresAt: grant.expiresAt,
+      remainingMs: Math.max(0, grant.expiresAt - now)
+    };
   }
 
   propose({ tool, args = {}, requestedBy = 'user', requestedById = LOCAL_ACTOR }) {

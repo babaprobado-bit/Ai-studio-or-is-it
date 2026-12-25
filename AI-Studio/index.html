@@ -559,7 +559,7 @@
             <section class="panel pc-assistant-panel">
               <div class="eyebrow">POCKETPC AI TEAM</div><h2>Birlikte çalışan ajanlar</h2><p class="muted">Ekran bilgisini ve görevi kullanan AI ekibiyle çalış. Sesli komutlar önce metne çevrilir; bilgisayarda işlem başlatmaz.</p>
               <label class="field-label" for="pcTask">Görev</label><textarea class="input" id="pcTask" rows="3" maxlength="1200" placeholder="Örn. açık pencerelerde ayarlar bölümünü bul."></textarea>
-              <div class="row-actions"><button class="btn primary" type="button" id="pcNextAction">AI ile sonraki adımı öner</button></div>
+              <div class="row-actions"><button class="btn primary" type="button" id="pcNextAction">AI ile sonraki adımı öner</button><button class="btn secondary" type="button" id="pcAutoStart" disabled>Otonom kontrolü başlat</button><button class="btn ghost" type="button" id="pcAutoStop" disabled>Durdur</button></div><p class="fineprint" id="pcAutoStatus" role="status" aria-live="polite">Otonom mod kapalı. Başlatınca eylemler tek tek onay beklemeden uygulanır; Durdur düğmesi her zaman kullanılabilir.</p>
               <div class="pc-voice-card"><div class="eyebrow">OFFLINE VOICE INPUT</div><strong>Türkçe sesli komut</strong>
                 <div class="pc-voice-tools"><button class="btn secondary small" type="button" id="pcVoiceModelDownload">Türkçe modeli indir · ~37 MB</button><button class="btn ghost small" type="button" id="pcVoiceModelDelete" disabled>Modeli kaldır</button></div>
                 <div class="pc-voice-tools"><button class="btn secondary small" type="button" id="pcVoiceListen" disabled>🎙 Dinlemeyi başlat</button><button class="btn ghost small" type="button" id="pcVoiceStop" disabled>Dinlemeyi durdur</button></div>
@@ -573,7 +573,7 @@
                 <div class="row-actions"><button class="btn secondary small" type="button" id="pcVoiceTtsSpeak" disabled>Yanıtı seslendir</button><button class="btn ghost small" type="button" id="pcVoiceTtsStop" disabled>Sesi durdur</button></div>
                 <p class="fineprint" id="pcVoiceTtsStatus" role="status" aria-live="polite">Model uygulamaya yüklenmiş gelmez. İndir düğmesiyle bu cihaza alınır; SES-A ve SES-B seçilebilir.</p>
               </div>
-              <p class="fineprint">Dinleme ve seslendirme yerel modellerle yapılır. Mikrofon metni görev alanına aktarılır; AI önerisi için ayrıca düğmeye basman gerekir. Her bilgisayar eyleminde Onayla ve Uygula ayrı kalır.</p>
+              <p class="fineprint">Dinleme ve seslendirme yerel modellerle yapılır. Mikrofon metni görev alanına aktarılır; AI önerisi için ayrıca düğmeye basman gerekir. Normal modda Onayla ve Uygula ayrıdır. Otonom modda oturumu bir kez başlatırsın; eylemler ayrı ayrı onay beklemez.</p>
             </section>
           </div>
           <section class="panel" id="pcProposalPanel" hidden><div class="eyebrow">HUMAN APPROVAL REQUIRED</div><h2>AI eylem önerisi</h2><p id="pcProposalTitle"></p><pre id="pcProposalArgs" class="computer-control-windows"></pre><div class="row-actions"><button class="btn primary" type="button" id="pcApprove">Onayla</button><button class="btn secondary" type="button" id="pcExecute" disabled>Uygula</button><button class="btn ghost" type="button" id="pcDeny">Reddet</button></div><p class="fineprint">Onayla ve Uygula iki ayrı işlemdir. Eylem, Uygula düğmesine basılmadan bilgisayarda çalıştırılmaz.</p></section>
