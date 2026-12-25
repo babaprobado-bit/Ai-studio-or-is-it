@@ -131,6 +131,17 @@ jobs:
           Copy-Item "PocketPC-AI\node_modules" (Join-Path $publish "PocketPC-AI\node_modules") -Recurse
           Copy-Item "PocketPC-AI\windows\README.md" (Join-Path $publish "WINDOWS-README.md")
           Compress-Archive -Path (Join-Path $publish "*") -DestinationPath (Join-Path $env:GITHUB_WORKSPACE "PocketPC-AI-Windows-x64.zip") -Force
+      - name: Prepare Windows LAN certificate for runtime smoke test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $lanData = Join-Path $env:RUNNER_TEMP "pocketpc-lan-smoke"
+          if (Test-Path $lanData) { Remove-Item $lanData -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $lanData | Out-Null
+          $env:POCKETPC_DATA_DIR = $lanData
+          & (Join-Path $env:GITHUB_WORKSPACE "PocketPC-AI\tools\setup-lan.ps1")
+          if (-not (Test-Path (Join-Path $lanData "lan-config.json"))) { throw "LAN setup did not create lan-config.json." }
+          "POCKETPC_LAN_SMOKE_DATA=$lanData" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Smoke-test packaged PocketPC runtime
         run: node PocketPC-AI/scripts/smoke-packaged-runtime.mjs output/publish
       - name: Upload Windows desktop package

@@ -110,6 +110,17 @@ jobs:
           if (-not (Test-Path (Join-Path $studioRoot "dist\index.html"))) { throw "AI Studio web app missing from Windows package." }
           if (-not (Test-Path (Join-Path $packageRoot "src\server.mjs"))) { throw "PocketPC server entry point missing." }
           if (-not (Test-Path (Join-Path $packageRoot "node_modules\ws"))) { throw "Node production dependencies missing." }
+      - name: Prepare Windows LAN certificate for runtime smoke test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $lanData = Join-Path $env:RUNNER_TEMP "pocketpc-lan-smoke"
+          if (Test-Path $lanData) { Remove-Item $lanData -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $lanData | Out-Null
+          $env:POCKETPC_DATA_DIR = $lanData
+          & (Join-Path $env:GITHUB_WORKSPACE "PocketPC-AI\tools\setup-lan.ps1")
+          if (-not (Test-Path (Join-Path $lanData "lan-config.json"))) { throw "LAN setup did not create lan-config.json." }
+          "POCKETPC_LAN_SMOKE_DATA=$lanData" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Smoke-test packaged PocketPC runtime
         run: node PocketPC-AI/scripts/smoke-packaged-runtime.mjs "$env:RUNNER_TEMP\pocketpc-win-x64"
       - name: Upload PocketPC Windows Server package

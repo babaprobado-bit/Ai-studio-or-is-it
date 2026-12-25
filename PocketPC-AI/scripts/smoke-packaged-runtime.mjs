@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import https from 'node:https';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -47,38 +48,52 @@ async function reservePorts() {
   }
 }
 
-const [servicePort, panelPort] = await reservePorts();
-const dataDirectory = await mkdtemp(path.join(tmpdir(), 'pocketpc-package-smoke-'));
-const child = spawn(nodePath, ['src/server.mjs'], {
-  cwd: projectRoot,
-  env: {
-    ...process.env,
-    PORT: String(servicePort),
-    LOCAL_PANEL_PORT: String(panelPort),
-    POCKETPC_DATA_DIR: dataDirectory,
-    NO_COLOR: '1'
-  },
-  stdio: ['ignore', 'pipe', 'pipe']
-});
+function statusCode(response) {
+  return response.statusCode ?? response.status;
+}
 
-let diagnostics = '';
-const appendDiagnostic = (label, chunk) => {
-  diagnostics = (diagnostics + label + ': ' + chunk.toString()).slice(-12_000);
-};
-child.stdout.on('data', (chunk) => appendDiagnostic('stdout', chunk));
-child.stderr.on('data', (chunk) => appendDiagnostic('stderr', chunk));
+function contentType(response) {
+  return response.headers?.['content-type'] ?? response.headers?.get?.('content-type') ?? '';
+}
 
 async function fetchJson(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(1_000) });
+  const response = await fetch(url, { signal: AbortSignal.timeout(1_500) });
   const text = await response.text();
   let json;
   try { json = JSON.parse(text); } catch {
     throw new Error('Expected JSON from ' + url + ', received: ' + text.slice(0, 200));
   }
-  return { response, json };
+  return { response, text, json };
 }
 
-async function stopServer() {
+function fetchPinnedHttps(url, expectedFingerprint) {
+  return new Promise((resolve, reject) => {
+    const request = https.get(url, { rejectUnauthorized: false, timeout: 3_000 }, (response) => {
+      const certificate = response.socket.getPeerCertificate();
+      const actualFingerprint = String(certificate.fingerprint256 || '').replace(/:/g, '').toLowerCase();
+      const expected = String(expectedFingerprint || '').replace(/:/g, '').toLowerCase();
+      if (!actualFingerprint || actualFingerprint !== expected) {
+        response.resume();
+        reject(new Error('LAN TLS certificate fingerprint did not match lan-config.json.'));
+        return;
+      }
+
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json;
+        try { json = JSON.parse(text); } catch { /* HTML is expected for the root route. */ }
+        resolve({ response, text, json });
+      });
+      response.on('error', reject);
+    });
+    request.on('timeout', () => request.destroy(new Error('LAN TLS request timed out.')));
+    request.on('error', reject);
+  });
+}
+
+async function stopServer(child) {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = once(child, 'exit');
   child.kill('SIGTERM');
@@ -92,47 +107,120 @@ async function stopServer() {
   }
 }
 
-try {
-  const deadline = Date.now() + 20_000;
-  let panelHealth = null;
-  let serviceHealth = null;
+async function runServerMode({ lanMode, dataDirectory, lanConfig }) {
+  const [servicePort, panelPort] = await reservePorts();
+  const args = ['src/server.mjs'];
+  if (lanMode) args.push('--lan');
 
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null || child.signalCode !== null) {
-      throw new Error('Packaged Node server exited before health check. ' + diagnostics);
-    }
-    try {
-      panelHealth = await fetchJson('http://127.0.0.1:' + panelPort + '/api/health');
-      serviceHealth = await fetchJson('http://127.0.0.1:' + servicePort + '/api/health');
-      if (panelHealth.response.ok && panelHealth.json.ok === true &&
-          serviceHealth.response.ok && serviceHealth.json.ok === true) break;
-    } catch {
-      panelHealth = null;
-      serviceHealth = null;
-    }
-    await delay(200);
-  }
-
-  assert.ok(panelHealth?.response.ok && panelHealth.json.ok === true,
-    'Windows local panel health endpoint did not become ready. ' + diagnostics);
-  assert.ok(serviceHealth?.response.ok && serviceHealth.json.ok === true,
-    'PocketPC service health endpoint did not become ready. ' + diagnostics);
-
-  const webResponse = await fetch('http://127.0.0.1:' + servicePort + '/', {
-    signal: AbortSignal.timeout(2_000)
+  const child = spawn(nodePath, args, {
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      PORT: String(servicePort),
+      LOCAL_PANEL_PORT: String(panelPort),
+      POCKETPC_DATA_DIR: dataDirectory,
+      NO_COLOR: '1'
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
   });
-  assert.equal(webResponse.status, 200, 'Packaged PocketPC web panel must return HTTP 200.');
-  assert.match(webResponse.headers.get('content-type') || '', /text\/html/i);
-  const html = await webResponse.text();
-  assert.ok(html.length > 100, 'Packaged PocketPC web panel must not be empty.');
 
-  const providers = await fetchJson('http://127.0.0.1:' + servicePort + '/api/providers');
-  assert.equal(providers.response.status, 200);
-  assert.ok(Array.isArray(providers.json.providers), 'Provider catalog must be available.');
+  let diagnostics = '';
+  const appendDiagnostic = (label, chunk) => {
+    diagnostics = (diagnostics + label + ': ' + chunk.toString()).slice(-12_000);
+  };
+  child.stdout.on('data', (chunk) => appendDiagnostic('stdout', chunk));
+  child.stderr.on('data', (chunk) => appendDiagnostic('stderr', chunk));
 
-  console.log('Packaged runtime smoke test passed: bundled Node.js, PocketPC service health, ' +
-    'desktop panel health, web UI, and provider catalog.');
+  try {
+    const deadline = Date.now() + 20_000;
+    let panelHealth = null;
+    let serviceHealth = null;
+
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        throw new Error('Packaged Node server exited before health check. ' + diagnostics);
+      }
+      try {
+        panelHealth = await fetchJson('http://127.0.0.1:' + panelPort + '/api/health');
+        serviceHealth = lanMode
+          ? await fetchPinnedHttps('https://127.0.0.1:' + servicePort + '/api/health', lanConfig.fingerprint)
+          : await fetchJson('http://127.0.0.1:' + servicePort + '/api/health');
+
+        const expectedMode = lanMode ? 'lan-tls' : 'local';
+        if (panelHealth.response.ok && panelHealth.json.ok === true &&
+            statusCode(serviceHealth.response) === 200 && serviceHealth.json?.ok === true &&
+            serviceHealth.json.mode === expectedMode) break;
+      } catch {
+        panelHealth = null;
+        serviceHealth = null;
+      }
+      await delay(200);
+    }
+
+    assert.ok(panelHealth?.response.ok && panelHealth.json.ok === true,
+      'Windows local panel health endpoint did not become ready. ' + diagnostics);
+    assert.equal(serviceHealth?.json?.mode, lanMode ? 'lan-tls' : 'local',
+      'PocketPC server did not enter the expected network mode. ' + diagnostics);
+
+    const mainBase = (lanMode ? 'https://' : 'http://') + '127.0.0.1:' + servicePort;
+    const webResponse = lanMode
+      ? await fetchPinnedHttps(mainBase + '/', lanConfig.fingerprint)
+      : await (async () => {
+          const response = await fetch(mainBase + '/', { signal: AbortSignal.timeout(2_000) });
+          return { response, text: await response.text() };
+        })();
+
+    assert.equal(statusCode(webResponse.response), 200, 'Packaged PocketPC web panel must return HTTP 200.');
+    assert.match(contentType(webResponse.response), /text\/html/i);
+    assert.ok(webResponse.text.length > 100, 'Packaged PocketPC web panel must not be empty.');
+
+    const providers = lanMode
+      ? await fetchPinnedHttps(mainBase + '/api/providers', lanConfig.fingerprint)
+      : await fetchJson(mainBase + '/api/providers');
+    assert.equal(statusCode(providers.response), 200);
+    assert.ok(Array.isArray(providers.json?.providers), 'Provider catalog must be available.');
+
+    if (lanMode) {
+      const lanInfo = await fetchJson('http://127.0.0.1:' + panelPort + '/api/lan-info');
+      assert.equal(lanInfo.response.status, 200);
+      assert.equal(lanInfo.json.enabled, true);
+      assert.equal(String(lanInfo.json.fingerprint).toLowerCase(), String(lanConfig.fingerprint).toLowerCase());
+      assert.ok(Array.isArray(lanInfo.json.addresses) && lanInfo.json.addresses.length > 0,
+        'LAN panel must advertise at least one private IPv4 address.');
+      assert.ok(lanInfo.json.pairing && typeof lanInfo.json.pairing.code === 'string' &&
+        lanInfo.json.pairing.code.length >= 4, 'LAN pairing code must be available.');
+      assert.match(lanInfo.json.qrDataUrl || '', /^data:image\/png;base64,/,
+        'LAN panel must produce a QR code for the TLS-pinned lobby.');
+    }
+
+    console.log('Packaged ' + (lanMode ? 'LAN/TLS' : 'local') +
+      ' runtime smoke test passed: Node.js, service health, desktop panel, web UI, ' +
+      'provider catalog' + (lanMode ? ', certificate pin, and QR pairing payload.' : '.'));
+  } finally {
+    await stopServer(child);
+  }
+}
+
+const localDataDirectory = await mkdtemp(path.join(tmpdir(), 'pocketpc-package-local-smoke-'));
+let lanDataDirectory = null;
+try {
+  await runServerMode({ lanMode: false, dataDirectory: localDataDirectory, lanConfig: null });
+
+  lanDataDirectory = process.env.POCKETPC_LAN_SMOKE_DATA;
+  if (!lanDataDirectory) {
+    throw new Error('POCKETPC_LAN_SMOKE_DATA is required for the Windows LAN/TLS smoke test.');
+  }
+  const configPath = path.join(lanDataDirectory, 'lan-config.json');
+  const lanConfig = JSON.parse((await readFile(configPath, 'utf8')).replace(/^\uFEFF/, ''));
+  assert.ok(lanConfig.ip && lanConfig.pfxPath && lanConfig.passphrase && lanConfig.fingerprint,
+    'LAN setup script must write the complete certificate configuration.');
+  await stat(lanConfig.pfxPath);
+
+  await runServerMode({ lanMode: true, dataDirectory: lanDataDirectory, lanConfig });
+  console.log('Windows package smoke tests passed in local and LAN/TLS modes.');
 } finally {
-  await stopServer();
-  await rm(dataDirectory, { recursive: true, force: true });
+  await rm(localDataDirectory, { recursive: true, force: true });
+  if (lanDataDirectory) {
+    await rm(lanDataDirectory, { recursive: true, force: true });
+  }
 }
