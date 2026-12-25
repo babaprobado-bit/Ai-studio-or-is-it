@@ -110,6 +110,8 @@ jobs:
           if (-not (Test-Path (Join-Path $studioRoot "dist\index.html"))) { throw "AI Studio web app missing from Windows package." }
           if (-not (Test-Path (Join-Path $packageRoot "src\server.mjs"))) { throw "PocketPC server entry point missing." }
           if (-not (Test-Path (Join-Path $packageRoot "node_modules\ws"))) { throw "Node production dependencies missing." }
+      - name: Smoke-test packaged PocketPC runtime
+        run: node PocketPC-AI/scripts/smoke-packaged-runtime.mjs "$env:RUNNER_TEMP\pocketpc-win-x64"
       - name: Upload PocketPC Windows Server package
         uses: actions/upload-artifact@v4
         with:

@@ -131,6 +131,8 @@ jobs:
           Copy-Item "PocketPC-AI\node_modules" (Join-Path $publish "PocketPC-AI\node_modules") -Recurse
           Copy-Item "PocketPC-AI\windows\README.md" (Join-Path $publish "WINDOWS-README.md")
           Compress-Archive -Path (Join-Path $publish "*") -DestinationPath (Join-Path $env:GITHUB_WORKSPACE "PocketPC-AI-Windows-x64.zip") -Force
+      - name: Smoke-test packaged PocketPC runtime
+        run: node PocketPC-AI/scripts/smoke-packaged-runtime.mjs output/publish
       - name: Upload Windows desktop package
         uses: actions/upload-artifact@v4
         with:
