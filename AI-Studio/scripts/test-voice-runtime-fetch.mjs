@@ -47,6 +47,24 @@ test('honours Retry-After while keeping it within the configured ceiling', async
   assert.deepEqual(waits, [700]);
 });
 
+test('Retry-After: 0 still observes exponential backoff', async () => {
+  const waits = [];
+  let attempts = 0;
+  const response = await fetchWithRetry('https://example.test/license', {
+    fetchImpl: async () => {
+      attempts += 1;
+      return attempts === 1
+        ? makeResponse(503, { 'retry-after': '0' })
+        : makeResponse(200);
+    },
+    baseDelayMs: 125,
+    sleep: async (ms) => waits.push(ms)
+  });
+  assert.equal(response.status, 200);
+  assert.equal(attempts, 2);
+  assert.deepEqual(waits, [125]);
+});
+
 test('does not retry permanent HTTP failures', async () => {
   let attempts = 0;
   await assert.rejects(

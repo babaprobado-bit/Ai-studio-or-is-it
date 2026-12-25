@@ -40,10 +40,31 @@ jobs:
         run: npm test
       - name: Check JavaScript syntax
         run: |
-          for file in src/*.mjs test/*.mjs; do node --check "$file"; done
+          for file in src/*.mjs test/*.mjs scripts/*.mjs; do node --check "$file"; done
           node --check web/app.js
           node --check web/stream.js
           node --check android/app/src/main/assets/stream-viewer.js
+
+  stability-soak:
+    name: Ten-minute continuous test soak
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: PocketPC-AI
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run full test suite continuously for ten minutes
+        env:
+          POCKETPC_SOAK_DURATION_MS: "600000"
+        run: npm run test:soak
 
   android-build:
     runs-on: ubuntu-latest

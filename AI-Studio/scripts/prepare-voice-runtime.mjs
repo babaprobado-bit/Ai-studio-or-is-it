@@ -10,7 +10,7 @@ const ort=path.join(tts,'ort');
 const commit='cf3cdfaaa54a9e8ec541081bb5c2e97c3d563db4';
 const base='https://raw.githubusercontent.com/erkinemreta1/zerre-tts/'+commit;
 async function fetchText(url){
- const response=await fetchWithRetry(url);
+ const response=await fetchWithRetry(url,{maxAttempts:5,baseDelayMs:500,maxDelayMs:5000});
  return response.text();
 }
 await mkdir(vosk,{recursive:true});
@@ -32,7 +32,7 @@ const mirrors=`const CDNS = [
 if(!worker.includes(mirrors))throw new Error('Pinned Zerre worker CDN block changed.');
 worker=worker.replace(mirrors,'const CDNS = ["./ort/"];');
 if(!worker.includes('const VERSION = "8";'))throw new Error('Pinned Zerre cache version changed.');
-worker=worker.replace('const VERSION = "8";','const VERSION = "9";\nconst MODEL_SOURCE_URL = "https://huggingface.co/erkint/zerre-tts/resolve/8931db3/onnx/model-int8.onnx";');
+worker=worker.replace('const VERSION = "8";','const VERSION = "9";\\nconst MODEL_SOURCE_URL = "https://huggingface.co/erkint/zerre-tts/resolve/8931db3/onnx/model-int8.onnx";');
 if(!worker.includes('download("model.onnx", "Model yükleniyor")'))throw new Error('Pinned Zerre model download call changed.');
 worker=worker.replace('download("model.onnx", "Model yükleniyor")','download(MODEL_SOURCE_URL, "Türkçe ses modeli indiriliyor")');
 const oldBranch=`    } else if (data.type === "speak") {
@@ -61,4 +61,4 @@ for(const file of [path.join(pub,'voice','models','vosk-model-small-tr-0.3.tar.g
  try{await readFile(file);throw new Error('Speech model weights must not be bundled: '+file);}
  catch(error){if(error.code!=='ENOENT')throw error;}
 }
-process.stdout.write('Speech runtime ready. ASR and TTS model weights are downloaded only by the in-app controls.\n');
+process.stdout.write('Speech runtime ready. ASR and TTS model weights are downloaded only by the in-app controls.\\n');

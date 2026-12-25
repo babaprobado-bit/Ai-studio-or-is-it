@@ -11,7 +11,8 @@
     "start:lan": "node src/server.mjs --lan",
     "dev": "node --watch src/server.mjs",
     "doctor": "node src/doctor.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:soak": "node scripts/run-soak.mjs"
   },
   "dependencies": {
     "ws": "^8.18.3",

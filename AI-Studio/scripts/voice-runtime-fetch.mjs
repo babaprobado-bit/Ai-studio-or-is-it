@@ -70,8 +70,10 @@ export async function fetchWithRetry(url, {
       throw new Error('Voice runtime download failed: ' + status + ' ' + url);
     }
 
-    const waitMs = retryAfterDelay(response, now, maxDelayMs)
-      ?? backoffDelay(attempt, baseDelayMs, maxDelayMs);
+    const exponentialDelay = backoffDelay(attempt, baseDelayMs, maxDelayMs);
+    const serverDelay = retryAfterDelay(response, now, maxDelayMs);
+    // Retry-After: 0 must not collapse retries into a rapid-fire request loop.
+    const waitMs = Math.max(exponentialDelay, serverDelay ?? 0);
     await cancelResponseBody(response);
     await sleep(waitMs);
   }
