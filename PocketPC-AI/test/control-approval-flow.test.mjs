@@ -15,34 +15,53 @@ const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 test('autonomous grants are device-scoped and only authorize allowlisted GUI writes', () => {
   const broker = new PermissionBroker({ automationLeaseMs: 5_000 });
   assert.equal(broker.automationStatus('device-a').active, false);
-  broker.startAutomation('device-a');
-  assert.equal(broker.automationStatus('device-a').active, true);
+  const firstLease = broker.startAutomation('device-a');
+  assert.equal(firstLease.active, true);
+  assert.equal(typeof firstLease.sessionId, 'string');
+  assert.equal(broker.automationStatus('device-a').sessionId, firstLease.sessionId);
   assert.throws(() => broker.startAutomation('device-a'), /already active/);
   assert.equal(broker.automationStatus('device-b').active, false);
   assert.throws(
-    () => broker.authorizeAutonomousAction('mouse_click', { x: 1, y: 2 }, 'device-b'),
+    () => broker.authorizeAutonomousAction('mouse_click', { x: 1, y: 2 }, 'device-b', '', firstLease.sessionId),
     /not enabled/
   );
   assert.throws(
-    () => broker.authorizeAutonomousAction('run_command', { command: 'whoami' }, 'device-a')
+    () => broker.authorizeAutonomousAction('run_command', { command: 'whoami' }, 'device-a', '', firstLease.sessionId)
   );
   assert.throws(
-    () => broker.authorizeAutonomousAction('type_text', { text: 'secret' }, 'device-a', 'open settings')
+    () => broker.authorizeAutonomousAction('type_text', { text: 'secret' }, 'device-a', 'open settings', firstLease.sessionId)
   );
-  const typed = broker.authorizeAutonomousAction('type_text', { text: 'Search' }, 'device-a', 'Search for Wi-Fi');
+  assert.throws(
+    () => broker.authorizeAutonomousAction('type_text', { text: 'Search' }, 'device-a', 'Search for Wi-Fi'),
+    /not enabled/
+  );
+  const typed = broker.authorizeAutonomousAction('type_text', { text: 'Search' }, 'device-a', 'Search for Wi-Fi', firstLease.sessionId);
   assert.equal(typed.tool, 'type_text');
-  const action = broker.authorizeAutonomousAction('mouse_click', { x: 1, y: 2 }, 'device-a');
+  const action = broker.authorizeAutonomousAction('mouse_click', { x: 1, y: 2 }, 'device-a', '', firstLease.sessionId);
   assert.equal(action.mode, 'autonomous');
   assert.deepEqual(action.args, { x: 1, y: 2, button: 'left', click_count: 1 });
   assert.equal(broker.automationStatus('device-a').remainingActions, 38);
   for (let index = 0; index < 38; index += 1) {
-    broker.authorizeAutonomousAction('mouse_move', { x: index, y: 1 }, 'device-a');
+    broker.authorizeAutonomousAction('mouse_move', { x: index, y: 1 }, 'device-a', '', firstLease.sessionId);
   }
   assert.throws(
-    () => broker.authorizeAutonomousAction('mouse_click', { x: 1, y: 2 }, 'device-a'),
+    () => broker.authorizeAutonomousAction('mouse_click', { x: 1, y: 2 }, 'device-a', '', firstLease.sessionId),
     /40-action/
   );
-  broker.stopAutomation('device-a');
+  assert.equal(broker.stopAutomation('device-a', firstLease.sessionId).active, false);
+  const secondLease = broker.startAutomation('device-a');
+  assert.notEqual(secondLease.sessionId, firstLease.sessionId);
+  assert.throws(
+    () => broker.authorizeAutonomousAction('mouse_click', { x: 1, y: 2 }, 'device-a', '', firstLease.sessionId),
+    /not enabled/
+  );
+  assert.throws(
+    () => broker.renewAutomation('device-a', firstLease.sessionId),
+    /expired or changed/
+  );
+  assert.equal(broker.stopAutomation('device-a', firstLease.sessionId).sessionId, secondLease.sessionId);
+  assert.equal(broker.automationStatus('device-a').active, true);
+  broker.stopAutomation('device-a', secondLease.sessionId);
   assert.equal(broker.automationStatus('device-a').active, false);
 });
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -222,13 +241,18 @@ test('AgentShield HTTP flow keeps proposal, approval and one-time execution sepa
 
   const startAutomationResponse = await postJson(panelUrl, '/api/automation/start');
   assert.equal(startAutomationResponse.status, 200);
-  assert.equal((await startAutomationResponse.json()).active, true);
+  const automationLease = await startAutomationResponse.json();
+  assert.equal(automationLease.active, true);
+  assert.equal(typeof automationLease.sessionId, 'string');
+  const overlappingStartResponse = await postJson(panelUrl, '/api/automation/start');
+  assert.equal(overlappingStartResponse.status, 409);
   const activeSession = await fetch(panelUrl + '/api/session');
   assert.equal((await activeSession.json()).automation.active, true);
 
   const autonomousResponse = await postJson(panelUrl, '/api/actions/propose', {
     tool: 'mouse_click', args: { x: 240, y: 160, button: 'left' }, autonomous: true,
-    task: 'Open the network settings'
+    task: 'Open the network settings',
+    automationId: automationLease.sessionId
   });
   assert.equal(autonomousResponse.status, 200);
   const autonomousResult = await autonomousResponse.json();
@@ -236,7 +260,9 @@ test('AgentShield HTTP flow keeps proposal, approval and one-time execution sepa
   assert.equal(autonomousResult.action.mode, 'autonomous');
   assert.equal(toolCalls.length, 2, 'granted autonomous action executes without an approval proposal');
 
-  const stopAutomationResponse = await postJson(panelUrl, '/api/automation/stop');
+  const stopWithoutSessionResponse = await postJson(panelUrl, '/api/automation/stop');
+  assert.equal(stopWithoutSessionResponse.status, 400);
+  const stopAutomationResponse = await postJson(panelUrl, '/api/automation/stop', { sessionId: automationLease.sessionId });
   assert.equal(stopAutomationResponse.status, 200);
   assert.equal((await stopAutomationResponse.json()).active, false);
   const inactiveSession = await fetch(panelUrl + '/api/session');
@@ -247,4 +273,17 @@ test('AgentShield HTTP flow keeps proposal, approval and one-time execution sepa
   });
   assert.equal(noGrantAutonomousResponse.status, 403);
   assert.equal(toolCalls.length, 2, 'stopped autonomous grants must not execute');
+  const secondAutomationResponse = await postJson(panelUrl, '/api/automation/start');
+  const secondAutomationLease = await secondAutomationResponse.json();
+  assert.notEqual(secondAutomationLease.sessionId, automationLease.sessionId);
+  const staleStopResponse = await postJson(panelUrl, '/api/automation/stop', { sessionId: automationLease.sessionId });
+  assert.equal(staleStopResponse.status, 200);
+  assert.equal((await staleStopResponse.json()).sessionId, secondAutomationLease.sessionId);
+  const staleActionResponse = await postJson(panelUrl, '/api/actions/propose', {
+    tool: 'mouse_click', args: { x: 12, y: 18 }, autonomous: true,
+    task: 'Open network settings', automationId: automationLease.sessionId
+  });
+  assert.equal(staleActionResponse.status, 403);
+  assert.equal(toolCalls.length, 2, 'an action from a stale automation session must not execute');
+  await postJson(panelUrl, '/api/automation/stop', { sessionId: secondAutomationLease.sessionId });
 });

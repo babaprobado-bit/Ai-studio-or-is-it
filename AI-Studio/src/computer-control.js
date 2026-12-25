@@ -53,7 +53,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   let token='',proposal=null,busy=false;
   let livePreviewTimer=null,livePreviewInFlight=false;
   let autonomousActive=false,autonomousLoopRunning=false,autonomousSteps=0,autonomousRenewTimer=null;
-  let autonomousTaskApproved=false,autonomousTaskText='';
+  let autonomousTaskApproved=false,autonomousTaskText='',autonomousSessionId='';
   const MAX_AUTONOMOUS_STEPS=40;
   const autonomousStartButton=$('pcAutoStart'),autonomousStopButton=$('pcAutoStop'),autonomousStatusNode=$('pcAutoStatus');
   const PERMISSION_KEY='ai-studio-computer-agent-permissions-v1';
@@ -334,8 +334,10 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     autonomousActive=false;
     autonomousTaskApproved=false;
     autonomousTaskText='';
+    const sessionId=autonomousSessionId;
+    autonomousSessionId='';
     if(autonomousRenewTimer!==null){window.clearInterval(autonomousRenewTimer);autonomousRenewTimer=null;}
-    if(token&&wasActive){try{await request('/api/automation/stop',{method:'POST',body:{}});}catch{}}
+    if(token&&wasActive&&sessionId){try{await request('/api/automation/stop',{method:'POST',body:{sessionId}});}catch{}}
     renderAutonomyControls();
     if(autonomousStatusNode){autonomousStatusNode.dataset.state='stopped';autonomousStatusNode.textContent=message;}
     if(wasActive)addAudit('PocketPC Live','Durduruldu','Yeni eylemler gönderilmeyecek. Devam eden tek istek tamamlanabilir.','info');
@@ -344,11 +346,13 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   async function renewAutonomousControl(){
     if(!autonomousActive||!token)return;
     try{
-      const lease=await request('/api/automation/renew',{method:'POST',body:{}});
-      if(lease?.active!==true)throw new Error('Otonom kontrol izni yenilenemedi.');
+      const lease=await request('/api/automation/renew',{method:'POST',body:{sessionId:autonomousSessionId}});
+      if(lease?.active!==true||lease.sessionId!==autonomousSessionId)throw new Error('Otonom kontrol izni yenilenemedi.');
     }catch(error){
       autonomousActive=false;
       autonomousTaskApproved=false;
+      autonomousTaskText='';
+      autonomousSessionId='';
       if(autonomousRenewTimer!==null){window.clearInterval(autonomousRenewTimer);autonomousRenewTimer=null;}
       renderAutonomyControls();
       reportError('PocketPC Live oturum izni',error);
@@ -391,7 +395,11 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     if(!token)throw new Error('Önce bilgisayar kontrol bağlantısına bağlan.');
     requireComputerPermission('screen');
     if(!await scanPrompt(task,'computer-control-task'))throw new Error('AgentShield görevi engelledi.');
-    await request('/api/automation/start',{method:'POST',body:{}});
+    const lease=await request('/api/automation/start',{method:'POST',body:{}});
+    if(lease?.active!==true||typeof lease.sessionId!=='string'||!lease.sessionId){
+      throw new Error('Sunucu geçerli bir PocketPC Live oturumu oluşturmadı.');
+    }
+    autonomousSessionId=lease.sessionId;
     autonomousActive=true;
     autonomousTaskApproved=true;
     autonomousTaskText=task;
@@ -423,7 +431,9 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       token=paired.token;await saveSecret(SECRET_ID,token);if(!nativeApp)writeSessionToken(token);pairCodeInput.value='';
     }
     const session=await request('/api/session');
-    if(session?.automation?.active)await request('/api/automation/stop',{method:'POST',body:{}});
+    if(session?.automation?.active&&session.automation.sessionId){
+        await request('/api/automation/stop',{method:'POST',body:{sessionId:session.automation.sessionId}});
+      }
     showConnection(session);
     const connected=await request('/api/connect/hoptodesk',{method:'POST'});
     const hoptodeskConnected=showConnection({connection:connected.connection||connected});
@@ -486,7 +496,8 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     const autonomousRequest=autonomousActive;
     const created=await request('/api/actions/propose',{method:'POST',body:{
       tool:decision.action.tool,args:decision.action.args,autonomous:autonomousRequest,
-      task:autonomousRequest?task:undefined
+      task:autonomousRequest?task:undefined,
+      automationId:autonomousRequest?autonomousSessionId:undefined
     }});
     if(autonomousRequest){
       if(created.action?.status!=='executed'||created.action?.mode!=='autonomous'){
@@ -550,6 +561,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     autonomousActive=false;
     autonomousTaskApproved=false;
     autonomousTaskText='';
+    autonomousSessionId='';
     if(autonomousRenewTimer!==null){window.clearInterval(autonomousRenewTimer);autonomousRenewTimer=null;}
   },{once:true});
   $('pcPairConnect').addEventListener('click',async()=>{
@@ -818,7 +830,9 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       addAudit('Bilgisayar bağlantısı','Adres bekleniyor','Kayıtlı eşleştirme anahtarı mevcut; Windows ağ adresi yeniden girilmeli.','info');
     }else if(token){
       const session=await request('/api/session');
-      if(session?.automation?.active)await request('/api/automation/stop',{method:'POST',body:{}});
+      if(session?.automation?.active&&session.automation.sessionId){
+        await request('/api/automation/stop',{method:'POST',body:{sessionId:session.automation.sessionId}});
+      }
       showConnection(session);
       setStatus('Önceden eşleştirilmiş AI Studio bağlantısı bulundu.','success');
       addAudit('Bilgisayar bağlantısı','Oturum bulundu','Önceden eşleştirilmiş cihaz anahtarı bu oturumda kullanılabilir.','success');

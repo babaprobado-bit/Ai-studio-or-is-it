@@ -294,12 +294,15 @@ async function handleApi(request, response, url) {
     return sendJson(response, 200, permissions.startAutomation(actorId));
   }
   if (method === 'POST' && pathname === '/api/automation/renew') {
-    await readJsonBody(request);
-    return sendJson(response, 200, permissions.renewAutomation(actorId));
+    const body = await readJsonBody(request);
+    return sendJson(response, 200, permissions.renewAutomation(actorId, body.sessionId));
   }
   if (method === 'POST' && pathname === '/api/automation/stop') {
-    await readJsonBody(request);
-    return sendJson(response, 200, permissions.stopAutomation(actorId));
+    const body = await readJsonBody(request);
+    if (typeof body.sessionId !== 'string' || !body.sessionId) {
+      return sendJson(response, 400, { error: 'An automation session ID is required' });
+    }
+    return sendJson(response, 200, permissions.stopAutomation(actorId, body.sessionId));
   }
   if (method === 'POST' && pathname === '/api/connect/hoptodesk') {
     const state = await mcp.connect();
@@ -321,7 +324,7 @@ async function handleApi(request, response, url) {
     const body = await readJsonBody(request);
     const args = validateToolArguments(body.tool, body.args || {});
     if (body.autonomous === true) {
-      const action = permissions.authorizeAutonomousAction(body.tool, args, actorId, body.task);
+      const action = permissions.authorizeAutonomousAction(body.tool, args, actorId, body.task, body.automationId);
       const result = await mcp.callTool(action.tool, action.args);
       return sendJson(response, 200, {
         action: { id: action.id, tool: action.tool, status: 'executed', mode: 'autonomous' },

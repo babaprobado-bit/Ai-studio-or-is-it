@@ -33,28 +33,38 @@ export class PermissionBroker {
       throw error;
     }
     this.#automationGrants.delete(actorId);
-    const grant = { actorId, startedAt: now, expiresAt: now + this.#automationLeaseMs, actionCount: 0 };
+    const grant = {
+      actorId,
+      sessionId: randomUUID(),
+      startedAt: now,
+      expiresAt: now + this.#automationLeaseMs,
+      actionCount: 0
+    };
     this.#automationGrants.set(actorId, grant);
     return this.#automationStatus(grant, now);
   }
 
-  renewAutomation(actorId = LOCAL_ACTOR) {
+  renewAutomation(actorId = LOCAL_ACTOR, sessionId = '') {
     this.#assertActorId(actorId);
     const grant = this.#automationGrants.get(actorId);
-    if (!grant || grant.expiresAt <= Date.now()) {
-      this.#automationGrants.delete(actorId);
-      const error = new Error('Autonomous control lease expired; start it again');
+    const now = Date.now();
+    if (!grant || grant.expiresAt <= now || grant.sessionId !== sessionId) {
+      if (grant && grant.expiresAt <= now) this.#automationGrants.delete(actorId);
+      const error = new Error('Autonomous control session expired or changed; start it again');
       error.statusCode = 403;
       throw error;
     }
-    grant.expiresAt = Date.now() + this.#automationLeaseMs;
-    return this.#automationStatus(grant, Date.now());
+    grant.expiresAt = now + this.#automationLeaseMs;
+    return this.#automationStatus(grant, now);
   }
 
-  stopAutomation(actorId = LOCAL_ACTOR) {
+  stopAutomation(actorId = LOCAL_ACTOR, sessionId = undefined) {
     this.#assertActorId(actorId);
-    this.#automationGrants.delete(actorId);
-    return { active: false, expiresAt: null, remainingMs: 0 };
+    const grant = this.#automationGrants.get(actorId);
+    if (grant && (sessionId === undefined || grant.sessionId === sessionId)) {
+      this.#automationGrants.delete(actorId);
+    }
+    return this.automationStatus(actorId);
   }
 
   automationStatus(actorId = LOCAL_ACTOR) {
@@ -68,8 +78,9 @@ export class PermissionBroker {
     return this.#automationStatus(grant, now);
   }
 
-  authorizeAutonomousAction(tool, args = {}, actorId = LOCAL_ACTOR, task = '') {
-    if (!this.automationStatus(actorId).active) {
+  authorizeAutonomousAction(tool, args = {}, actorId = LOCAL_ACTOR, task = '', sessionId = '') {
+    const status = this.automationStatus(actorId);
+    if (!status.active || status.sessionId !== sessionId) {
       const error = new Error('Autonomous control is not enabled for this device session');
       error.statusCode = 403;
       throw error;
@@ -110,6 +121,7 @@ export class PermissionBroker {
   #automationStatus(grant, now) {
     return {
       active: true,
+      sessionId: grant.sessionId,
       startedAt: grant.startedAt,
       expiresAt: grant.expiresAt,
       remainingMs: Math.max(0, grant.expiresAt - now),
