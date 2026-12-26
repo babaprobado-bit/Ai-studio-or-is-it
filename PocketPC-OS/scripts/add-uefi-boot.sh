@@ -46,7 +46,8 @@ grub-mkstandalone \
 }
 
 dd if=/dev/zero of="$EFI_IMAGE" bs=1M count=16 status=none
-mkfs.vfat -F 32 -n POCKETPC_EFI "$EFI_IMAGE" >/dev/null
+# FAT volume labels are limited to 11 characters; keep this label portable.
+mkfs.vfat -F 32 -n PPC_EFI "$EFI_IMAGE" >/dev/null
 mmd -i "$EFI_IMAGE" ::/EFI
 mmd -i "$EFI_IMAGE" ::/EFI/BOOT
 mcopy -i "$EFI_IMAGE" "$EFI_EXECUTABLE" ::/EFI/BOOT/BOOTX64.EFI
