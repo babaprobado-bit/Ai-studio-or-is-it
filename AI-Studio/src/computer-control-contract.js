@@ -74,7 +74,7 @@ export function parsePocketPcLobbyQr(raw) {
  const privateIpv4=validIpv4&&(ip[0]===10||(ip[0]===192&&ip[1]===168)||(ip[0]===172&&ip[1]>=16&&ip[1]<=31));
  if(endpoint.protocol!=='https:'||!privateIpv4||endpoint.port!=='8787'||
    (endpoint.pathname!==''&&endpoint.pathname!=='/')||endpoint.username||endpoint.password||
-   endpoint.search||endpoint.hash)throw new TypeError('QR kodundaki adres özel ağdaki HTTPS PocketPC adresi değil.');
+   endpoint.search||endpoint.hash||(address!==endpoint.origin&&address!==endpoint.origin+'/'))throw new TypeError('QR kodundaki adres özel ağdaki kanonik HTTPS PocketPC adresi değil.');
  const fingerprint=String(uri.searchParams.get('fingerprint')||'').replace(/[:\s]/g,'').toUpperCase();
  const code=uri.searchParams.get('code');
  if(!/^[A-F0-9]{64}$/.test(fingerprint)||!/^[0-9]{6}$/.test(code||''))throw new TypeError('QR kodundaki sertifika parmak izi veya lobi kodu geçersiz.');

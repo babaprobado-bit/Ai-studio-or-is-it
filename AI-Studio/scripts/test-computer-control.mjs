@@ -77,6 +77,11 @@ test('accepts private IPv4 subnet boundaries used by supported Wi-Fi networks',(
  ]) assert.equal(parsePocketPcLobbyQr(lobbyQr({address})).address,address);
 });
 
+test('accepts the canonical Windows HTTPS origin with an optional trailing slash',()=>{
+ assert.equal(parsePocketPcLobbyQr(lobbyQr({address:'https://192.168.1.20:8787/'})).address,
+  'https://192.168.1.20:8787');
+});
+
 test('rejects non-private, malformed, ambiguous, or non-HTTPS QR endpoints',()=>{
  for(const address of [
   'http://192.168.1.20:8787',
