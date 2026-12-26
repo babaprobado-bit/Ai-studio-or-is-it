@@ -158,10 +158,10 @@ test('Skydive adapter authenticates locally, primes screenshot context and maps 
   assert.deepEqual(toolCalls.map((call) => call.params.name), [
     'screenshot', 'AX', 'AX', 'AX', 'AX', 'AX', 'mouse', 'mouse', 'mouse', 'keyboard', 'keyboard'
   ]);
-  assert.deepEqual(toolCalls[1].params.arguments, { mode: 'observe', window_ref: 'w2', observe: 'tree' });
-  assert.deepEqual(toolCalls[2].params.arguments, { mode: 'find', window_ref: 'w2', query: { role: 'button', name_contains: 'Save' } });
-  assert.deepEqual(toolCalls[3].params.arguments, { mode: 'act', actions: [{ type: 'activate', ref: 'w2' }] });
-  assert.deepEqual(toolCalls[4].params.arguments, { mode: 'act', actions: [{ type: 'click', ref: 'r12' }] });
+  assert.deepEqual(toolCalls[2].params.arguments, { mode: 'observe', window_ref: 'w2', observe: 'tree' });
+  assert.deepEqual(toolCalls[3].params.arguments, { mode: 'find', window_ref: 'w2', query: { role: 'button', name_contains: 'Save' } });
+  assert.deepEqual(toolCalls[4].params.arguments, { mode: 'act', actions: [{ type: 'activate', ref: 'w2' }] });
+  assert.deepEqual(toolCalls[5].params.arguments, { mode: 'act', actions: [{ type: 'click', ref: 'r12' }] });
   assert.deepEqual(toolCalls[8].params.arguments.path, [
     { x: 15, y: 22 }, { x: 50, y: 60 }
   ]);
