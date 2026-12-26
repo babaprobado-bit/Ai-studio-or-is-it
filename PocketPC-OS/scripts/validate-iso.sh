@@ -93,7 +93,7 @@ PAYLOAD_ROOT="$TMP_DIR/pocketpc-payload"
 PAYLOAD_PATHS="$TMP_DIR/pocketpc-payload-paths.txt"
 cat > "$PAYLOAD_PATHS" <<'PATHS'
 etc/systemd/system/pocketpc-ai-kernel.service
-etc/systemd/system/multi-user.target.wants/pocketpc-ai-kernel.service
+etc/systemd/system/multi-user.target.wants
 etc/skel/.config/openbox/autostart
 usr/local/bin/pocketpc-shell
 usr/local/bin/pocketpc-ai-core
@@ -117,12 +117,13 @@ fi
 while IFS= read -r payload; do
   [[ -n "$payload" ]] || continue
   extracted="$PAYLOAD_ROOT/$payload"
-  if [[ "$payload" == "etc/systemd/system/multi-user.target.wants/pocketpc-ai-kernel.service" ]]; then
-    [[ -L "$extracted" ]] || {
-      echo "PocketPC AI kernel service is not enabled for multi-user.target: /$payload" >&2
+  if [[ "$payload" == "etc/systemd/system/multi-user.target.wants" ]]; then
+    service_link="$extracted/pocketpc-ai-kernel.service"
+    [[ -L "$service_link" ]] || {
+      echo "PocketPC AI kernel service is not enabled for multi-user.target: /$payload/pocketpc-ai-kernel.service" >&2
       exit 1
     }
-    [[ "$(readlink -- "$extracted")" == "../pocketpc-ai-kernel.service" ]] || {
+    [[ "$(readlink -- "$service_link")" == "../pocketpc-ai-kernel.service" ]] || {
       echo "PocketPC AI kernel service enablement link points to an unexpected target" >&2
       exit 1
     }
