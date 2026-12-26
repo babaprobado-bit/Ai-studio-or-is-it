@@ -1,11 +1,12 @@
-# PocketPC AI Kernel v0.1
+# PocketPC AI Kernel v0.2
 
-Loopback API: 127.0.0.1:8765. Endpoints: GET /health, /v1/models, /v1/tasks, /v1/memory, /v1/tools; POST /v1/chat, /v1/memory, /v1/tools/call; DELETE /v1/memory with explicit confirmation.
+Loopback API: `127.0.0.1:8765`. Main GET routes include `/health`, `/v1/models`, `/v1/providers`, `/v1/tasks`, `/v1/memory`, `/v1/tools`, `/v1/approvals`, `/v1/agents/runs`, `/v1/models/catalog`, and `/v1/models/installed`. POST routes include chat, memory, memory search, tasks, model pull, agent plan/run/cancel/retry, approvals, tools/call, and `/mcp`. DELETE `/v1/memory` requires explicit confirmation.
 
-Local-first Ollama adapter uses POCKETPC_OLLAMA_URL (default 127.0.0.1:11434). Optional OpenAI-compatible adapter uses POCKETPC_OPENAI_BASE_URL, POCKETPC_OPENAI_API_KEY, POCKETPC_OPENAI_MODEL. Secrets stay in environment variables. Remote fallback after local failure is disabled unless POCKETPC_ALLOW_REMOTE_FALLBACK=1.
+Local inference uses a CPU-only `llama-server` binary compiled into the image from a pinned llama.cpp commit. The server binds only to `127.0.0.1:8766`. Model weights are not bundled. The Model Manager downloads only fixed allowlisted Qwen GGUF entries after explicit confirmation; it enforces per-model size ceilings, checks free disk space before download, preserves a 128 MiB system reserve during streaming, validates Content-Length, verifies the GGUF signature and SHA-256, and atomically installs the completed file.
 
-No inference engine or model weights are bundled yet. This kernel detects a separately installed Ollama. No shell, PowerShell or arbitrary process tool is exposed. Memory requires explicit consent and rejects common secret patterns. systemd uses a dynamic unprivileged identity and private state storage.
+Optional remote inference uses a fixed provider allowlist configured by `POCKETPC_PROVIDER_IDS` and `POCKETPC_PROVIDER_<ID>_API_KEY` / `_MODEL` environment variables. Secrets are read from the root-owned mode-0600 `/etc/pocketpc-ai/providers.env`; model/provider catalogue endpoints never return keys. Local inference failure does not silently fall back to a cloud provider, and provider failover is disabled by default.
 
+No shell, PowerShell, or arbitrary process tool is exposed to agents. Memory requires explicit consent and rejects common secret patterns. systemd runs the kernel with a dynamic unprivileged identity and private state storage.
 
 ## AgentShield and approvals v0.2
 
@@ -48,16 +49,15 @@ The Android/desktop AI Studio credential vault is not yet automatically synchron
 
 Task history is stored at `/var/lib/pocketpc-ai/tasks.json` with mode 0600. Queued tasks remain visible after a restart; tasks that were running when the service stopped are marked failed with a recovery note. GET `/v1/tasks` lists task state. POST `/v1/tasks` creates a queued task from a title and kind. POST `/v1/tasks/{id}/cancel` cancels a queued task only and requires `{"confirm":true}`.
 
-## Local model manager v0.1
+## Local GGUF Model Manager v0.2
 
-- GET `/v1/models/catalog` lists the small allowlisted local models.
-- GET `/v1/models/installed` checks the Ollama installation.
-- POST `/v1/models/pull` requires `{"model":"qwen2.5:0.5b","confirm":true}` and creates a tracked background download task.
-- Downloads use the configured Ollama HTTP API; no shell command or unverified installer is executed.
-- The initial catalog contains Qwen2.5 0.5B, Qwen2.5 1.5B, and Qwen2.5 Coder 0.5B.
-
-Provider credentials may be stored in `/etc/pocketpc-ai/providers.env`. The image creates this file empty as root-owned mode 0600. Do not commit secrets.
-
+- GET `/v1/models/catalog` lists two fixed local GGUF model entries.
+- GET `/v1/models/installed` checks the GGUF signature and reports installed file sizes.
+- POST `/v1/models/pull` requires explicit confirmation and creates a tracked background download task.
+- User input never supplies a download URL or destination path; both URLs and SHA-256 hashes are fixed in the allowlist.
+- Downloads enforce a per-model maximum size, preflight available disk space, keep a 128 MiB operating-system reserve during streaming, validate Content-Length when supplied, verify GGUF magic and SHA-256, then atomically rename the file.
+- The initial catalogue contains Qwen2.5 0.5B Instruct and Qwen2.5 1.5B Instruct Q4_K_M.
+- The CPU-only llama.cpp server starts on demand, binds to loopback `127.0.0.1:8766`, and does not silently route a failed local request to a remote provider.
 
 ## PocketPC MCP server v0.1
 

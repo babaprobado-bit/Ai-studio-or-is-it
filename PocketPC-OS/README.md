@@ -1,15 +1,17 @@
 # PocketPC OS
 
-**Milestone:** first bootable x86_64 live-image foundation. This is a development preview, not a persistent installer or hardware-certified release.
+**Milestone:** Debian 13 x86_64 live-image and AI-kernel development foundation. This is not yet a persistent installer or a hardware-certified release. A build pipeline exists, but this README does not claim a successful current ISO artifact or physical boot.
 
 ## Base and desktop
-- Debian 13 Trixie stable.
-- Xorg, LightDM, Openbox, NetworkManager.
-- PocketPC dark desktop shell launched automatically in the live session.
-- File manager, terminal, and network settings for the human desktop user.
-- AI Studio, Social Media Studio, AI Core, and AgentShield are marked as pending until their runtime packages are included.
+- Debian 13 Trixie with Xorg, LightDM, Openbox, and NetworkManager.
+- PocketPC dark desktop shell starts automatically in the live session.
+- File manager, terminal, audio controls, and network settings remain available to the desktop user.
+- The image build hook compiles a pinned, CPU-only llama.cpp server binary. No model weights are bundled.
+- The PocketPC AI Kernel, Model Router, GGUF model manager, AgentShield approval broker, sequential text-only AI Team orchestrator, local memory/task stores, and read-only MCP bridge are included in the OS source payload.
+- Social Media Studio is currently an offline-first content-draft workspace, not a full video editor or renderer.
+- PocketPC Control is a Windows companion client using TLS certificate pinning and separate propose/approve/apply operations.
 
-The existing `AI-Studio/` and `PocketPC-AI/` folders remain separate. This is a new OS build target.
+The existing AI-Studio and PocketPC-AI projects remain separate companion/product codebases. The OS has its own shell and loopback AI Kernel API; the full standalone AI Studio web application is not copied wholesale into the live image.
 
 ## Build (Debian/Ubuntu host)
 
@@ -21,31 +23,39 @@ cd PocketPC-OS
 sudo bash ./scripts/build-iso.sh
 ```
 
-Output: `dist/PocketPC-OS-dev-amd64.iso` and its `.sha256` checksum.
+Output: dist/PocketPC-OS-dev-amd64.iso and its .sha256 checksum.
 
-Clean rebuild: `sudo env CLEAN_BUILD=1 bash ./scripts/build-iso.sh`
+Clean rebuild: sudo env CLEAN_BUILD=1 bash ./scripts/build-iso.sh
 
-Validate: `sudo bash ./scripts/validate-iso.sh dist/PocketPC-OS-dev-amd64.iso`
-
-QEMU graphical boot smoke test (requires `qemu-system-x86`):
+Validate BIOS/UEFI boot records and the actual live SquashFS payload:
 
 ```bash
-sudo apt-get install -y qemu-system-x86
-sudo bash ./scripts/qemu-smoke-test.sh dist/PocketPC-OS-dev-amd64.iso
+sudo bash ./scripts/validate-iso.sh dist/PocketPC-OS-dev-amd64.iso
 ```
 
-The automated smoke test boots with QEMU's TCG emulator and waits for LightDM's graphical display-manager startup message on the serial console. It verifies the boot and display-manager stage, not visual rendering or interaction; those still require a screenshot/manual VM test.
+## Optional QEMU checks
 
-For an interactive VM:
+Routine OS commits build the ISO and validate its structure and critical runtime payload. They do not automatically start a virtual machine.
+
+To run the optional BIOS and UEFI screenshot checks, manually dispatch the PocketPC OS ISO workflow and set qemu_smoke to true. This checks the development image in an emulator; it does not certify physical hardware.
+
+For an interactive disposable VM after producing the ISO:
 
 ```bash
 qemu-system-x86_64 -enable-kvm -m 4096 -smp 4 -machine q35 \
-  -cdrom dist/PocketPC-OS-dev-amd64.iso -boot d
+  -cdrom PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso -boot d
 ```
 
-Remove `-enable-kvm` on hosts without KVM. Use a disposable VM.
+Remove -enable-kvm on hosts without KVM. Use a disposable VM.
+
+## Local inference and model policy
+
+The live-image build compiles a CPU-only llama-server binary from a pinned llama.cpp commit. The GGUF weights are not part of the ISO. A user must explicitly confirm a download from the fixed local model catalogue. Downloads enforce per-model size limits, preserve 128 MiB of free space for system operation, validate the GGUF signature, verify SHA-256, and only then install the file.
+
+Remote model providers are optional and use a fixed free-model/provider allowlist. Credentials are read from the root-owned mode-0600 /etc/pocketpc-ai/providers.env file. Local model failure does not silently fall back to a remote provider.
 
 ## Current scope
-This image establishes a Debian live desktop and PocketPC shell. It does not yet ship a disk installer, recovery/rollback, OTA updates, local inference, packaged AI Studio/Social Studio, agent scheduler, or AgentShield runtime. The UI reports these integrations as pending rather than simulating success.
 
-GitHub Actions builds, inspects, smoke-tests, and uploads the ISO when this directory changes on the PocketPC feature branch or in a PR to main.
+The live-image foundation does not yet include a disk installer, persistent-install workflow, recovery/rollback, OTA updates, Secure Boot support, physical-device certification, a general-purpose untrusted-code sandbox, or full video rendering. The AI Team is currently a sequential, text-only orchestrator; it cannot run shell commands or arbitrary processes.
+
+GitHub Actions builds and structurally validates the ISO when PocketPC-OS changes on the PocketPC feature branch or in a pull request to main. QEMU boot/screenshot checks are manual and opt-in.

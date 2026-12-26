@@ -1,8 +1,8 @@
-# PocketPC OS — Architecture Proposal
+# PocketPC OS — Architecture and implementation status
 
-**Status:** Proposal only. A bootable ISO has not been built yet.
+**Status:** Partially implemented development baseline. The Debian 13 live-image builder, PocketPC desktop shell, loopback AI Kernel, Model Router, GGUF Model Manager, AgentShield approval broker, sequential text-only AI Team orchestrator, read-only MCP bridge, and Windows companion client are present on the feature branch. The ISO build pipeline performs static checks and payload/boot-record validation; QEMU boot checks are manual and opt-in. No physical-hardware certification is claimed.
 **Target branch:** `feature/pocketpc-hybrid-foundation`
-**Product direction:** PocketPC becomes the primary AI-native operating system. AI Studio, Social Media Studio, and PocketPC Control become built-in system capabilities.
+**Product direction:** PocketPC is the primary AI-native operating system. AI Studio, Social Media Studio, PocketPC Control, AgentShield, and the AI kernel are system capabilities, not separate mobile-app substitutes.
 
 ## 1. Product definition
 
@@ -83,16 +83,19 @@ The current AI Studio web UI can be hosted as a first-party workspace during mig
 
 ### Layer C — AI system kernel
 
-A provider-neutral service exposes typed capabilities to first-party apps and agents.
+A provider-neutral loopback service exposes typed capabilities to first-party apps and agents. The current implementation includes a local CPU-only llama.cpp server, fixed free-provider adapters, capability-aware provider selection, persisted tasks/memory/agent runs, AgentShield approval records, and a read-only MCP endpoint.
 
-Core managers:
-- **Model Router:** local and remote providers, capability matching, explicit fallback rules, and usage limits.
+Implemented now:
+- **Model Router:** local GGUF models and a fixed free-provider pool; remote/provider failover is disabled by default.
 - **Context Manager:** bounded context assembly and per-task isolation.
-- **Memory Manager:** user-controlled durable memory, project memory, and scoped retrieval.
-- **Agent Scheduler:** queues, priorities, resource limits, pause/resume, cancellation, and recovery.
-- **Tool Registry:** typed schemas, capability scopes, versioning, and allowlists.
-- **Task Manager:** status, progress, approval requests, deadlines, and audit outcomes.
-- **App Manager:** install, update, disable, and remove verified application packages.
+- **Memory Manager:** user-consented durable memory, bounded retrieval, and secret-pattern rejection.
+- **Agent Orchestrator:** sequential text-only specialist stages, run persistence, cancellation, and selected-stage retry.
+- **Tool Registry / MCP:** typed, read-only allowlisted observations; no arbitrary shell or process tool.
+- **Task Manager:** persisted task status/progress, restart recovery, and queued-task cancellation.
+- **AgentShield / Approval Manager:** separate propose, approve, and apply operations; the current write allowlist is deliberately narrow.
+- **GGUF Model Manager:** fixed model catalogue, explicit download confirmation, pinned URLs/hashes, per-model size ceilings, and free-space reservation.
+
+Not implemented yet: a general-purpose concurrent agent scheduler, broad app package manager, VM-backed untrusted-code sandbox, and full app install/update/disable/remove lifecycle.
 
 UI code must not directly gain privileged OS access.
 
@@ -154,9 +157,12 @@ Migration rules:
 - Create QEMU smoke-test workflow.
 
 ### P1 — Bootable prototype
-- Produce an x86_64 live ISO.
-- Boot to a PocketPC-branded desktop shell.
-- Test display, keyboard, mouse, audio, networking, and shutdown in QEMU.
+- [x] Add reproducible x86_64 Debian live-image build and BIOS/UEFI packaging scripts.
+- [x] Add a PocketPC-branded desktop shell and systemd AI Kernel service to the image definition.
+- [x] Add static ISO boot-record and SquashFS payload validation.
+- [ ] Produce and retain a successful ISO artifact from the current feature branch.
+- [ ] Run optional QEMU BIOS/UEFI screenshot checks.
+- [ ] Test display, keyboard, mouse, audio, networking, reboot, and shutdown in a disposable VM.
 - Do not claim physical-device compatibility yet.
 
 ### P2 — Persistent installation

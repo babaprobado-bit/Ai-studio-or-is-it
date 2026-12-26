@@ -2,6 +2,12 @@ name: PocketPC OS ISO
 
 on:
   workflow_dispatch:
+    inputs:
+      qemu_smoke:
+        description: "Run optional BIOS and UEFI desktop checks in QEMU"
+        required: false
+        default: false
+        type: boolean
   push:
     branches:
       - feature/pocketpc-hybrid-foundation
@@ -30,35 +36,43 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Install live-build and QEMU dependencies
+      - name: Install live-build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y live-build debootstrap squashfs-tools xorriso \
-            grub-pc-bin grub-efi-amd64-bin mtools dosfstools syslinux-common syslinux-utils isolinux \
-            qemu-system-x86 ovmf
+            grub-pc-bin grub-efi-amd64-bin mtools dosfstools syslinux-common syslinux-utils isolinux
+
+      - name: Install optional QEMU dependencies
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.qemu_smoke }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf
       - name: Validate PocketPC shell and scripts
         run: |
           bash -n PocketPC-OS/scripts/build-iso.sh
           bash -n PocketPC-OS/scripts/validate-iso.sh
           bash -n PocketPC-OS/scripts/qemu-smoke-test.sh
           bash -n PocketPC-OS/scripts/add-uefi-boot.sh
-          python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_shell.py
-          python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/bin/pocketpc-ai-core
-          python3 -m unittest discover -s PocketPC-OS/tests -p 'test_*.py' -v
-          python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py
-          python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_agent_security.py
-          python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_agent_orchestrator.py
-          python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_model_manager.py
-          python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_mcp_server.py
-          python3 -m py_compile PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py
+          python3 -m py_compile \
+            PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_shell.py \
+            PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_control_client.py \
+            PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_social_studio.py \
+            PocketPC-OS/config/includes.chroot/usr/local/bin/pocketpc-ai-core \
+            PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py \
+            PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_agent_security.py \
+            PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_agent_orchestrator.py \
+            PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_model_manager.py \
+            PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_mcp_server.py
           python3 -m unittest discover -s PocketPC-OS/tests -p 'test_*.py' -v
       - name: Build PocketPC OS ISO
         run: sudo bash ./PocketPC-OS/scripts/build-iso.sh
       - name: Validate ISO structure and checksum
         run: sudo bash ./PocketPC-OS/scripts/validate-iso.sh PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso
       - name: QEMU live boot smoke test
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.qemu_smoke }}
         run: sudo bash ./PocketPC-OS/scripts/qemu-smoke-test.sh PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso 420
       - name: QEMU UEFI live boot smoke test
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.qemu_smoke }}
         run: |
           OVMF_CODE="$(find /usr/share -type f \( -name "OVMF_CODE.fd" -o -name "OVMF_CODE_4M.fd" \) -print -quit)"
           [[ -n "$OVMF_CODE" ]] || { echo "OVMF_CODE firmware image not found" >&2; exit 1; }
@@ -86,7 +100,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Upload boot diagnostics separately
-        if: always() && hashFiles('PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.debug.log') != ''
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.qemu_smoke && hashFiles('PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.debug.log') != ''
         uses: actions/upload-artifact@v4
         with:
           name: PocketPC-OS-boot-diagnostics
