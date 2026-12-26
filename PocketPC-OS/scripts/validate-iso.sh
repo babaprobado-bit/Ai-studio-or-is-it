@@ -71,6 +71,110 @@ if any(line.strip().lower() == "menu default" for line in failsafe):
 print("Normal Live is the only default entry; failsafe remains optional.")
 PY
 
+
+# Validate the actual live root filesystem, not just the ISO boot records.
+# Extract only PocketPC-critical files from SquashFS to keep this inexpensive.
+command -v unsquashfs >/dev/null 2>&1 || {
+  echo "unsquashfs (squashfs-tools) is required to inspect the live root filesystem" >&2
+  exit 1
+}
+
+SQUASHFS="$TMP_DIR/filesystem.squashfs"
+xorriso -osirrox on -indev "$ISO" -extract /live/filesystem.squashfs "$SQUASHFS" >/dev/null 2>&1 || {
+  echo "Could not extract /live/filesystem.squashfs from the ISO" >&2
+  exit 1
+}
+[[ -s "$SQUASHFS" ]] || {
+  echo "The ISO contains a missing or empty live filesystem.squashfs" >&2
+  exit 1
+}
+
+PAYLOAD_ROOT="$TMP_DIR/pocketpc-payload"
+PAYLOAD_PATHS="$TMP_DIR/pocketpc-payload-paths.txt"
+cat > "$PAYLOAD_PATHS" <<'PATHS'
+etc/systemd/system/pocketpc-ai-kernel.service
+etc/systemd/system/multi-user.target.wants/pocketpc-ai-kernel.service
+etc/skel/.config/openbox/autostart
+usr/local/bin/pocketpc-shell
+usr/local/bin/pocketpc-ai-core
+usr/local/bin/llama-server
+usr/local/share/pocketpc/pocketpc_shell.py
+usr/local/share/pocketpc/pocketpc_control_client.py
+usr/local/share/pocketpc/pocketpc_social_studio.py
+usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py
+usr/local/lib/pocketpc-ai/pocketpc_agent_security.py
+usr/local/lib/pocketpc-ai/pocketpc_agent_orchestrator.py
+usr/local/lib/pocketpc-ai/pocketpc_model_manager.py
+usr/local/lib/pocketpc-ai/pocketpc_mcp_server.py
+PATHS
+
+if ! unsquashfs -e "$PAYLOAD_PATHS" -d "$PAYLOAD_ROOT" "$SQUASHFS" >"$TMP_DIR/squashfs-extract.log" 2>&1; then
+  cat "$TMP_DIR/squashfs-extract.log" >&2
+  echo "Could not inspect PocketPC files inside the live SquashFS" >&2
+  exit 1
+fi
+
+while IFS= read -r payload; do
+  [[ -n "$payload" ]] || continue
+  extracted="$PAYLOAD_ROOT/$payload"
+  if [[ "$payload" == "etc/systemd/system/multi-user.target.wants/pocketpc-ai-kernel.service" ]]; then
+    [[ -L "$extracted" ]] || {
+      echo "PocketPC AI kernel service is not enabled for multi-user.target: /$payload" >&2
+      exit 1
+    }
+    [[ "$(readlink -- "$extracted")" == "../pocketpc-ai-kernel.service" ]] || {
+      echo "PocketPC AI kernel service enablement link points to an unexpected target" >&2
+      exit 1
+    }
+  else
+    [[ -s "$extracted" ]] || {
+      echo "Required PocketPC runtime file is missing from the live SquashFS: /$payload" >&2
+      exit 1
+    }
+  fi
+  echo "Found PocketPC runtime payload: /$payload"
+done < "$PAYLOAD_PATHS"
+
+for executable in \
+  usr/local/bin/pocketpc-shell \
+  usr/local/bin/pocketpc-ai-core \
+  usr/local/bin/llama-server \
+  etc/skel/.config/openbox/autostart; do
+  [[ -x "$PAYLOAD_ROOT/$executable" ]] || {
+    echo "PocketPC startup executable is not marked executable in the ISO: /$executable" >&2
+    exit 1
+  }
+done
+
+SERVICE_UNIT="$PAYLOAD_ROOT/etc/systemd/system/pocketpc-ai-kernel.service"
+grep -qxF "ExecStart=/usr/bin/python3 /usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py" "$SERVICE_UNIT" || {
+  echo "PocketPC AI kernel systemd service has an unexpected ExecStart" >&2
+  exit 1
+}
+for hardening in NoNewPrivileges=true ProtectSystem=strict ProtectHome=true; do
+  grep -qxF "$hardening" "$SERVICE_UNIT" || {
+    echo "PocketPC AI kernel systemd hardening directive is missing: $hardening" >&2
+    exit 1
+  }
+done
+grep -qxF "WantedBy=multi-user.target" "$SERVICE_UNIT" || {
+  echo "PocketPC AI kernel service is not configured for multi-user.target" >&2
+  exit 1
+}
+
+grep -qxF "exec /usr/bin/python3 /usr/local/share/pocketpc/pocketpc_shell.py" \
+  "$PAYLOAD_ROOT/usr/local/bin/pocketpc-shell" || {
+  echo "PocketPC shell launcher does not start the installed desktop application" >&2
+  exit 1
+}
+grep -qxF "exec /usr/local/bin/pocketpc-shell" \
+  "$PAYLOAD_ROOT/etc/skel/.config/openbox/autostart" || {
+  echo "Openbox autostart does not launch the PocketPC desktop shell" >&2
+  exit 1
+}
+
+echo "PocketPC live payload, desktop launcher, AI modules, llama-server and hardened enabled systemd service validated."
+
 if [[ -f "$ISO.sha256" ]]; then
   (cd "$(dirname "$ISO")" && sha256sum --check "$(basename "$ISO").sha256")
 else
