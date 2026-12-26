@@ -138,7 +138,35 @@ function connectPinnedWebSocket(url, expectedFingerprint) {
         finish(reject, new Error('Phone-control WSS certificate fingerprint did not match the Windows pin.'));
         return;
       }
-      finish(resolve, socket);
+
+      // Register before returning to the caller; the server sends "connected"
+      // immediately after upgrade, so the first frame can arrive very quickly.
+      const firstMessage = new Promise((messageResolve, messageReject) => {
+        let messageTimer = null;
+        const onMessage = (data) => {
+          if (messageTimer) clearTimeout(messageTimer);
+          socket.removeListener('error', onError);
+          try {
+            messageResolve(JSON.parse(data.toString()));
+          } catch {
+            messageReject(new Error('Phone-control WSS sent an invalid welcome message.'));
+          }
+        };
+        const onError = (error) => {
+          if (messageTimer) clearTimeout(messageTimer);
+          socket.removeListener('message', onMessage);
+          messageReject(error);
+        };
+        socket.once('message', onMessage);
+        socket.once('error', onError);
+        messageTimer = setTimeout(() => {
+          socket.removeListener('message', onMessage);
+          socket.removeListener('error', onError);
+          messageReject(new Error('Timed out waiting for the phone-control WSS welcome message.'));
+        }, 3_000);
+      });
+
+      finish(resolve, { socket, firstMessage });
     });
 
     socket.once('unexpected-response', (_request, response) => {
@@ -153,32 +181,6 @@ function connectPinnedWebSocket(url, expectedFingerprint) {
       socket.terminate();
       finish(reject, new Error('Phone-control WSS handshake timed out.'));
     }, 6_000);
-  });
-}
-
-function waitForWebSocketMessage(socket, timeoutMs = 3_000) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      socket.removeListener('message', onMessage);
-      socket.removeListener('error', onError);
-      reject(new Error('Timed out waiting for the phone-control WSS welcome message.'));
-    }, timeoutMs);
-    const onMessage = (data) => {
-      clearTimeout(timer);
-      socket.removeListener('error', onError);
-      try {
-        resolve(JSON.parse(data.toString()));
-      } catch {
-        reject(new Error('Phone-control WSS sent an invalid welcome message.'));
-      }
-    };
-    const onError = (error) => {
-      clearTimeout(timer);
-      socket.removeListener('message', onMessage);
-      reject(error);
-    };
-    socket.once('message', onMessage);
-    socket.once('error', onError);
   });
 }
 
@@ -325,15 +327,15 @@ async function runServerMode({ lanMode, dataDirectory, lanConfig }) {
 
       const phoneSocketUrl = 'wss://' + lanConfig.ip + ':' + servicePort +
         '/api/phone-control/signal?ticket=' + phoneTicket.json.ticket;
-      const phoneSocket = await connectPinnedWebSocket(phoneSocketUrl, lanConfig.fingerprint);
-      const welcome = await waitForWebSocketMessage(phoneSocket);
+      const { socket: phoneSocket, firstMessage } = await connectPinnedWebSocket(phoneSocketUrl, lanConfig.fingerprint);
+      const welcome = await firstMessage;
       assert.deepEqual(welcome, { type: 'connected', role: 'phone' },
         'A pinned WSS phone ticket must attach the authenticated phone role.');
 
       let replayError = null;
       try {
         const replay = await connectPinnedWebSocket(phoneSocketUrl, lanConfig.fingerprint);
-        replay.close(1000, 'unexpected replay acceptance');
+        replay.socket.close(1000, 'unexpected replay acceptance');
       } catch (error) {
         replayError = error;
       }
