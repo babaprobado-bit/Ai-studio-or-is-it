@@ -45,6 +45,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   const $ = id => root.querySelector('#'+id);
   const endpointInput=$('pcEndpoint'),pairCodeInput=$('pcPairCode'),statusNode=$('pcStatus');
   const providerSelect=$('pcProvider');
+  const launchSkydiveButton=$('pcLaunchSkydive');
   const fingerprintInput=$('pcFingerprint'),nativeFields=$('pcNativeFields');
   const connectionNode=$('pcConnection'),windowsNode=$('pcWindows'),screenshotNode=$('pcScreenshot');
   const proposalPanel=$('pcProposalPanel'),proposalTitle=$('pcProposalTitle'),proposalArgs=$('pcProposalArgs');
@@ -142,6 +143,24 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     root.append(panel);
     auditList=list;
     clearAuditButton=clear;
+  }
+  if(launchSkydiveButton){
+    launchSkydiveButton.hidden=nativeApp;
+    launchSkydiveButton.addEventListener('click',async()=>{
+      if(nativeApp)return;
+      launchSkydiveButton.disabled=true;
+      try{
+        const result=await request('/api/skydive/launch',{method:'POST'});
+        setStatus(result.alreadyRunning
+          ? 'Windows Skydive zaten açık. Uygulamada “This PC only” ve “Start server” seç.'
+          : 'Windows Skydive açıldı. Uygulamada “This PC only” ve “Start server” seç; ardından bağlan.',
+          'success');
+      }catch(error){
+        reportError('Windows Skydive başlatma',error);
+      }finally{
+        launchSkydiveButton.disabled=false;
+      }
+    });
   }
   if(providerSelect){
     providerSelect.value='skydive';

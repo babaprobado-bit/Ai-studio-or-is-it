@@ -235,3 +235,12 @@ test('changing the AI Studio control engine reconnects the Windows MCP backend',
  assert.match(source,/await refreshComputer\(\)/);
  assert.match(source,/if\(nativeApp\)return/);
 });
+
+test('AI Studio Windows-only Skydive launcher calls the fixed local launch route',()=>{
+ const html=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../index.html'),'utf8');
+ const source=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../src/computer-control.js'),'utf8');
+ assert.match(html,/id="pcLaunchSkydive"/);
+ assert.match(source,/launchSkydiveButton\.hidden=nativeApp/);
+ assert.match(source,/request\('\/api\/skydive\/launch',\{method:'POST'\}\)/);
+ assert.match(source,/if\(nativeApp\)return/);
+});
