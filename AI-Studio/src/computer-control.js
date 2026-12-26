@@ -454,6 +454,8 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   }
 
   async function connect(){
+    accessibilityContext='';
+    lastWindowsSnapshot='';
     if(nativeApp){
       const target=validateNativeTarget(endpointInput.value,fingerprintInput?.value||'');
       saveNativeTarget(target);
@@ -502,6 +504,8 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   }
   async function unpair(){
     stopLivePreview();
+    accessibilityContext='';
+    lastWindowsSnapshot='';
     await stopAutonomousControl('Bilgisayar eşleşmesi kaldırıldı; otonom kontrol kapatıldı.');
     if(token){try{await request('/api/unpair',{method:'POST'});}catch{}}
     token='';proposal=null;clearSessionToken();await deleteSecret(SECRET_ID);renderProposal();
@@ -706,6 +710,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       const tool=proposal.tool;
       requireComputerPermission(permissionForTool(tool),proposal.permissionAgentId||'computer-control');
       const result=await request('/api/actions/'+encodeURIComponent(proposal.id)+'/execute',{method:'POST'});
+      accessibilityContext='';
       setStatus('Onaylanan eylem uygulandı. '+String(result.result?.text||'').slice(0,500),'success');
       proposal=null;renderProposal();
       addAudit('AI eylemi','Uygulandı',TOOL_LABELS[result.action?.tool||tool]||tool,'success');
