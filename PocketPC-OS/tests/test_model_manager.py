@@ -55,7 +55,7 @@ class ModelManagerTests(unittest.TestCase):
             tasks = Mock()
             manager = models.ModelManager(tasks, model_dir=root / "models")
             tasks.claim.return_value = None
-            with patch.object(models, "urlopen", return_value=FakeResponse()), \\
+            with patch.object(models, "urlopen", return_value=FakeResponse()), \
                  patch.object(models.shutil, "disk_usage", return_value=Mock(free=1024 * 1024)):
                 manager._download_worker("qwen2.5-0.5b-instruct-q4_k_m", "task-1")
             tasks.finish.assert_called_once()
