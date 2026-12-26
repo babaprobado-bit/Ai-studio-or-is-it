@@ -244,3 +244,10 @@ test('AI Studio Windows-only Skydive launcher calls the fixed local launch route
  assert.match(source,/request\('\/api\/skydive\/launch',\{method:'POST'\}\)/);
  assert.match(source,/if\(nativeApp\)return/);
 });
+
+test('AI computer-control AX text filter excludes English and Turkish credential-labelled lines',()=>{
+ const source=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../src/computer-control.js'),'utf8');
+ assert.match(source,/parola\|şifre\|tek kullanımlık\|doğrulama kodu\|gizli/);
+ assert.match(source,/api\[-_ \]\?key/);
+ assert.match(source,/bearer\\s\+/);
+});

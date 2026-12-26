@@ -77,7 +77,8 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   function permissionForTool(tool){if(tool==='type_text')return 'text';if(tool==='key_press')return 'keyboard';return 'mouse';}
   function sanitizeAccessibilityText(value){
     return String(value||'').split(/\r?\n/)
-      .filter(line=>!/(password|passcode|one[- ]time|otp|bearer|token|secret|credential)/i.test(line))
+      .filter(line=>!/(password|passcode|one[- ]time|otp|bearer|token|secret|credential|parola|şifre|tek kullanımlık|doğrulama kodu|gizli|api[-_ ]?key|client[-_ ]?secret|access[-_ ]?token|refresh[-_ ]?token)/i.test(line))
+      .filter(line=>!/(?:bearer\s+)[A-Za-z0-9._~-]{24,}/i.test(line))
       .join('\n').slice(0,10000);
   }
   function renderAutonomyControls(){
