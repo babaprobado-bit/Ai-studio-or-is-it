@@ -1,5 +1,11 @@
 name: AI Studio PocketPC Android APK
 
+# Keep only the newest Android build for this branch. Native llama.cpp/Gradle
+# work is expensive; older builds cannot produce the latest source artifact.
+concurrency:
+  group: pocketpc-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
