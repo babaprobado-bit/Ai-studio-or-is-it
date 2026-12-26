@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {describePocketPcError,parseComputerDecision,supportsComputerVisionModel} from '../src/computer-control-contract.js';
+import {describePocketPcError,parseComputerDecision,parsePocketPcLobbyQr,supportsComputerVisionModel} from '../src/computer-control-contract.js';
 
 test('recognizes only explicit image-capable model families for computer screenshots',()=>{
  assert.equal(supportsComputerVisionModel('gemini','gemini-3.8-flash'),true);
@@ -42,4 +42,72 @@ test('explains outdated endpoint and HopToDesk server failures',()=>{
 });
 test('preserves actionable validation messages',()=>{
  assert.equal(describePocketPcError(new Error('Önce PocketPC lobisine bağlan.')),'Önce PocketPC lobisine bağlan.');
+});
+
+const QR_FINGERPRINT='AB'.repeat(32);
+function lobbyQr({address='https://192.168.1.20:8787',fingerprint=QR_FINGERPRINT,code='123456',version='1',extra=''}={}) {
+ return 'pocketpc://join?v='+encodeURIComponent(version)+
+  '&address='+encodeURIComponent(address)+
+  '&fingerprint='+encodeURIComponent(fingerprint)+
+  '&code='+encodeURIComponent(code)+extra;
+}
+
+test('parses the Windows PocketPC lobby QR payload and normalizes its fingerprint',()=>{
+ const parsed=parsePocketPcLobbyQr(lobbyQr());
+ assert.deepEqual(parsed,{
+  address:'https://192.168.1.20:8787',
+  fingerprint:QR_FINGERPRINT,
+  code:'123456'
+ });
+});
+
+test('accepts colon-separated SHA-256 fingerprints from Windows certificate displays',()=>{
+ const colonFingerprint=QR_FINGERPRINT.match(/.{2}/g).join(':');
+ assert.equal(parsePocketPcLobbyQr(lobbyQr({fingerprint:colonFingerprint})).fingerprint,QR_FINGERPRINT);
+});
+
+test('accepts private IPv4 subnet boundaries used by supported Wi-Fi networks',()=>{
+ for(const address of [
+  'https://10.0.0.1:8787',
+  'https://10.255.255.254:8787',
+  'https://172.16.0.1:8787',
+  'https://172.31.255.254:8787',
+  'https://192.168.0.1:8787',
+  'https://192.168.255.254:8787'
+ ]) assert.equal(parsePocketPcLobbyQr(lobbyQr({address})).address,address);
+});
+
+test('rejects non-private, malformed, ambiguous, or non-HTTPS QR endpoints',()=>{
+ for(const address of [
+  'http://192.168.1.20:8787',
+  'https://8.8.8.8:8787',
+  'https://172.32.0.1:8787',
+  'https://192.167.1.20:8787',
+  'https://192.168.1.20:8443',
+  'https://192.168.1.20:8787/pair',
+  'https://user@192.168.1.20:8787',
+  'https://192.168.1.20:8787?redirect=example',
+  'https://192.168.1.20:8787#fragment',
+  'https://192.168.001.20:8787'
+ ]) assert.throws(()=>parsePocketPcLobbyQr(lobbyQr({address})),undefined,address);
+});
+
+test('rejects QR payloads with unsupported scheme, version, query fields, or duplicate parameters',()=>{
+ assert.throws(()=>parsePocketPcLobbyQr(lobbyQr().replace('pocketpc://','https://')));
+ assert.throws(()=>parsePocketPcLobbyQr(lobbyQr().replace('pocketpc://join','pocketpc://other')));
+ assert.throws(()=>parsePocketPcLobbyQr(lobbyQr({version:'2'})));
+ assert.throws(()=>parsePocketPcLobbyQr(lobbyQr({extra:'&unexpected=1'})));
+ assert.throws(()=>parsePocketPcLobbyQr(lobbyQr()+'&code=654321'));
+ assert.throws(()=>parsePocketPcLobbyQr('pocketpc://join?v=1&address=https%3A%2F%2F192.168.1.20%3A8787&fingerprint='+QR_FINGERPRINT));
+});
+
+test('rejects invalid fingerprints, non-six-digit codes, and oversized QR values',()=>{
+ for(const fingerprint of ['','AB','GZ'.repeat(32),'AB'.repeat(31)+'A']) {
+  assert.throws(()=>parsePocketPcLobbyQr(lobbyQr({fingerprint})));
+ }
+ for(const code of ['','12345','1234567','12A456','１２３４５６']) {
+  assert.throws(()=>parsePocketPcLobbyQr(lobbyQr({code})));
+ }
+ assert.throws(()=>parsePocketPcLobbyQr('x'.repeat(1025)));
+ assert.throws(()=>parsePocketPcLobbyQr(''));
 });
