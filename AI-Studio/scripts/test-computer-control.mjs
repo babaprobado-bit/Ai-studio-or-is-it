@@ -251,3 +251,9 @@ test('AI computer-control AX text filter excludes English and Turkish credential
  assert.match(source,/api\[-_ \]\?key/);
  assert.match(source,/bearer\\s\+/);
 });
+
+test('AI Studio scans Skydive AX output with AgentShield before model reuse',()=>{
+ const source=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../src/computer-control.js'),'utf8');
+ assert.match(source,/scanPrompt\(accessibilityContext,'computer-control-ax'\)/);
+ assert.match(source,/AX metni AI modeline gönderilmedi/);
+});

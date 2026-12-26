@@ -611,6 +611,10 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       }
       accessibilityContext=sanitizeAccessibilityText(result.text);
       if(!accessibilityContext)throw new Error('Windows Skydive AX gözleminden okunabilir sonuç gelmedi.');
+      if(!scanPrompt(accessibilityContext,'computer-control-ax')){
+        accessibilityContext='';
+        throw new Error('AgentShield Windows Skydive erişilebilirlik içeriğini güvenli bulmadı; AX metni AI modeline gönderilmedi.');
+      }
       const label=TOOL_LABELS[decision.action.tool]||decision.action.tool;
       addAudit('Windows Skydive AX','Salt-okunur gözlem',label+' · '+accessibilityContext.slice(0,350),'success');
       setStatus(label+' tamamlandı. Yeni AX bilgisi sonraki AI adımına eklendi.','success');
