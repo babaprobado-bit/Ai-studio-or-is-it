@@ -36,6 +36,8 @@ See windows/README.md for the desktop package layout and first-run flow.
 
 PocketPC refuses non-loopback Skydive URLs because Skydive's MCP listener uses plain HTTP. The bearer token is sent only to the same Windows PC. PocketPC exposes AX window-tree observation, role/name lookup, and bounded window activation/control clicks. Arbitrary AX action batches, Skydive's browser DOM and clipboard tools remain unavailable.
 
+AI Studio can request AX tree and role/name observations before choosing a GUI action. AX text is filtered for common English and Turkish credential labels, then screened by AgentShield before it enters the next model prompt. Blocked AX evidence is discarded. Window/control references are cleared when the task changes, after 15 seconds, or after a write action; Skydive Live refreshes its window list before every automation step. Only bounded window activation and control clicks can be proposed as AX writes, and they remain subject to PocketPC's permission broker and live-control lease.
+
 ## Windows setup
 
 Requirements: Windows 10/11, Node.js 22+, and PowerShell. The PocketPC Windows package includes Windows Skydive v0.2.3.
