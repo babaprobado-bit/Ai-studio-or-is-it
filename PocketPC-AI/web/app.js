@@ -3,7 +3,9 @@ const byId = (id) => document.getElementById(id);
 const state = {
   connected: false,
   proposal: null,
-  toastTimer: null
+  toastTimer: null,
+  automationId: null,
+  automationTimer: null
 };
 
 async function api(path, options = {}) {
@@ -28,8 +30,12 @@ function showToast(message, kind = 'info') {
   state.toastTimer = setTimeout(() => toast.classList.remove('visible'), 3800);
 }
 
-function setConnected(connected, tools = [], endpoint = null) {
+function setConnected(connected, tools = [], endpoint = null, provider = byId('provider-select').value) {
   state.connected = Boolean(connected);
+  const engine = provider === 'hoptodesk' ? 'HopToDesk' : 'Windows Skydive';
+  byId('provider-select').value = provider;
+  byId('provider-detail').textContent = engine + ' · Local MCP';
+  byId('launch-skydive-button').hidden = provider !== 'skydive';
   const statusText = state.connected ? 'Connected' : 'Not connected';
   byId('status-dot').classList.toggle('connected', state.connected);
   byId('sidebar-status-dot').classList.toggle('connected', state.connected);
@@ -37,12 +43,15 @@ function setConnected(connected, tools = [], endpoint = null) {
   byId('device-status-pill').textContent = state.connected ? 'Connected' : 'Disconnected';
   byId('device-status-pill').classList.toggle('connected', state.connected);
   byId('sidebar-session-name').textContent = state.connected ? 'Windows workstation' : 'No active session';
-  byId('sidebar-session-detail').textContent = state.connected ? 'Connected · Local MCP' : 'This device · Local';
+  byId('sidebar-session-detail').textContent = state.connected ? 'Connected · ' + engine : 'This device · Local';
   byId('connection-detail').textContent = state.connected ? 'Established' : 'Not established';
   byId('endpoint-detail').textContent = state.connected ? (endpoint || 'Local MCP') : 'Not detected';
   byId('tools-count').textContent = String(tools.length);
   byId('connect-button').disabled = state.connected;
   byId('disconnect-button').disabled = !state.connected;
+  byId('provider-select').disabled = state.connected;
+  byId('live-control-button').disabled = !state.connected;
+  byId('live-control-button').textContent = state.automationId ? 'Stop live control' : 'Start live control';
   byId('screenshot-button').disabled = !state.connected;
   document.querySelectorAll('#type-form button, .key-button')
     .forEach((button) => { button.disabled = !state.connected; });
@@ -183,23 +192,116 @@ async function executeProposal(id) {
 
 async function connect() {
   byId('connect-button').disabled = true;
-  showToast('Connecting to the local HopToDesk service…');
+  const provider = byId('provider-select').value;
+  const engine = provider === 'skydive' ? 'Windows Skydive' : 'HopToDesk';
+  showToast('Connecting to ' + engine + ' on this PC…');
   try {
-    const result = await api('/api/connect/hoptodesk', { method: 'POST' });
-    setConnected(true, result.connection.tools, result.connection.endpoint);
-    showToast('HopToDesk connected.', 'success');
+    const result = await api('/api/connect', { method: 'POST', body: { provider } });
+    setConnected(true, result.connection.tools, result.connection.endpoint, result.connection.provider);
+    showToast(engine + ' connected. Desktop screenshot is ready.', 'success');
   } catch (error) {
-    setConnected(false);
+    setConnected(false, [], null, provider);
     showError(error);
   } finally {
     byId('connect-button').disabled = state.connected;
   }
 }
 
+async function launchSkydive() {
+  const button = byId('launch-skydive-button');
+  button.disabled = true;
+  try {
+    const result = await api('/api/skydive/launch', { method: 'POST' });
+    showToast(result.alreadyRunning
+      ? 'Windows Skydive is already open. Start its local server, then connect.'
+      : 'Windows Skydive opened. Choose “This PC only” and press Start server, then connect.', 'success');
+  } catch (error) {
+    showError(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function clearAutomationRenewal() {
+  if (state.automationTimer) clearInterval(state.automationTimer);
+  state.automationTimer = null;
+}
+
+function armAutomationRenewal() {
+  clearAutomationRenewal();
+  state.automationTimer = setInterval(async () => {
+    if (!state.automationId) return;
+    try {
+      await api('/api/automation/renew', {
+        method: 'POST',
+        body: { sessionId: state.automationId }
+      });
+    } catch (error) {
+      state.automationId = null;
+      clearAutomationRenewal();
+      byId('live-control-button').textContent = 'Start live control';
+      showToast('Live control lease expired. Start it again before sending input.', 'error');
+    }
+  }, 20_000);
+}
+
+async function stopLiveControl(showMessage = true) {
+  const sessionId = state.automationId;
+  state.automationId = null;
+  clearAutomationRenewal();
+  byId('live-control-button').textContent = 'Start live control';
+  if (sessionId) {
+    try {
+      await api('/api/automation/stop', {
+        method: 'POST',
+        body: { sessionId }
+      });
+      if (showMessage) showToast('Live control stopped.', 'success');
+    } catch (error) {
+      if (showMessage) showError(error);
+    }
+  }
+}
+
+async function toggleLiveControl() {
+  if (!state.connected) return;
+  if (state.automationId) {
+    await stopLiveControl();
+    return;
+  }
+  const button = byId('live-control-button');
+  button.disabled = true;
+  try {
+    const grant = await api('/api/automation/start', { method: 'POST', body: {} });
+    state.automationId = grant.sessionId;
+    armAutomationRenewal();
+    button.textContent = 'Stop live control';
+    showToast('Live control active. Input is sent directly until stopped or the session limit is reached.', 'success');
+  } catch (error) {
+    showError(error);
+  } finally {
+    button.disabled = !state.connected;
+  }
+}
+
 async function refreshStatus() {
   try {
     const result = await api('/api/session');
-    setConnected(result.connection.connected, result.connection.tools || [], result.connection.endpoint);
+    setConnected(
+      result.connection.connected,
+      result.connection.tools || [],
+      result.connection.endpoint,
+      result.connection.provider || byId('provider-select').value
+    );
+    if (result.automation?.active && result.automation.sessionId) {
+      state.automationId = result.automation.sessionId;
+      armAutomationRenewal();
+      byId('live-control-button').textContent = 'Stop live control';
+    } else if (state.automationId) {
+      state.automationId = null;
+      clearAutomationRenewal();
+      byId('live-control-button').textContent = 'Start live control';
+    }
     const pending = result.pendingApprovals?.[0];
     const approved = result.approvedActions?.[0];
     if (pending) showApproval(pending);
@@ -237,6 +339,25 @@ async function readScreenshot() {
 
 async function propose(tool, args) {
   try {
+    if (state.automationId) {
+      const task = tool === 'type_text'
+        ? args.text
+        : 'User enabled live desktop control for this Windows session.';
+      const result = await api('/api/actions/propose', {
+        method: 'POST',
+        body: {
+          tool,
+          args,
+          autonomous: true,
+          task,
+          automationId: state.automationId
+        }
+      });
+      showToast(result.action?.status === 'executed'
+        ? 'Sent ' + tool.replaceAll('_', ' ') + ' to Windows.'
+        : 'Windows Skydive accepted the input.', 'success');
+      return;
+    }
     const result = await api('/api/actions/propose', {
       method: 'POST',
       body: { tool, args }
@@ -373,8 +494,30 @@ function requestScreenClick(event, button = 'left') {
 }
 
 byId('connect-button').addEventListener('click', connect);
+byId('launch-skydive-button').addEventListener('click', launchSkydive);
+byId('live-control-button').addEventListener('click', toggleLiveControl);
+byId('provider-select').addEventListener('change', async () => {
+  const provider = byId('provider-select').value;
+  if (state.connected) {
+    await stopLiveControl(false);
+    try {
+      await api('/api/disconnect', { method: 'POST' });
+    } catch (error) {
+      showError(error);
+    }
+    setConnected(false, [], null, provider);
+    byId('screen-image').hidden = true;
+    byId('screen-placeholder').hidden = false;
+    byId('screen-overlay-hint').hidden = true;
+  } else {
+    byId('provider-detail').textContent =
+      (provider === 'skydive' ? 'Windows Skydive' : 'HopToDesk') + ' · Local MCP';
+    byId('launch-skydive-button').hidden = provider !== 'skydive';
+  }
+});
 byId('disconnect-button').addEventListener('click', async () => {
   try {
+    await stopLiveControl(false);
     await api('/api/disconnect', { method: 'POST' });
     setConnected(false);
     byId('screen-image').hidden = true;

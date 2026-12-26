@@ -40,8 +40,19 @@
       <div class="page-wrap">
         <section class="page-heading" id="remote-session"><div><div class="eyebrow">REMOTE CONTROL</div><h1>Remote session</h1><p>Connect to your Windows workstation and control it from one place.</p></div><div class="page-heading-state"><span class="state-dot" id="status-dot"></span><span id="connection-status">Not connected</span></div></section>
         <section class="device-toolbar" aria-label="Bağlantı cihazı">
-          <div class="device-identity"><div class="device-avatar" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><rect x="3.5" y="4.5" width="21" height="15" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M9 24h10M14 20v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div><div><strong>Windows workstation</strong><span>HopToDesk · Local MCP connection</span></div></div>
-          <div class="device-toolbar-actions"><span id="device-status-pill" class="status-pill">Disconnected</span><button id="connect-button" class="button button-primary" type="button"><span class="button-indicator"></span>Connect</button><button id="disconnect-button" class="button button-outline" type="button" disabled>Disconnect</button></div>
+          <div class="device-identity"><div class="device-avatar" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><rect x="3.5" y="4.5" width="21" height="15" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M9 24h10M14 20v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div><div><strong>Windows workstation</strong><span id="provider-detail">Windows Skydive · Local MCP</span></div></div>
+          <div class="device-toolbar-actions">
+            <label class="visually-hidden" for="provider-select">Control engine</label>
+            <select id="provider-select" class="engine-select" aria-label="Control engine">
+              <option value="skydive" selected>Windows Skydive</option>
+              <option value="hoptodesk">HopToDesk</option>
+            </select>
+            <button id="launch-skydive-button" class="button button-outline" type="button">Open Skydive</button>
+            <span id="device-status-pill" class="status-pill">Disconnected</span>
+            <button id="connect-button" class="button button-primary" type="button"><span class="button-indicator"></span>Connect</button>
+            <button id="disconnect-button" class="button button-outline" type="button" disabled>Disconnect</button>
+            <button id="live-control-button" class="button button-outline" type="button" disabled>Start live control</button>
+          </div>
         </section>
         <div class="workspace-grid">
           <section class="screen-column">

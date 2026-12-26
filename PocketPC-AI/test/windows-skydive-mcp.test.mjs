@@ -150,7 +150,7 @@ test('Skydive adapter authenticates locally, primes screenshot context and maps 
   assert.deepEqual(toolCalls.map((call) => call.params.name), [
     'screenshot', 'AX', 'mouse', 'mouse', 'mouse', 'keyboard', 'keyboard'
   ]);
-  assert.deepEqual(toolCalls[3].params.arguments.path, [
+  assert.deepEqual(toolCalls[4].params.arguments.path, [
     { x: 15, y: 22 }, { x: 50, y: 60 }
   ]);
   assert.deepEqual(toolCalls[6].params.arguments.keys, ['CTRL', 'ENTER']);
