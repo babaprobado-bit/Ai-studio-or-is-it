@@ -197,3 +197,17 @@ test('AI Studio offers Windows Skydive by default and uses the shared provider A
  assert.match(source,/Android, Windows içindeki yerel MCP sunucusunu başlatmaz/);
  assert.doesNotMatch(source,/request\('\/api\/connect\/hoptodesk'/);
 });
+
+test('AI computer planner supports bounded Skydive AX read and write decisions only',()=>{
+ assert.equal(parseComputerDecision('{"done":false,"action":{"tool":"get_accessibility_tree","args":{"window_ref":"w3"}}}').action.tool,'get_accessibility_tree');
+ assert.equal(parseComputerDecision('{"done":false,"action":{"tool":"find_accessibility_control","args":{"window_ref":"w3","role":"button","name_contains":"Save"}}}').action.tool,'find_accessibility_control');
+ assert.equal(parseComputerDecision('{"done":false,"action":{"tool":"activate_window","args":{"window_ref":"w3"}}}').action.tool,'activate_window');
+ assert.equal(parseComputerDecision('{"done":false,"action":{"tool":"click_accessibility_control","args":{"control_ref":"r18"}}}').action.tool,'click_accessibility_control');
+ assert.throws(()=>parseComputerDecision('{"done":false,"action":{"tool":"run_command","args":{"command":"whoami"}}}'));
+});
+
+test('native Android bridge allowlists bounded read-only Skydive AX routes',()=>{
+ const source=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../android-local-runtime/PocketPcNativePlugin.kt'),'utf8');
+ assert.ok(source.includes('"/api/read/accessibility/tree"'));
+ assert.ok(source.includes('"/api/read/accessibility/find"'));
+});

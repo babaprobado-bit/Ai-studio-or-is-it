@@ -402,6 +402,21 @@ async function handleApi(request, response, url) {
     const result = await mcp.callTool('get_window_list', {});
     return sendJson(response, 200, summarizeToolResult(result));
   }
+  if (method === 'POST' && pathname === '/api/read/accessibility/tree') {
+    const body = await readJsonBody(request);
+    const result = await mcp.callTool('get_accessibility_tree', { window_ref: body.windowRef });
+    return sendJson(response, 200, summarizeToolResult(result));
+  }
+  if (method === 'POST' && pathname === '/api/read/accessibility/find') {
+    const body = await readJsonBody(request);
+    const args = {
+      window_ref: body.windowRef,
+      ...(typeof body.role === 'string' ? { role: body.role } : {}),
+      ...(typeof body.nameContains === 'string' ? { name_contains: body.nameContains } : {})
+    };
+    const result = await mcp.callTool('find_accessibility_control', args);
+    return sendJson(response, 200, summarizeToolResult(result));
+  }
   if (method === 'POST' && pathname === '/api/actions/propose') {
     const body = await readJsonBody(request);
     const args = validateToolArguments(body.tool, body.args || {});

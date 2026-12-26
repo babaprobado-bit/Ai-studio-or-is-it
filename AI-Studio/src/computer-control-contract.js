@@ -1,4 +1,5 @@
-const WRITE_TOOLS = new Set(['mouse_move','mouse_drag','mouse_click','type_text','key_press']);
+const WRITE_TOOLS = new Set(['mouse_move','mouse_drag','mouse_click','type_text','key_press','activate_window','click_accessibility_control']);
+const READ_TOOLS = new Set(['get_accessibility_tree','find_accessibility_control']);
 
 // Only pass screenshots to model families with a recognizable image-input interface.
 // Unknown aliases and dynamic free-model pools are rejected rather than assumed multimodal.
@@ -49,7 +50,7 @@ export function parseComputerDecision(raw) {
  if(!value||typeof value!=='object'||Array.isArray(value)) throw new TypeError('AI eylem planı nesne olmalı.');
  if(value.done===true) return {done:true,explanation:String(value.explanation||'Görev tamamlandı.').slice(0,500)};
  const action=value.action;
- if(!action||typeof action!=='object'||Array.isArray(action)||!WRITE_TOOLS.has(action.tool)||!action.args||typeof action.args!=='object'||Array.isArray(action.args)) throw new TypeError('AI yalnızca desteklenen tek bir GUI eylemi önerebilir.');
+ if(!action||typeof action!=='object'||Array.isArray(action)||(!WRITE_TOOLS.has(action.tool)&&!READ_TOOLS.has(action.tool))||!action.args||typeof action.args!=='object'||Array.isArray(action.args)) throw new TypeError('AI yalnızca desteklenen tek bir GUI eylemi veya salt-okunur AX gözlemi önerebilir.');
  return {done:false,explanation:String(value.explanation||'AI bir sonraki bilgisayar eylemini önerdi.').slice(0,500),action:{tool:action.tool,args:action.args}};
 }
 

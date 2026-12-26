@@ -164,7 +164,8 @@ class PocketPcNativePlugin : Plugin() {
         val fixed = setOf(
             "/api/health", "/api/pair", "/api/session",
             "/api/connect/hoptodesk", "/api/read/screenshot",
-            "/api/read/windows", "/api/actions/propose", "/api/unpair",
+            "/api/read/windows", "/api/read/accessibility/tree", "/api/read/accessibility/find",
+            "/api/actions/propose", "/api/unpair",
             "/api/automation/start", "/api/automation/renew", "/api/automation/stop"
         )
         return path in fixed ||
