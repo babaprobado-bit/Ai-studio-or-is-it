@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { request as httpRequest } from 'node:http';
 import { createServer } from 'node:net';
+import { randomInt } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,15 +31,35 @@ function requestWithHostHeader(url, hostHeader) {
 }
 
 async function reservePort() {
-  const server = createServer();
-  server.listen(0, '127.0.0.1');
-  await new Promise((resolve, reject) => {
-    server.once('listening', resolve);
-    server.once('error', reject);
-  });
-  const { port } = server.address();
-  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-  return port;
+  // Avoid the bind(0)-close-rebind race when Node's test runner executes
+  // integration files in parallel. Try randomized candidates and let the
+  // kernel confirm that each candidate can be bound before handing it off.
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const candidate = randomInt(20_000, 60_000);
+    const server = createServer();
+    try {
+      const port = await new Promise((resolve, reject) => {
+        const onError = (error) => reject(error);
+        const onListening = () => {
+          server.removeListener('error', onError);
+          resolve(server.address().port);
+        };
+        server.once('error', onError);
+        server.once('listening', onListening);
+        server.listen(candidate, '127.0.0.1');
+      });
+      await new Promise((resolve, reject) => {
+        server.close((error) => error ? reject(error) : resolve());
+      });
+      return port;
+    } catch (error) {
+      if (server.listening) {
+        await new Promise((resolve) => server.close(() => resolve()));
+      }
+      if (error?.code !== 'EADDRINUSE') throw error;
+    }
+  }
+  throw new Error('Could not reserve a free loopback test port after 40 randomized attempts.');
 }
 
 async function waitForHealth(child, url, stderr) {
