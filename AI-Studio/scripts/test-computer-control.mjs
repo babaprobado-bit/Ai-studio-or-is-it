@@ -211,3 +211,19 @@ test('native Android bridge allowlists bounded read-only Skydive AX routes',()=>
  assert.ok(source.includes('"/api/read/accessibility/tree"'));
  assert.ok(source.includes('"/api/read/accessibility/find"'));
 });
+
+test('routes Skydive AX reads directly as read-only observations and invalidates stale evidence',()=>{
+ const server=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../../PocketPC-AI/src/server.mjs'),'utf8');
+ const source=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../src/computer-control.js'),'utf8');
+ assert.match(server,/pathname === '\/api\/read\/accessibility\/tree'/);
+ assert.match(server,/callTool\('get_accessibility_tree', \{ window_ref: body\.windowRef \}\)/);
+ assert.match(server,/pathname === '\/api\/read\/accessibility\/find'/);
+ assert.match(server,/callTool\('find_accessibility_control', args\)/);
+ assert.match(source,/if\(decision\.action\.tool==='get_accessibility_tree'\|\|decision\.action\.tool==='find_accessibility_control'\)/);
+ assert.match(source,/request\('\/api\/read\/accessibility\/tree'/);
+ assert.match(source,/request\('\/api\/read\/accessibility\/find'/);
+ assert.match(source,/return \{observed:true\}/);
+ assert.match(source,/if\(outcome\?\.observed\)continue/);
+ assert.match(source,/accessibilityContext='';/);
+ assert.match(source,/sanitizeAccessibilityText/);
+});
