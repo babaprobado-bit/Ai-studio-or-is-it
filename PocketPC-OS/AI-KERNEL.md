@@ -35,7 +35,7 @@ This first OS orchestrator uses the currently configured model adapter for each 
 
 ## Model provider pool v0.1
 
-The kernel exposes Ollama local models plus the AI Studio free-model provider pool. Configure `POCKETPC_PROVIDER_IDS` with provider IDs from this allowlist: `gemini,groq,openrouter,nvidia,zai,merkium,requesty,apinex`. For each enabled provider define only:
+The kernel exposes installed local llama.cpp GGUF models plus the AI Studio free-model provider pool. Configure `POCKETPC_PROVIDER_IDS` with provider IDs from this allowlist: `gemini,groq,openrouter,nvidia,zai,merkium,requesty,apinex`. For each enabled provider define only:
 
 - `POCKETPC_PROVIDER_<ID>_API_KEY`
 - `POCKETPC_PROVIDER_<ID>_MODEL`
