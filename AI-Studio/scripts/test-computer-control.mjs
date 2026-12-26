@@ -227,3 +227,11 @@ test('routes Skydive AX reads directly as read-only observations and invalidates
  assert.match(source,/accessibilityContext='';/);
  assert.match(source,/sanitizeAccessibilityText/);
 });
+
+test('changing the AI Studio control engine reconnects the Windows MCP backend',()=>{
+ const source=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../src/computer-control.js'),'utf8');
+ assert.match(source,/providerSelect\.addEventListener\('change',async\(\)=>/);
+ assert.match(source,/request\('\/api\/connect',\{method:'POST',body:\{provider:selectedProvider\(\)\}\}\)/);
+ assert.match(source,/await refreshComputer\(\)/);
+ assert.match(source,/if\(nativeApp\)return/);
+});
