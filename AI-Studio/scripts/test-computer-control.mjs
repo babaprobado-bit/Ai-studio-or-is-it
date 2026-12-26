@@ -58,6 +58,56 @@ test('native Android bridge allowlists the PocketPC Live lease lifecycle only',(
  assert.doesNotMatch(source,/"\/api\/admin|"\/api\/shell|"\/api\/process/);
 });
 
+test('native phone-control sharing requires consent and preserves pinned, bounded Android controls',()=>{
+ const root=resolve(dirname(fileURLToPath(import.meta.url)),'../android-local-runtime');
+ const phone=readFileSync(resolve(root,'PhoneControlPlugin.kt'),'utf8');
+ const accessibility=readFileSync(resolve(root,'PhoneControlAccessibilityService.kt'),'utf8');
+
+ // Sharing is opt-in at both the Android service and dialog levels.
+ assert.ok(phone.includes('if (!PhoneControlAccessibilityService.isRunning())'));
+ assert.ok(phone.includes('.setNegativeButton("Cancel")'));
+ assert.ok(phone.includes('.setPositiveButton("Start sharing")'));
+ assert.ok(phone.includes('The paired Windows computer can view the phone screen'));
+ assert.ok(phone.includes('Password fields are excluded.'));
+
+ // The target is restricted to a private IPv4 HTTPS origin on port 8787.
+ assert.ok(phone.includes('val target = validateTarget(address, fingerprint)'));
+ assert.ok(phone.includes('url.protocol != "https"'));
+ assert.ok(phone.includes('!privateIp'));
+ assert.ok(phone.includes('url.port != 8787'));
+ assert.ok(phone.includes('Regex("^[A-F0-9]{64}$")'));
+
+ // HTTPS and WSS use the same certificate pin and never follow redirects.
+ assert.ok(phone.includes('MessageDigest.isEqual(actual, expected)'));
+ assert.ok(phone.includes('MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(cert.encoded), expected)'));
+ assert.ok(phone.includes('.followRedirects(false)'));
+ assert.ok(phone.includes('.followSslRedirects(false)'));
+ assert.ok(phone.includes('/api/stream/phone-host-ticket'));
+ assert.ok(phone.includes('wss://'));
+ assert.ok(phone.includes('/api/phone-control/signal?ticket='));
+
+ // The user can stop; failure, peer stop, interruption, and service teardown stop capture.
+ assert.ok(phone.includes('fun stopSession(call: PluginCall)'));
+ assert.ok(phone.includes('socket?.close(1000, "Phone user stopped sharing")'));
+ assert.ok(phone.includes('client?.dispatcher?.executorService?.shutdown()'));
+ assert.ok(phone.includes('PhoneControlAccessibilityService.active()?.stopSharing()'));
+ assert.ok(accessibility.includes('override fun onInterrupt()'));
+ assert.ok(accessibility.includes('override fun onDestroy()'));
+ assert.ok(accessibility.includes('stopSharing()'));
+
+ // Only simple bounded UI gestures are accepted. Password and non-editable
+ // fields remain excluded, and the service has no shell/intent execution path.
+ for (const action of ['"tap" ->', '"swipe" ->', '"back" ->', '"type_text" ->']) {
+  assert.ok(accessibility.includes(action), 'Missing expected action: '+action);
+ }
+ assert.ok(accessibility.includes('if (x in 0.0..1.0 && y in 0.0..1.0)'));
+ assert.ok(accessibility.includes('durationMs", 300L).coerceIn(80L, 1000L)'));
+ assert.ok(accessibility.includes('text.length > 500'));
+ assert.ok(accessibility.includes('if (!node.isEditable || node.isPassword) return'));
+ assert.ok(accessibility.includes('ACTION_SET_TEXT'));
+ assert.ok(!/Runtime\\.getRuntime|ProcessBuilder|startActivity\\(/.test(accessibility));
+});
+
 const QR_FINGERPRINT='AB'.repeat(32);
 function lobbyQr({address='https://192.168.1.20:8787',fingerprint=QR_FINGERPRINT,code='123456',version='1',extra=''}={}) {
  return 'pocketpc://join?v='+encodeURIComponent(version)+
