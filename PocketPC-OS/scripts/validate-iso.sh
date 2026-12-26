@@ -129,7 +129,8 @@ for position, (start, label) in enumerate(labels):
     sections.append((label, lines[start:end]))
 
 normal = next((body for label, body in sections
-               if label == "live-@FLAVOUR@"), None)
+               if label.startswith("live-") and "failsafe" not in label
+               and "persistent" not in label), None)
 persistent = next((body for label, body in sections
                    if label == "live-pocketpc-persistent"), None)
 failsafe = next((body for label, body in sections
