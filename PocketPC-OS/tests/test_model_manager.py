@@ -34,7 +34,7 @@ class ModelManagerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "size limit"):
             models.ModelManager.validate_download_capacity(name, maximum + 1, maximum * 3)
         with self.assertRaisesRegex(RuntimeError, "128 MiB"):
-            models.ModelManager.validate_download_capacity(name, 1024, maximum)
+            models.ModelManager.validate_download_capacity(name, 1024, reserve + 1024 - 1)
         with self.assertRaises(PermissionError):
             models.ModelManager.validate_download_capacity("https://example.invalid/model.gguf", 1, maximum * 3)
         with self.assertRaisesRegex(RuntimeError, "Content-Length"):
