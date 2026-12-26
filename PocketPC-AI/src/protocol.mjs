@@ -1,6 +1,10 @@
 export const TOOL_ACCESS = Object.freeze({
   screenshot: 'read',
   get_window_list: 'read',
+  get_accessibility_tree: 'read',
+  find_accessibility_control: 'read',
+  activate_window: 'write',
+  click_accessibility_control: 'write',
   mouse_move: 'write',
   mouse_drag: 'write',
   mouse_click: 'write',
@@ -55,6 +59,43 @@ export function validateToolArguments(tool, args = {}) {
     case 'get_window_list':
       assertOnlyKeys(args, []);
       return {};
+    case 'get_accessibility_tree':
+    case 'activate_window':
+      assertOnlyKeys(args, ['window_ref']);
+      if (typeof args.window_ref !== 'string' || !/^w\d{1,4}$/.test(args.window_ref)) {
+        throw new TypeError('window_ref must be a current Skydive window reference');
+      }
+      return { window_ref: args.window_ref };
+    case 'find_accessibility_control': {
+      assertOnlyKeys(args, ['window_ref', 'role', 'name_contains']);
+      if (typeof args.window_ref !== 'string' || !/^w\d{1,4}$/.test(args.window_ref)) {
+        throw new TypeError('window_ref must be a current Skydive window reference');
+      }
+      const query = {};
+      if (args.role !== undefined) {
+        if (typeof args.role !== 'string' || !/^[a-zA-Z][a-zA-Z -]{0,39}$/.test(args.role)) {
+          throw new TypeError('role must be a short Windows accessibility role');
+        }
+        query.role = args.role;
+      }
+      if (args.name_contains !== undefined) {
+        if (typeof args.name_contains !== 'string' || args.name_contains.length < 1 ||
+            args.name_contains.length > 120 || args.name_contains.includes('\u0000')) {
+          throw new TypeError('name_contains must contain 1 to 120 safe characters');
+        }
+        query.name_contains = args.name_contains;
+      }
+      if (Object.keys(query).length === 0) {
+        throw new TypeError('Provide a role or name_contains accessibility query');
+      }
+      return { window_ref: args.window_ref, query };
+    }
+    case 'click_accessibility_control':
+      assertOnlyKeys(args, ['control_ref']);
+      if (typeof args.control_ref !== 'string' || !/^r\d{1,5}$/.test(args.control_ref)) {
+        throw new TypeError('control_ref must be a current Skydive control reference');
+      }
+      return { control_ref: args.control_ref };
     case 'mouse_move':
       assertOnlyKeys(args, ['x', 'y']);
       coordinate(args.x, 'x');

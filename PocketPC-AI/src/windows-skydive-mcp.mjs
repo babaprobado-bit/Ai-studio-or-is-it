@@ -8,6 +8,10 @@ const REQUIRED_UPSTREAM_TOOLS = ['AX', 'screenshot', 'mouse', 'keyboard'];
 const NORMALIZED_TOOLS = Object.freeze([
   'screenshot',
   'get_window_list',
+  'get_accessibility_tree',
+  'find_accessibility_control',
+  'activate_window',
+  'click_accessibility_control',
   'mouse_move',
   'mouse_drag',
   'mouse_click',
@@ -72,7 +76,7 @@ export function parseSkydiveEndpoint(configText) {
     Number(endpoint.port) < 1024 ||
     Number(endpoint.port) > 65535
   ) {
-    throw new Error('Windows Skydive must use its local-only HTTP MCP endpoint (127.0.0.1, localhost or ::1)');
+    throw new Error('Windows Skydive must use its default local-only HTTP MCP endpoint (127.0.0.1)');
   }
   return endpoint;
 }
@@ -94,6 +98,26 @@ function mapToolCall(tool, args) {
       return { name: 'screenshot', arguments: { monitor: 1 } };
     case 'get_window_list':
       return { name: 'AX', arguments: { mode: 'apps' } };
+    case 'get_accessibility_tree':
+      return {
+        name: 'AX',
+        arguments: { mode: 'observe', window_ref: safe.window_ref, observe: 'tree' }
+      };
+    case 'find_accessibility_control':
+      return {
+        name: 'AX',
+        arguments: { mode: 'find', window_ref: safe.window_ref, query: safe.query }
+      };
+    case 'activate_window':
+      return {
+        name: 'AX',
+        arguments: { mode: 'act', actions: [{ type: 'activate', ref: safe.window_ref }] }
+      };
+    case 'click_accessibility_control':
+      return {
+        name: 'AX',
+        arguments: { mode: 'act', actions: [{ type: 'click', ref: safe.control_ref }] }
+      };
     case 'mouse_move':
       return {
         name: 'mouse',

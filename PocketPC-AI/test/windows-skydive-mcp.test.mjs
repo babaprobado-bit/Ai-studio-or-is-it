@@ -132,8 +132,9 @@ test('Skydive adapter authenticates locally, primes screenshot context and maps 
   assert.equal(status.connected, true);
   assert.equal(status.endpoint, '127.0.0.1:' + server.address().port + '/mcp');
   assert.deepEqual(status.tools, [
-    'screenshot', 'get_window_list', 'mouse_move', 'mouse_drag',
-    'mouse_click', 'type_text', 'key_press'
+    'screenshot', 'get_window_list', 'get_accessibility_tree',
+    'find_accessibility_control', 'activate_window', 'click_accessibility_control',
+    'mouse_move', 'mouse_drag', 'mouse_click', 'type_text', 'key_press'
   ]);
   const initialScreenshot = calls.find((call) => call.method === 'tools/call');
   assert.deepEqual(initialScreenshot.params, { name: 'screenshot', arguments: { monitor: 1 } });
@@ -141,6 +142,12 @@ test('Skydive adapter authenticates locally, primes screenshot context and maps 
   const image = await client.callTool('screenshot', {});
   assert.equal(image.content[0].data, 'c2NyZWVuc2hvdA==');
   await client.callTool('get_window_list', {});
+  await client.callTool('get_accessibility_tree', { window_ref: 'w2' });
+  await client.callTool('find_accessibility_control', {
+    window_ref: 'w2', role: 'button', name_contains: 'Save'
+  });
+  await client.callTool('activate_window', { window_ref: 'w2' });
+  await client.callTool('click_accessibility_control', { control_ref: 'r12' });
   await client.callTool('mouse_move', { x: 15, y: 22 });
   await client.callTool('mouse_click', { x: 15, y: 22, button: 'left', click_count: 2 });
   await client.callTool('mouse_drag', { from_x: 15, from_y: 22, to_x: 50, to_y: 60, button: 'left' });
@@ -149,12 +156,18 @@ test('Skydive adapter authenticates locally, primes screenshot context and maps 
 
   const toolCalls = calls.filter((call) => call.method === 'tools/call').slice(1);
   assert.deepEqual(toolCalls.map((call) => call.params.name), [
-    'screenshot', 'AX', 'mouse', 'mouse', 'mouse', 'keyboard', 'keyboard'
+    'screenshot', 'AX', 'AX', 'AX', 'AX', 'AX', 'mouse', 'mouse', 'mouse', 'keyboard', 'keyboard'
   ]);
-  assert.deepEqual(toolCalls[4].params.arguments.path, [
+  assert.deepEqual(toolCalls[1].params.arguments, { mode: 'observe', window_ref: 'w2', observe: 'tree' });
+  assert.deepEqual(toolCalls[2].params.arguments, { mode: 'find', window_ref: 'w2', query: { role: 'button', name_contains: 'Save' } });
+  assert.deepEqual(toolCalls[3].params.arguments, { mode: 'act', actions: [{ type: 'activate', ref: 'w2' }] });
+  assert.deepEqual(toolCalls[4].params.arguments, { mode: 'act', actions: [{ type: 'click', ref: 'r12' }] });
+  assert.deepEqual(toolCalls[8].params.arguments.path, [
     { x: 15, y: 22 }, { x: 50, y: 60 }
   ]);
-  assert.deepEqual(toolCalls[6].params.arguments.keys, ['CTRL', 'ENTER']);
+  assert.deepEqual(toolCalls[10].params.arguments.keys, ['CTRL', 'ENTER']);
+  await assert.rejects(client.callTool('find_accessibility_control', { window_ref: 'w2', query: { role: 'button' } }), /Unsupported argument/);
+  await assert.rejects(client.callTool('click_accessibility_control', { control_ref: 'w2' }), /current Skydive control reference/);
   await assert.rejects(client.callTool('run_command', {}), /not enabled/);
   await client.disconnect();
   assert.equal(client.getStatus().connected, false);
@@ -211,4 +224,22 @@ test('uses the documented Windows LOCALAPPDATA Skydive config and token paths', 
   assert.ok(requests.length >= 3);
   assert.ok(requests.every((request) => request.url === 'http://127.0.0.1:8766/mcp'));
   assert.ok(requests.every((request) => request.authorization === 'Bearer ' + TOKEN));
+});
+
+test('AX controls accept only current window/control references and bounded find queries', async () => {
+  const { validateToolArguments, accessForTool } = await import('../src/protocol.mjs');
+  assert.equal(accessForTool('get_accessibility_tree'), 'read');
+  assert.equal(accessForTool('find_accessibility_control'), 'read');
+  assert.equal(accessForTool('activate_window'), 'write');
+  assert.equal(accessForTool('click_accessibility_control'), 'write');
+  assert.deepEqual(validateToolArguments('find_accessibility_control', {
+    window_ref: 'w2', role: 'button', name_contains: 'Save'
+  }), { window_ref: 'w2', query: { role: 'button', name_contains: 'Save' } });
+  assert.throws(() => validateToolArguments('get_accessibility_tree', { window_ref: 'r12' }));
+  assert.throws(() => validateToolArguments('find_accessibility_control', { window_ref: 'w2' }));
+  assert.throws(() => validateToolArguments('find_accessibility_control', {
+    window_ref: 'w2', name_contains: 'x'.repeat(121)
+  }));
+  assert.throws(() => validateToolArguments('click_accessibility_control', { control_ref: 'w2' }));
+  assert.throws(() => validateToolArguments('activate_window', { window_ref: 'window 2' }));
 });
