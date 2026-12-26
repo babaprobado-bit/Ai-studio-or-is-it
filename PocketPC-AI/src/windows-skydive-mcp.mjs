@@ -59,7 +59,7 @@ export function parseSkydiveEndpoint(configText) {
   } catch {
     throw new Error('Windows Skydive URL is invalid');
   }
-  const localHosts = new Set(['127.0.0.1', 'localhost', '::1']);
+  const localHosts = new Set(['127.0.0.1']);
   if (
     endpoint.protocol !== 'http:' ||
     !localHosts.has(endpoint.hostname.toLowerCase()) ||

@@ -36,7 +36,8 @@ function sendJson(response, status, value) {
 test('Windows Skydive endpoint parser accepts only the local HTTP MCP listener', () => {
   assert.equal(parseSkydiveEndpoint('  windows_gui:\n    url: "http://127.0.0.1:8766/mcp"\n').href,
     'http://127.0.0.1:8766/mcp');
-  assert.equal(parseSkydiveEndpoint('    url: "http://localhost:9000/mcp"\n').hostname, 'localhost');
+  assert.throws(() => parseSkydiveEndpoint('    url: "http://localhost:9000/mcp"\n'));
+  assert.throws(() => parseSkydiveEndpoint('    url: "http://[::1]:9000/mcp"\n'));
   for (const url of [
     'http://192.168.1.20:8766/mcp',
     'http://example.com:8766/mcp',
@@ -169,4 +170,45 @@ test('Skydive adapter rejects a remote MCP URL before sending credentials', asyn
   await assert.rejects(client.connect(), /local-only HTTP MCP endpoint/);
   assert.equal(calls, 0);
   assert.equal(client.getStatus().connected, false);
+});
+
+test('uses the documented Windows LOCALAPPDATA Skydive config and token paths', async (t) => {
+  const localAppData = await mkdtemp(join(tmpdir(), 'pocketpc-skydive-localappdata-'));
+  const settingsDirectory = join(localAppData, 'GUI-Owl-MCP');
+  await (await import('node:fs/promises')).mkdir(settingsDirectory, { recursive: true });
+  await writeFile(join(settingsDirectory, 'windows_gui.yaml'),
+    '  windows_gui:\n    url: "http://127.0.0.1:8766/mcp"\n');
+  await writeFile(join(settingsDirectory, 'hermes-token.txt'), TOKEN);
+  t.after(() => rm(localAppData, { recursive: true, force: true }));
+
+  const requests = [];
+  const fakeFetch = async (url, options) => {
+    requests.push({ url: String(url), authorization: options.headers.authorization });
+    const message = options.body ? JSON.parse(options.body) : {};
+    if (message.method === 'notifications/initialized') {
+      return new Response('', { status: 202 });
+    }
+    const result = message.method === 'initialize'
+      ? { protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'windows-skydive', version: '0.2.3' } }
+      : message.method === 'tools/list'
+        ? { tools: [{ name: 'AX' }, { name: 'screenshot' }, { name: 'mouse' }, { name: 'keyboard' }] }
+        : { content: [{ type: 'image', mimeType: 'image/jpeg', data: 'c2NyZWVuc2hvdA==' }] };
+    return new Response(JSON.stringify({
+      jsonrpc: '2.0',
+      id: message.id,
+      result
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const client = new WindowsSkydiveMcpClient({
+    env: { LOCALAPPDATA: localAppData },
+    fetchImpl: fakeFetch
+  });
+  t.after(() => client.disconnect());
+
+  const status = await client.connect();
+  assert.equal(status.connected, true);
+  assert.equal(status.endpoint, '127.0.0.1:8766/mcp');
+  assert.ok(requests.length >= 3);
+  assert.ok(requests.every((request) => request.url === 'http://127.0.0.1:8766/mcp'));
+  assert.ok(requests.every((request) => request.authorization === 'Bearer ' + TOKEN));
 });
