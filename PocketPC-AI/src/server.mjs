@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import { extname, resolve, relative, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces, hostname } from 'node:os';
@@ -9,6 +10,7 @@ import QRCode from 'qrcode';
 import { createLobbyPayload } from './lobby-payload.mjs';
 import { PairingManager } from './pairing.mjs';
 import { HopToDeskMcpClient } from './hoptodesk-mcp.mjs';
+import { WindowsSkydiveMcpClient } from './windows-skydive-mcp.mjs';
 import { PermissionBroker } from './permission-broker.mjs';
 import { validateToolArguments } from './protocol.mjs';
 import { getProviderCatalog } from './providers.mjs';
@@ -37,7 +39,37 @@ if (!Number.isInteger(LOCAL_PANEL_PORT) || LOCAL_PANEL_PORT < 1024 ||
 }
 
 const MAX_BODY_BYTES = 32 * 1024;
-const mcp = new HopToDeskMcpClient();
+const mcpClients = Object.freeze({
+  hoptodesk: new HopToDeskMcpClient(),
+  skydive: new WindowsSkydiveMcpClient()
+});
+let activeMcpProvider = process.env.POCKETPC_CONTROL_PROVIDER === 'hoptodesk'
+  ? 'hoptodesk'
+  : 'skydive';
+const mcp = {
+  getStatus() {
+    return { ...mcpClients[activeMcpProvider].getStatus(), provider: activeMcpProvider };
+  },
+  async connect(provider = activeMcpProvider) {
+    if (!Object.hasOwn(mcpClients, provider)) {
+      throw new TypeError('Unsupported PocketPC control provider');
+    }
+    if (provider !== activeMcpProvider) {
+      await Promise.all(Object.values(mcpClients).map((client) => client.disconnect()));
+      activeMcpProvider = provider;
+    }
+    const status = await mcpClients[activeMcpProvider].connect();
+    return { ...status, provider: activeMcpProvider };
+  },
+  callTool(name, args = {}) {
+    return mcpClients[activeMcpProvider].callTool(name, args);
+  },
+  async disconnect() {
+    await Promise.all(Object.values(mcpClients).map((client) => client.disconnect()));
+    return this.getStatus();
+  }
+};
+let skydiveProcess = null;
 const permissions = new PermissionBroker();
 const pairing = new PairingManager({
   storageFile: resolve(LOCAL_STATE_DIR, 'paired-devices.json')
@@ -278,7 +310,7 @@ async function handleApi(request, response, url) {
   }
 
   if (method === 'GET' && pathname === '/api/providers') {
-    return sendJson(response, 200, { providers: getProviderCatalog() });
+    return sendJson(response, 200, { providers: getProviderCatalog().map((provider) => ({ ...provider, active: provider.id === mcp.getStatus().provider })) });
   }
   if (method === 'GET' && pathname === '/api/session') {
     return sendJson(response, 200, {
@@ -305,8 +337,54 @@ async function handleApi(request, response, url) {
     return sendJson(response, 200, permissions.stopAutomation(actorId, body.sessionId));
   }
   if (method === 'POST' && pathname === '/api/connect/hoptodesk') {
-    const state = await mcp.connect();
+    const state = await mcp.connect('hoptodesk');
     return sendJson(response, 200, { connection: state });
+  }
+  if (method === 'POST' && pathname === '/api/connect/skydive') {
+    requireLocal(request);
+    const state = await mcp.connect('skydive');
+    return sendJson(response, 200, { connection: state });
+  }
+  if (method === 'POST' && pathname === '/api/connect') {
+    requireLocal(request);
+    const body = await readJsonBody(request);
+    const state = await mcp.connect(body.provider);
+    return sendJson(response, 200, { connection: state });
+  }
+  if (method === 'POST' && pathname === '/api/skydive/launch') {
+    requireLocal(request);
+    if (process.platform !== 'win32') {
+      return sendJson(response, 501, { error: 'Windows Skydive can only be launched from the Windows desktop package' });
+    }
+    const executable = resolve(ROOT, 'third-party', 'Windows-Skydive', 'Windows-Skydive.exe');
+    try {
+      await access(executable);
+    } catch {
+      return sendJson(response, 404, { error: 'Windows Skydive is not included in this package' });
+    }
+    if (skydiveProcess && skydiveProcess.exitCode === null && skydiveProcess.signalCode === null) {
+      return sendJson(response, 200, { launched: false, alreadyRunning: true });
+    }
+    const child = spawn(executable, [], {
+      cwd: resolve(ROOT, 'third-party', 'Windows-Skydive'),
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false
+    });
+    await new Promise((resolveLaunch, rejectLaunch) => {
+      const timer = setTimeout(() => rejectLaunch(new Error('Windows Skydive did not start')), 8000);
+      child.once('spawn', () => {
+        clearTimeout(timer);
+        resolveLaunch();
+      });
+      child.once('error', (error) => {
+        clearTimeout(timer);
+        rejectLaunch(error);
+      });
+    });
+    child.unref();
+    skydiveProcess = child;
+    return sendJson(response, 202, { launched: true });
   }
   if (method === 'POST' && pathname === '/api/disconnect') {
     permissions.stopAutomation(actorId);

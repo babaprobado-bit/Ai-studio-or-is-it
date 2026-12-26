@@ -1,5 +1,15 @@
 const PROVIDERS = [
   {
+    id: 'skydive',
+    name: 'Windows Skydive',
+    role: 'Primary desktop control',
+    kind: 'local-mcp',
+    description: 'Windows accessibility, screen capture, mouse and keyboard through a local-only MCP service.',
+    website: 'https://github.com/DollarAkshay/Windows-Skydive',
+    license: 'MIT',
+    integration: 'Bundled Windows Skydive v0.2.3 binary; PocketPC connects only to its loopback MCP endpoint.'
+  },
+  {
     id: 'hoptodesk',
     name: 'HopToDesk',
     role: 'Primary adapter',
@@ -47,7 +57,9 @@ export function getProviderCatalog() {
     ...provider,
     configured: provider.id === 'hoptodesk'
       ? Boolean(process.env.HOPTODESK_MCP_CONFIG)
-      : Boolean(process.env[provider.id.toUpperCase() + '_URL'])
+      : provider.id === 'skydive'
+        ? Boolean(process.env.WINDOWS_SKYDIVE_CONFIG_FILE || process.env.WINDOWS_SKYDIVE_TOKEN_FILE)
+        : Boolean(process.env[provider.id.toUpperCase() + '_URL'])
   }));
 }
 
