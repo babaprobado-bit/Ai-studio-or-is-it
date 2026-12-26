@@ -79,7 +79,8 @@ test('native phone-control sharing requires consent and preserves pinned, bounde
 
  // HTTPS and WSS use the same certificate pin and never follow redirects.
  assert.ok(phone.includes('MessageDigest.isEqual(actual, expected)'));
- assert.ok(phone.includes('MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(cert.encoded), expected)'));
+ assert.ok(phone.includes('val actual = MessageDigest.getInstance("SHA-256").digest(cert.encoded)'));
+ assert.ok(phone.includes('MessageDigest.isEqual(actual, expected)'));
  assert.ok(phone.includes('.followRedirects(false)'));
  assert.ok(phone.includes('.followSslRedirects(false)'));
  assert.ok(phone.includes('/api/stream/phone-host-ticket'));
