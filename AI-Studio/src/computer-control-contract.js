@@ -34,7 +34,7 @@ export function describePocketPcError(error) {
   return 'PocketPC isteği izin verilen boyutu aştı. Ekran görüntüsünü yenile ve yeniden dene.';
  }
  if(/pocketpc http 5\d\d|request failed safely/.test(lower)) {
-  return 'PocketPC isteği tamamlayamadı. HopToDesk bağlantısını, ekran paylaşım iznini ve Windows uygulamasının durumunu kontrol et.';
+  return 'PocketPC isteği tamamlayamadı. Windows Skydive/HopToDesk bağlantısını, ekran paylaşım iznini ve Windows uygulamasının durumunu kontrol et.';
  }
  return message||'PocketPC işlemi tamamlanamadı. Bağlantıyı ve Windows uygulamasını kontrol et.';
 }

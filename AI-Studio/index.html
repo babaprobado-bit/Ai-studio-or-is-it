@@ -530,6 +530,12 @@
         <div class="computer-control-layout" id="computerControlPanel">
           <section class="panel"><div class="section-head"><div><div class="eyebrow">SECURE COMPUTER LINK</div><h2>Bilgisayar bağlantısı</h2></div><span class="pill" id="pcConnection">Bağlı değil</span></div>
             <label class="field-label" for="pcEndpoint">Bilgisayar kontrol köprüsü adresi</label><input class="input" id="pcEndpoint" value="http://127.0.0.1:8788" readonly placeholder="https://192.168.1.20:8787">
+            <label class="field-label" for="pcProvider">Windows kontrol motoru</label>
+            <select class="input" id="pcProvider" aria-label="Windows kontrol motoru">
+              <option value="skydive" selected>Windows Skydive</option>
+              <option value="hoptodesk">HopToDesk</option>
+            </select>
+            <p class="fineprint">Windows uygulamasında motor burada seçilir. Android, Windows'ta önceden başlatılmış motoru kullanır.</p>
             <div id="pcNativeFields" class="hidden">
               <div class="row-actions"><button class="btn primary" type="button" id="pcScanQr">QR kodu okut</button><span class="fineprint">Bilgisayar kontrol köprüsünde gösterilen QR kodunu tara.</span></div>
               <label class="field-label" for="pcFingerprint">Windows TLS SHA-256 sertifika parmak izi</label><input class="input" id="pcFingerprint" type="text" maxlength="95" autocomplete="off" placeholder="AA:BB:... veya 64 karakterlik SHA-256">

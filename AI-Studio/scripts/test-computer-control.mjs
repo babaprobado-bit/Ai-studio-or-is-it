@@ -39,9 +39,9 @@ test('explains expired pairing and blocked origins',()=>{
  assert.match(describePocketPcError(new Error('PocketPC HTTP 401: Device authorization is not valid')),/yeniden eşleştir/);
  assert.match(describePocketPcError(new Error('PocketPC HTTP 403: AI Studio origin is not allowed')),/izin listesinde/);
 });
-test('explains outdated endpoint and HopToDesk server failures',()=>{
+test('explains outdated endpoint and control-engine server failures',()=>{
  assert.match(describePocketPcError(new Error('PocketPC HTTP 404')),/güncel sürüm/);
- assert.match(describePocketPcError(new Error('PocketPC HTTP 500: Request failed safely')),/HopToDesk bağlantısını/);
+ assert.match(describePocketPcError(new Error('PocketPC HTTP 500: Request failed safely')),/Windows Skydive\/HopToDesk bağlantısını/);
 });
 test('preserves actionable validation messages',()=>{
  assert.equal(describePocketPcError(new Error('Önce PocketPC lobisine bağlan.')),'Önce PocketPC lobisine bağlan.');
@@ -182,4 +182,18 @@ test('rejects invalid fingerprints, non-six-digit codes, and oversized QR values
  }
  assert.throws(()=>parsePocketPcLobbyQr('x'.repeat(1025)));
  assert.throws(()=>parsePocketPcLobbyQr(''));
+});
+
+
+test('AI Studio offers Windows Skydive by default and uses the shared provider API',()=>{
+ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+ const html=readFileSync(resolve(root,'index.html'),'utf8');
+ const source=readFileSync(resolve(root,'src/computer-control.js'),'utf8');
+ assert.match(html,/<select class="input" id="pcProvider"/);
+ assert.match(html,/<option value="skydive" selected>Windows Skydive<\/option>/);
+ assert.match(html,/<option value="hoptodesk">HopToDesk<\/option>/);
+ assert.match(source,/request\('\/api\/connect',\{method:'POST',body:\{provider\}\}\)/);
+ assert.match(source,/session\.connection\?\.connected/);
+ assert.match(source,/Android, Windows içindeki yerel MCP sunucusunu başlatmaz/);
+ assert.doesNotMatch(source,/request\('\/api\/connect\/hoptodesk'/);
 });

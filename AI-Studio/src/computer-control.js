@@ -13,7 +13,7 @@ function readSessionToken(){try{return sessionStorage.getItem(SESSION_TOKEN_KEY)
 function writeSessionToken(value){try{sessionStorage.setItem(SESSION_TOKEN_KEY,value);}catch{}}
 function clearSessionToken(){try{sessionStorage.removeItem(SESSION_TOKEN_KEY);}catch{}}
 const DEFAULT_ENDPOINT = 'http://127.0.0.1:8788';
-const TOOL_LABELS = {mouse_move:'Fareci taşı',mouse_drag:'Fareyle sürükle',mouse_click:'Tıkla',type_text:'Metin yaz',key_press:'Tuşa bas'};
+const TOOL_LABELS = {mouse_move:'Fareci taşı',mouse_drag:'Fareyle sürükle',mouse_click:'Tıkla',type_text:'Metin yaz',key_press:'Tuşa bas',activate_window:'Pencereyi etkinleştir',click_accessibility_control:'Erişilebilirlik kontrolüne tıkla'};
 
 function localEndpoint(value) {
   const url = new URL(value || DEFAULT_ENDPOINT);
@@ -44,6 +44,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   if (!root) return;
   const $ = id => root.querySelector('#'+id);
   const endpointInput=$('pcEndpoint'),pairCodeInput=$('pcPairCode'),statusNode=$('pcStatus');
+  const providerSelect=$('pcProvider');
   const fingerprintInput=$('pcFingerprint'),nativeFields=$('pcNativeFields');
   const connectionNode=$('pcConnection'),windowsNode=$('pcWindows'),screenshotNode=$('pcScreenshot');
   const proposalPanel=$('pcProposalPanel'),proposalTitle=$('pcProposalTitle'),proposalArgs=$('pcProposalArgs');
@@ -88,10 +89,12 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     endpointInput.value=savedTarget?.address||'';
     if(fingerprintInput)fingerprintInput.value=savedTarget?.fingerprint||'';
     nativeFields?.classList.remove('hidden');
+    if(providerSelect)providerSelect.disabled=true;
   }else{
     endpointInput.readOnly=true;
     endpointInput.value=DEFAULT_ENDPOINT;
     nativeFields?.classList.add('hidden');
+    if(providerSelect)providerSelect.disabled=false;
   }
 
   function mountAuditPanel(){
@@ -132,6 +135,14 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     root.append(panel);
     auditList=list;
     clearAuditButton=clear;
+  }
+  if(providerSelect){
+    providerSelect.value='skydive';
+    providerSelect.disabled=nativeApp;
+    providerSelect.addEventListener('change',()=>{
+      if(nativeApp)return;
+      setStatus(providerName(selectedProvider())+' seçildi. Bağlantıyı kurmak için PocketPC’yi bağla düğmesine bas.','info');
+    });
   }
   mountAuditPanel();
 
@@ -218,6 +229,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       const button=$(id);if(button)button.disabled=value||(id==='pcExecute'&&proposal?.status!=='approved')||
         ((id==='pcApprove'||id==='pcDeny')&&proposal?.status!=='pending');
     }
+    if(providerSelect)providerSelect.disabled=value||nativeApp;
     renderAutonomyControls();
   }
   function apiUrl(path){return localEndpoint(endpointInput.value)+path;}
@@ -259,10 +271,24 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     executeButton.disabled=busy||proposal.status!=='approved';
     denyButton.disabled=busy||proposal.status!=='pending';
   }
+  function selectedProvider(){
+    return providerSelect?.value === 'hoptodesk' ? 'hoptodesk' : 'skydive';
+  }
+  function providerName(id){
+    return id === 'hoptodesk' ? 'HopToDesk' : 'Windows Skydive';
+  }
   function showConnection(session){
     const state=session?.connection;
-    connectionNode.textContent=state?.connected?'AI Studio eşleşti · HopToDesk bağlı · '+(state.tools||[]).length+' araç':'AI Studio eşleşti · HopToDesk bağlantısı bekleniyor';
+    const provider=state?.provider || selectedProvider();
+    if(providerSelect&&state?.provider&&['skydive','hoptodesk'].includes(state.provider)){
+      providerSelect.value=state.provider;
+    }
+    const engine=providerName(provider);
+    connectionNode.textContent=state?.connected
+      ? 'AI Studio eşleşti · '+engine+' bağlı · '+(state.tools||[]).length+' araç'
+      : 'AI Studio eşleşti · '+engine+' bağlantısı bekleniyor';
     connectionNode.dataset.connected=String(Boolean(state?.connected));
+    connectionNode.dataset.provider=provider;
     return Boolean(state?.connected);
   }
   async function refreshComputer({includeWindows=true}={}){
@@ -284,14 +310,14 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
 
     if(screenResult.status!=='fulfilled'){
       const screenError=screenResult.reason;
-      clearScreenshot('Ekran görüntüsü alınamadı. PocketPC ekran paylaşım iznini ve HopToDesk bağlantısını kontrol et.');
+      clearScreenshot('Ekran görüntüsü alınamadı. Windows ekran paylaşım iznini ve seçili kontrol motorunun bağlantısını kontrol et.');
       addAudit('Ekran görüntüsü','Alınamadı',describePocketPcError(screenError),'error');
       throw screenError;
     }
     const screen=screenResult.value;
     if(!screen?.image){
       clearScreenshot('PocketPC bağlı ancak ekran görüntüsü verisi gelmedi. Windows ekran paylaşım iznini kontrol et.');
-      throw new Error('Ekran görüntüsü alınamadı; HopToDesk ekran iznini kontrol et.');
+      throw new Error('Ekran görüntüsü alınamadı; Windows masaüstü ekran paylaşım iznini ve seçili kontrol motorunu kontrol et.');
     }
     const dimensions=await displayScreenshot(screen.image);
     addAudit('Ekran görüntüsü','Ekranda gösteriliyor',dimensions.width+' × '+dimensions.height,'success');
@@ -432,16 +458,33 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
     }
     const session=await request('/api/session');
     if(session?.automation?.active&&session.automation.sessionId){
-        await request('/api/automation/stop',{method:'POST',body:{sessionId:session.automation.sessionId}});
+      await request('/api/automation/stop',{method:'POST',body:{sessionId:session.automation.sessionId}});
+    }
+
+    let connected;
+    let provider;
+    if(nativeApp){
+      // Android talks to the authenticated Windows bridge only. The MCP
+      // engine itself must already be running locally on the Windows host.
+      if(!session.connection?.connected){
+        throw new Error('Önce Windows PocketPC panelinden kontrol motorunu açıp bağlan. Android, Windows içindeki yerel MCP sunucusunu başlatmaz.');
       }
-    showConnection(session);
-    const connected=await request('/api/connect/hoptodesk',{method:'POST'});
-    const hoptodeskConnected=showConnection({connection:connected.connection||connected});
-    addAudit('Bilgisayar bağlantısı','Eşleşti','AI Studio bilgisayar kontrol köprüsüne bağlandı.','success');
-    if(hoptodeskConnected)addAudit('HopToDesk','Bağlı','Masaüstü araçları kullanılabilir.','success');
-    else addAudit('HopToDesk','Bağlantı bekleniyor','Bilgisayar bağlantısı kuruldu; ekran ve fare/klavye işlemleri için HopToDesk bağlantısını kontrol et.','warning');
-    setStatus('AI Studio bilgisayar kontrol bağlantısına bağlandı. Normal mod onaylıdır; PocketPC Live ayrı eylem onayı beklemez.',hoptodeskConnected?'success':'warning');
-    await logActivity('PocketPC AI Studio bağlantısı','Bağlandı','AI Studio Windows yerel kontrol köprüsüne eşleşti.');
+      provider=session.connection.provider || 'skydive';
+      if(providerSelect)providerSelect.value=provider;
+      connected={connection:session.connection};
+    }else{
+      provider=selectedProvider();
+      connected=await request('/api/connect',{method:'POST',body:{provider}});
+    }
+
+    const connection=connected.connection||connected;
+    const engine=providerName(connection.provider||provider);
+    const engineConnected=showConnection({connection});
+    addAudit('Bilgisayar bağlantısı','Eşleşti','AI Studio bilgisayar kontrol köprüsüne '+engine+' motoruyla bağlandı.','success');
+    if(engineConnected)addAudit(engine,'Bağlı','Masaüstü araçları kullanılabilir.','success');
+    else addAudit(engine,'Bağlantı bekleniyor','Windows kontrol motoru henüz hazır değil.','warning');
+    setStatus('AI Studio bilgisayar kontrol bağlantısına bağlandı · '+engine+'. Normal mod onaylıdır; PocketPC Live ayrı eylem onayı beklemez.',engineConnected?'success':'warning');
+    await logActivity('PocketPC AI Studio bağlantısı','Bağlandı','AI Studio Windows yerel kontrol köprüsüne '+engine+' ile eşleşti.');
     await refreshComputer();
   }
   async function unpair(){
