@@ -574,7 +574,7 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       addAudit('AgentShield','İzin verildi','Görev güvenlik kontrolünden geçti.','success');
     }
     const providerId=getProviderId();
-    const {screen}=await refreshComputer({includeWindows:!autonomousActive});
+    const {screen}=await refreshComputer({includeWindows:!autonomousActive||providerSelect?.value==='skydive'});
     if(!screen.image)throw new Error('Ekran görüntüsü alınamadı; HopToDesk ekran iznini kontrol et.');
     const prompt=[
       'Sen AI Studio içindeki bağımsız bilgisayar kontrol ajanısın. Bu panel PocketPC ürününden ayrıdır; yalnızca kullanıcının eşleştirdiği masaüstünde izinli GUI eylemleri önerirsin.',

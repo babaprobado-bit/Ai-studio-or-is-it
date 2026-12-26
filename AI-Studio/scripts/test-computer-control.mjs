@@ -265,3 +265,8 @@ test('AI computer-control AX references expire on task changes and after fifteen
  assert.match(source,/accessibilityContextTask=task/);
  assert.match(source,/accessibilityContextAt=Date\.now\(\)/);
 });
+
+test('Skydive refreshes current window references on every autonomous step',()=>{
+ const source=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../src/computer-control.js'),'utf8');
+ assert.match(source,/includeWindows:!autonomousActive\|\|providerSelect\?\.value==='skydive'/);
+});
