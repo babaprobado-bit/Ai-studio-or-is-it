@@ -146,9 +146,29 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   if(providerSelect){
     providerSelect.value='skydive';
     providerSelect.disabled=nativeApp;
-    providerSelect.addEventListener('change',()=>{
+    providerSelect.addEventListener('change',async()=>{
       if(nativeApp)return;
-      setStatus(providerName(selectedProvider())+' seçildi. Bağlantıyı kurmak için PocketPC’yi bağla düğmesine bas.','info');
+      accessibilityContext='';
+      if(!token){
+        setStatus(providerName(selectedProvider())+' seçildi. Bağlantıyı kurmak için PocketPC’yi bağla düğmesine bas.','info');
+        return;
+      }
+      setBusy(true);
+      try{
+        const result=await request('/api/connect',{method:'POST',body:{provider:selectedProvider()}});
+        const connection=result.connection||result;
+        if(!connection.connected)throw new Error(providerName(selectedProvider())+' bağlantısı kurulamadı.');
+        showConnection({connection});
+        await refreshComputer();
+        const engine=providerName(connection.provider||selectedProvider());
+        setStatus(engine+' bağlantısı değiştirildi; masaüstü görüntüsü yenilendi.','success');
+        addAudit('Bilgisayar kontrol motoru','Değiştirildi',engine+' yerel MCP bağlantısı etkin.','success');
+      }catch(error){
+        reportError('Kontrol motoru değiştirme',error);
+      }finally{
+        setBusy(false);
+        renderProposal();
+      }
     });
   }
   mountAuditPanel();
