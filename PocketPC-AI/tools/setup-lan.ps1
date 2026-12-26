@@ -122,7 +122,7 @@ try {
     try { $rng.GetBytes($randomBytes) } finally { $rng.Dispose() }
     $plainPassword = [Convert]::ToBase64String($randomBytes)
     $securePassword = ConvertTo-SecureString -String $plainPassword -AsPlainText -Force
-    Export-PfxCertificate -Cert $certificate -FilePath $pfxPath -Password $securePassword | Out-Null
+    Export-PfxCertificate -Cert $certificate -FilePath $pfxPath -Password $securePassword -Force | Out-Null
     $fingerprint = Get-Sha256Fingerprint $certificate
     $config = [ordered]@{
         version = 1

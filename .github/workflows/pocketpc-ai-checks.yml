@@ -141,6 +141,30 @@ jobs:
           $env:POCKETPC_DATA_DIR = $lanData
           & (Join-Path $env:GITHUB_WORKSPACE "PocketPC-AI\tools\setup-lan.ps1")
           if (-not (Test-Path (Join-Path $lanData "lan-config.json"))) { throw "LAN setup did not create lan-config.json." }
+          $configPath = Join-Path $lanData "lan-config.json"
+          $setupScript = Join-Path $env:GITHUB_WORKSPACE "PocketPC-AI\tools\setup-lan.ps1"
+          $initial = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+          $initialFingerprint = [string]$initial.fingerprint
+
+          # Simulate a damaged config while leaving the old PFX in place.
+          # The setup script must regenerate both files without prompting.
+          Set-Content -LiteralPath $configPath -Value "{invalid-json" -NoNewline -Encoding utf8
+          & $setupScript
+          $recovered = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+          if (-not $recovered.fingerprint -or $recovered.fingerprint -eq $initialFingerprint) {
+            throw "LAN setup did not rotate the certificate after invalid configuration."
+          }
+          if (-not (Test-Path -LiteralPath $recovered.pfxPath -PathType Leaf)) {
+            throw "LAN setup did not recreate the PFX after invalid configuration."
+          }
+
+          # A second run with a valid config must preserve the certificate.
+          $recoveredFingerprint = [string]$recovered.fingerprint
+          & $setupScript
+          $stable = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+          if ([string]$stable.fingerprint -ne $recoveredFingerprint) {
+            throw "Valid LAN setup is not idempotent; the certificate changed unexpectedly."
+          }
           "POCKETPC_LAN_SMOKE_DATA=$lanData" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Verify bundled Node can read secured LAN configuration
         shell: pwsh
