@@ -295,7 +295,6 @@ test('the local server routes authenticated Skydive AX observations through the 
 
   const axCalls = calls.filter((call) => call.name === 'AX');
   assert.deepEqual(axCalls.map((call) => call.args), [
-    { mode: 'apps' },
     { mode: 'observe', window_ref: 'w2', observe: 'tree' },
     { mode: 'find', window_ref: 'w2', query: { role: 'button', name_contains: 'Save' } }
   ]);
