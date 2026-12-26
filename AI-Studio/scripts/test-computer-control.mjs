@@ -1,4 +1,7 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {dirname,resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {describePocketPcError,parseComputerDecision,parsePocketPcLobbyQr,supportsComputerVisionModel} from '../src/computer-control-contract.js';
 
@@ -42,6 +45,17 @@ test('explains outdated endpoint and HopToDesk server failures',()=>{
 });
 test('preserves actionable validation messages',()=>{
  assert.equal(describePocketPcError(new Error('Önce PocketPC lobisine bağlan.')),'Önce PocketPC lobisine bağlan.');
+});
+
+test('native Android bridge allowlists the PocketPC Live lease lifecycle only',()=>{
+ const source=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../android-local-runtime/PocketPcNativePlugin.kt'),'utf8');
+ for(const path of ['/api/automation/start','/api/automation/renew','/api/automation/stop']) {
+  assert.match(source,new RegExp('"'+path.replaceAll('/','\\/')+'"'));
+ }
+ assert.match(source,/Only GET and POST are supported/);
+ assert.match(source,/path in fixed \|\|/);
+ assert.match(source,/\/api\/actions\/\[a-fA-F0-9-\]\{8,64\}\/\(approve\|deny\|execute\)/);
+ assert.doesNotMatch(source,/"\/api\/admin|"\/api\/shell|"\/api\/process/);
 });
 
 const QR_FINGERPRINT='AB'.repeat(32);
