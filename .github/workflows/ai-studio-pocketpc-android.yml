@@ -8,13 +8,6 @@ concurrency:
 
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/pocketpc-hybrid-foundation]
-    paths:
-      - ".github/workflows/ai-studio-pocketpc-android.yml"
-      - ".github/workflows/ai-studio-pocketpc-windows.yml"
-      - "AI-Studio/**"
-      - "PocketPC-AI/**"
 
 permissions:
   contents: read
