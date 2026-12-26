@@ -23,6 +23,45 @@ class ModelManagerTests(unittest.TestCase):
         self.assertEqual(models.ModelManager._download_progress(100, 100), 95)
         self.assertLessEqual(models.ModelManager._download_progress(1024 * 1024 * 100, 0), 90)
 
+    def test_download_capacity_enforces_model_limit_and_system_reserve(self):
+        name = "qwen2.5-0.5b-instruct-q4_k_m"
+        maximum = models.DOWNLOAD_LIMITS[name]
+        reserve = models.DISK_RESERVE_BYTES
+        self.assertEqual(
+            models.ModelManager.validate_download_capacity(name, maximum, maximum + reserve),
+            maximum,
+        )
+        with self.assertRaisesRegex(RuntimeError, "size limit"):
+            models.ModelManager.validate_download_capacity(name, maximum + 1, maximum * 3)
+        with self.assertRaisesRegex(RuntimeError, "128 MiB"):
+            models.ModelManager.validate_download_capacity(name, 1024, maximum)
+        with self.assertRaises(PermissionError):
+            models.ModelManager.validate_download_capacity("https://example.invalid/model.gguf", 1, maximum * 3)
+        with self.assertRaisesRegex(RuntimeError, "Content-Length"):
+            models.ModelManager.validate_download_capacity(name, -1, maximum * 3)
+
+    def test_download_worker_rejects_low_disk_space_before_creating_partial_file(self):
+        class FakeResponse:
+            headers = {"Content-Length": str(10 * 1024 * 1024)}
+            def __enter__(self):
+                return self
+            def __exit__(self, exc_type, exc, tb):
+                return False
+            def read(self, size=-1):
+                raise AssertionError("A low-space download must be rejected before reading bytes")
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            tasks = Mock()
+            manager = models.ModelManager(tasks, model_dir=root / "models")
+            tasks.claim.return_value = None
+            with patch.object(models, "urlopen", return_value=FakeResponse()), \\
+                 patch.object(models.shutil, "disk_usage", return_value=Mock(free=1024 * 1024)):
+                manager._download_worker("qwen2.5-0.5b-instruct-q4_k_m", "task-1")
+            tasks.finish.assert_called_once()
+            self.assertEqual(tasks.finish.call_args.args[1], "failed")
+            self.assertFalse((root / "models" / "qwen2.5-0.5b-instruct-q4_k_m.gguf.part").exists())
+
     def test_download_requires_explicit_confirmation(self):
         manager = models.ModelManager(Mock(), model_dir=tempfile.mkdtemp())
         with self.assertRaises(PermissionError):

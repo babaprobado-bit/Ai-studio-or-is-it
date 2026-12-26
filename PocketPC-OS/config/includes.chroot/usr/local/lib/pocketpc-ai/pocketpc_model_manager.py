@@ -16,6 +16,13 @@ LLAMA_HOST = "127.0.0.1"
 LLAMA_PORT = 8766
 
 # Fixed upstream revisions and SHA-256 values. User input never supplies a URL.
+# Hard ceilings prevent a mirror/CDN error from exhausting the live system disk.
+DOWNLOAD_LIMITS = {
+    "qwen2.5-0.5b-instruct-q4_k_m": 600 * 1024 * 1024,
+    "qwen2.5-1.5b-instruct-q4_k_m": 1400 * 1024 * 1024,
+}
+DISK_RESERVE_BYTES = 128 * 1024 * 1024
+
 MODEL_CATALOG = {
     "qwen2.5-0.5b-instruct-q4_k_m": {
         "name": "Qwen 2.5 Instruct · 0.5B Q4_K_M",
@@ -91,6 +98,23 @@ class ModelManager:
         return task
 
     @staticmethod
+    def validate_download_capacity(name, expected_bytes, free_bytes):
+        """Reject oversized downloads and preserve room for the running OS."""
+        maximum = DOWNLOAD_LIMITS.get(name)
+        if maximum is None:
+            raise PermissionError("Model is not in the bounded download catalog")
+        if isinstance(expected_bytes, bool) or not isinstance(expected_bytes, int) or expected_bytes < 0:
+            raise RuntimeError("Model download returned an invalid Content-Length")
+        if expected_bytes > maximum:
+            raise RuntimeError("Model download exceeds its per-model size limit")
+        if isinstance(free_bytes, bool) or not isinstance(free_bytes, int) or free_bytes < 0:
+            raise RuntimeError("Could not determine free model-storage space")
+        required = expected_bytes if expected_bytes > 0 else maximum
+        if free_bytes < required + DISK_RESERVE_BYTES:
+            raise RuntimeError("Not enough free disk space; PocketPC reserves 128 MiB for system operation")
+        return required
+
+    @staticmethod
     def _download_progress(received, expected):
         """Return honest progress; reserve the final 5% for validation."""
         try:
@@ -113,25 +137,36 @@ class ModelManager:
             digest = hashlib.sha256()
             request = Request(item["url"], headers={"User-Agent": "PocketPC-OS/0.2", "Accept": "application/octet-stream"})
             received = 0
-            with urlopen(request, timeout=60) as response, part.open("wb") as output:
+            maximum = DOWNLOAD_LIMITS[name]
+            with urlopen(request, timeout=60) as response:
                 try:
                     expected = int(response.headers.get("Content-Length", "0") or 0)
                 except (TypeError, ValueError):
-                    expected = 0
-                while True:
-                    chunk = response.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    output.write(chunk)
-                    digest.update(chunk)
-                    received += len(chunk)
-                    self.tasks.progress(
-                        task_id,
-                        self._download_progress(received, expected),
-                        "Downloaded " + str(received // (1024 * 1024)) + " MB"
-                    )
-                output.flush()
-                os.fsync(output.fileno())
+                    raise RuntimeError("Model download returned an invalid Content-Length")
+                self.validate_download_capacity(
+                    name, expected, shutil.disk_usage(self.model_dir).free
+                )
+                with part.open("wb") as output:
+                    while True:
+                        chunk = response.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        if received + len(chunk) > maximum:
+                            raise RuntimeError("Model download exceeded its per-model size limit")
+                        if shutil.disk_usage(self.model_dir).free < len(chunk) + DISK_RESERVE_BYTES:
+                            raise RuntimeError("Free disk space fell below the PocketPC system reserve")
+                        output.write(chunk)
+                        digest.update(chunk)
+                        received += len(chunk)
+                        self.tasks.progress(
+                            task_id,
+                            self._download_progress(received, expected),
+                            "Downloaded " + str(received // (1024 * 1024)) + " MB"
+                        )
+                    output.flush()
+                    os.fsync(output.fileno())
+            if expected and received != expected:
+                raise RuntimeError("Model download ended before Content-Length was reached")
             self.tasks.progress(
                 task_id, 95, "Download complete; verifying SHA-256 and GGUF signature"
             )
