@@ -62,7 +62,7 @@ Initial recommendation: evaluate a Debian-based x86_64 image for desktop hardwar
 
 Responsibilities:
 - Kernel, firmware, graphics, audio, Wi-Fi, Bluetooth, storage, power, and boot configuration.
-- Persistent user-data partition.
+- Optional Live-session persistence through a separately prepared data volume; this does not replace a disk installer.
 - Recovery image and rollback strategy before public installation.
 - Hardware detection and a fallback desktop when AI services are unavailable.
 
@@ -166,7 +166,8 @@ Migration rules:
 - Do not claim physical-device compatibility yet.
 
 ### P2 — Persistent installation
-- Add installer, disk layout, user creation, persistence, recovery, and update/rollback.
+- [x] Add opt-in Live persistence entries for BIOS and UEFI, without automatic disk changes.
+- Add installer, disk layout, user creation, installed-system persistence, recovery, and update/rollback.
 - Validate BIOS and UEFI installation in disposable virtual disks.
 - Test real hardware before publishing a supported-device list.
 

@@ -197,6 +197,8 @@ template.write_text("\n".join(lines) + "\n", encoding="utf-8")
 print("Normal Live is the sole default entry; five-second auto-boot is enabled.")
 PY
 
+python3 "$ROOT_DIR/scripts/configure-live-boot-menu.py" "$LIVE_CFG_TEMPLATE"
+
 python3 - "$ISOLINUX_CONFIG_DIR/bootlogo" <<'PY'
 from pathlib import Path
 import sys

@@ -46,6 +46,48 @@ mcopy -i "$EFI_IMAGE" ::/EFI/BOOT/BOOTX64.EFI "$TMP_DIR/BOOTX64.EFI" >/dev/null 
 }
 echo "Found x86_64 UEFI fallback executable in the EFI System Partition."
 
+UEFI_GRUB_CFG="$TMP_DIR/uefi-grub.cfg"
+mcopy -i "$EFI_IMAGE" ::/EFI/BOOT/grub.cfg "$UEFI_GRUB_CFG" >/dev/null 2>&1 || {
+  echo "The EFI System Partition is missing EFI/BOOT/grub.cfg" >&2
+  exit 1
+}
+python3 - "$UEFI_GRUB_CFG" <<'PY'
+from pathlib import Path
+import sys
+
+config = Path(sys.argv[1]).read_text(encoding="utf-8")
+required_entries = (
+    "menuentry 'PocketPC OS (Live)'",
+    "menuentry 'PocketPC OS (Persistent Live)'",
+)
+for entry in required_entries:
+    if entry not in config:
+        raise SystemExit(f"UEFI GRUB menu is missing: {entry}")
+lines = config.splitlines()
+sections = []
+current = None
+for line in lines:
+    stripped = line.strip()
+    if stripped.startswith("menuentry "):
+        current = [stripped]
+        sections.append(current)
+    elif current is not None:
+        current.append(stripped)
+if len(sections) < 2:
+    raise SystemExit("UEFI GRUB menu must contain normal and persistent entries")
+normal, persistent = sections[:2]
+normal_linux = next((line for line in normal if line.startswith("linux ")), "")
+persistent_linux = next((line for line in persistent if line.startswith("linux ")), "")
+if "persistence" in normal_linux.split():
+    raise SystemExit("UEFI normal Live entry must remain non-persistent")
+persistent_args = set(persistent_linux.split())
+if not {"persistence", "persistence-label=persistence"}.issubset(persistent_args):
+    raise SystemExit("UEFI persistent Live entry is missing live-boot persistence arguments")
+if "set default=0" not in config or "set timeout=5" not in config:
+    raise SystemExit("UEFI GRUB must show the menu and default to normal Live")
+print("UEFI menu contains normal and opt-in persistent Live entries.")
+PY
+
 # Extract the actual boot folder so these checks verify ISO contents.
 xorriso -osirrox on -indev "$ISO" -extract /isolinux "$TMP_DIR/isolinux" >/dev/null 2>&1 || {
   echo "Could not extract /isolinux from the ISO for validation" >&2
@@ -87,16 +129,38 @@ for position, (start, label) in enumerate(labels):
     sections.append((label, lines[start:end]))
 
 normal = next((body for label, body in sections
-               if label.startswith("live-") and "failsafe" not in label), None)
+               if label == "live-@FLAVOUR@"), None)
+persistent = next((body for label, body in sections
+                   if label == "live-pocketpc-persistent"), None)
 failsafe = next((body for label, body in sections
                  if label.startswith("live-") and "failsafe" in label), None)
-if normal is None or failsafe is None:
-    raise SystemExit("Expected normal Live and failsafe entries in generated menu")
+if normal is None or persistent is None or failsafe is None:
+    raise SystemExit("Expected normal, persistent, and failsafe Live entries in generated menu")
 if not any(line.strip().lower() == "menu default" for line in normal):
     raise SystemExit("Normal Live entry is not marked as the default")
-if any(line.strip().lower() == "menu default" for line in failsafe):
-    raise SystemExit("Failsafe entry must not be the default")
-print("Normal Live is the only default entry; failsafe remains optional.")
+if any(line.strip().lower() == "menu default" for body in (persistent, failsafe)
+       for line in body):
+    raise SystemExit("Persistent and failsafe entries must not be defaults")
+persistent_append = [
+    line.strip().split(None, 1)[1]
+    for line in persistent
+    if line.strip().lower().startswith("append ")
+]
+if len(persistent_append) != 1:
+    raise SystemExit("Persistent Live entry must contain exactly one append directive")
+persistent_args = set(persistent_append[0].split())
+if not {"persistence", "persistence-label=persistence"}.issubset(persistent_args):
+    raise SystemExit("Persistent Live entry is missing the live-boot persistence arguments")
+normal_append = [
+    line.strip().split(None, 1)[1]
+    for line in normal
+    if line.strip().lower().startswith("append ")
+]
+if any("persistence" in value.split() or
+       any(arg.startswith("persistence-label=") for arg in value.split())
+       for value in normal_append):
+    raise SystemExit("Normal Live entry must remain non-persistent")
+print("Normal Live remains the default; persistent Live and failsafe are opt-in.")
 PY
 
 

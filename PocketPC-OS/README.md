@@ -33,6 +33,18 @@ Validate BIOS/UEFI boot records and the actual live SquashFS payload:
 sudo bash ./scripts/validate-iso.sh dist/PocketPC-OS-dev-amd64.iso
 ```
 
+## Optional live persistence
+
+The BIOS and UEFI boot menus provide two choices. **PocketPC OS (Live)** remains the five-second default and uses the normal temporary live session. **PocketPC OS (Persistent Live)** is an explicit opt-in mode that passes live-boot's `persistence` and `persistence-label=persistence` arguments.
+
+Persistent mode requires a separate, prepared data volume with the filesystem label `persistence` and a `persistence.conf` file at the volume root containing:
+
+```text
+/ union
+```
+
+This stores the live system's writable changes on that volume across restarts. It does not install PocketPC OS to a disk and does not repartition or format anything automatically. Use a dedicated spare data volume, not a drive containing files you need. This initial persistence mode is unencrypted; only use non-sensitive test data until encrypted persistence is implemented.
+
 ## Optional QEMU checks
 
 Routine OS commits build the ISO and validate its structure and critical runtime payload. They do not automatically start a virtual machine.
