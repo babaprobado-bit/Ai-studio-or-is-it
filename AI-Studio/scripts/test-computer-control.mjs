@@ -257,3 +257,11 @@ test('AI Studio scans Skydive AX output with AgentShield before model reuse',()=
  assert.match(source,/scanPrompt\(accessibilityContext,'computer-control-ax'\)/);
  assert.match(source,/AX metni AI modeline gönderilmedi/);
 });
+
+test('AI computer-control AX references expire on task changes and after fifteen seconds',()=>{
+ const source=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../src/computer-control.js'),'utf8');
+ assert.match(source,/task!==accessibilityContextTask/);
+ assert.match(source,/Date\.now\(\)-accessibilityContextAt>15000/);
+ assert.match(source,/accessibilityContextTask=task/);
+ assert.match(source,/accessibilityContextAt=Date\.now\(\)/);
+});

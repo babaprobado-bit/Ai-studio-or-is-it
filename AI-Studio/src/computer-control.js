@@ -55,6 +55,8 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   let token='',proposal=null,busy=false;
   let livePreviewTimer=null,livePreviewInFlight=false;
   let accessibilityContext='';
+  let accessibilityContextTask='';
+  let accessibilityContextAt=0;
   let lastWindowsSnapshot='';
   let autonomousActive=false,autonomousLoopRunning=false,autonomousSteps=0,autonomousRenewTimer=null;
   let autonomousTaskApproved=false,autonomousTaskText='',autonomousSessionId='';
@@ -556,6 +558,14 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
   async function proposeNextAction(){
     const task=String(autonomousActive&&autonomousTaskText?autonomousTaskText:taskInput.value||'').trim();
     if(!task)throw new Error('Önce bilgisayarda yapılacak görevi yaz.');
+    if(accessibilityContext && (
+      task!==accessibilityContextTask ||
+      Date.now()-accessibilityContextAt>15000
+    )){
+      accessibilityContext='';
+      accessibilityContextTask='';
+      accessibilityContextAt=0;
+    }
     if(!token)throw new Error('Önce bilgisayar kontrol bağlantısına bağlan.');
     requireComputerPermission('screen');
     if(!autonomousTaskApproved){
@@ -613,8 +623,12 @@ export async function mountComputerControl({root,callProvider,getProviderId,getS
       if(!accessibilityContext)throw new Error('Windows Skydive AX gözleminden okunabilir sonuç gelmedi.');
       if(!scanPrompt(accessibilityContext,'computer-control-ax')){
         accessibilityContext='';
+        accessibilityContextTask='';
+        accessibilityContextAt=0;
         throw new Error('AgentShield Windows Skydive erişilebilirlik içeriğini güvenli bulmadı; AX metni AI modeline gönderilmedi.');
       }
+      accessibilityContextTask=task;
+      accessibilityContextAt=Date.now();
       const label=TOOL_LABELS[decision.action.tool]||decision.action.tool;
       addAudit('Windows Skydive AX','Salt-okunur gözlem',label+' · '+accessibilityContext.slice(0,350),'success');
       setStatus(label+' tamamlandı. Yeni AX bilgisi sonraki AI adımına eklendi.','success');
