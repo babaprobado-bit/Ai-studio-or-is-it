@@ -11,7 +11,7 @@ Android and Web clients control a user-authorized Windows Agent. AI Studio may l
 - Explicit LAN mode starts an HTTPS listener on the local network only when the user runs the Windows certificate setup script and starts the service with the LAN command.
 - Provides Windows Skydive and HopToDesk MCP adapters behind one PocketPC control interface.
 - Windows Skydive is packaged as a pinned v0.2.3 MIT-licensed executable. PocketPC reads its local discovery YAML and bearer token, validates the endpoint as loopback HTTP, and uses JSON-RPC 2.0.
-- Maps Skydive screenshot, AX app listing, mouse and keyboard calls into PocketPC's narrow allowlist. DOM/browser extension, clipboard, process launch and shell tools are not exposed.
+- Maps Skydive screenshot, AX app listing/tree observation/control search, and narrowly scoped window activation/control clicks into PocketPC's allowlist, alongside mouse and keyboard input. DOM/browser extension, clipboard, arbitrary AX action batches, process launch and shell tools are not exposed.
 - Skydive's screenshot-before-input and foreground-window checks remain active. PocketPC's own lease and action validation are applied before each autonomous input.
 - The launcher starts only the fixed, bundled Windows Skydive executable from the Windows-local panel.
 
@@ -62,7 +62,7 @@ Android and Web clients control a user-authorized Windows Agent. AI Studio may l
 
 | Provider | Strength adopted | Integration status |
 |---|---|---|
-| Windows Skydive | Windows UI Automation, screen capture, mouse and keyboard with focus guards | Bundled v0.2.3 local HTTP MCP adapter; live control uses PocketPC's expiring lease |
+| Windows Skydive | Windows Accessibility (AX), named control lookup/activation/click, screen capture, mouse and keyboard with focus guards | Bundled v0.2.3 local HTTP MCP adapter; AX writes and live input use PocketPC's expiring lease |
 | HopToDesk | Android/Windows/web coverage, direct remote desktop, local MCP tool interface | Optional local MCP adapter retained |
 | RustDesk | P2P and self-hostable relay/rendezvous design | Evaluation only |
 | MeshCentral | Browser-first device management and fleet view | Evaluation only |
@@ -78,7 +78,7 @@ No upstream implementation source is copied. The standalone Skydive executable i
 4. QR pairing and device-management screen with revoke controls.
 5. Provider adapters for selected external engines.
 6. File transfer and clipboard, each with independent permission scopes.
-7. AI task planner that produces an action plan and pauses for approval before each change.
+7. AI task planner that generates bounded GUI actions inside a user-started, expiring live-control lease, with AgentShield enforcing the allowlist and action budget.
 8. Optional AI Studio connector using a documented API and separate credentials.
 
 ## Non-negotiable security gates

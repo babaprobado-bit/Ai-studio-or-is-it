@@ -7,7 +7,7 @@ PocketPC AI is a separate Android + Web + Windows product for controlling a Wind
 - Responsive remote-session web interface.
 - Windows-local Node.js service, loopback-only by default.
 - Windows Skydive v0.2.3 MCP adapter (bundled MIT-licensed Windows executable) plus the existing HopToDesk adapter.
-- Narrow screen/window and mouse/keyboard tool allowlist.
+- Narrow Windows AX, screenshot, window, mouse and keyboard tool allowlist.
 - Review/approval flow when live control is off, plus an explicit time-limited live-control lease when the user starts direct input.
 - Write-action approvals are bound to the device that requested them; the Windows local user retains administrative approval access.
 - Opt-in HTTPS LAN mode with a generated local TLS certificate.
@@ -34,7 +34,7 @@ See windows/README.md for the desktop package layout and first-run flow.
 4. Refresh the desktop screenshot. Skydive requires a current screenshot before it accepts mouse or keyboard input.
 5. Use **Start live control** for a time-limited direct-input session, or leave it off to keep the normal per-action review flow. Stop the live session when finished; Skydive's own Escape/Stop control remains available.
 
-PocketPC refuses non-loopback Skydive URLs because Skydive's MCP listener uses plain HTTP. The bearer token is sent only to the same Windows PC. PocketPC does not expose Skydive's browser DOM or clipboard tools.
+PocketPC refuses non-loopback Skydive URLs because Skydive's MCP listener uses plain HTTP. The bearer token is sent only to the same Windows PC. PocketPC exposes AX window-tree observation, role/name lookup, and bounded window activation/control clicks. Arbitrary AX action batches, Skydive's browser DOM and clipboard tools remain unavailable.
 
 ## Windows setup
 
