@@ -28,6 +28,18 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Download and verify pinned Windows Skydive v0.2.3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $url = "https://github.com/DollarAkshay/Windows-Skydive/releases/download/v0.2.3/Windows-Skydive.exe"
+          $path = Join-Path $env:RUNNER_TEMP "Windows-Skydive.exe"
+          Invoke-WebRequest -Uri $url -OutFile $path
+          $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = "27d7cb33d4289cbe9a891cc3bbdabbc1dfc54a1e7d11b567ee499e10b3198864"
+          if ($actual -ne $expected) { throw "Windows Skydive v0.2.3 checksum mismatch." }
+          "Verified Windows Skydive v0.2.3 SHA-256: $actual"
+          "POCKETPC_SKYDIVE_EXE=$path" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Install PocketPC production dependencies
         working-directory: PocketPC-AI
         shell: pwsh
@@ -94,6 +106,15 @@ jobs:
             $source = Join-Path $sourceRoot $name
             if (Test-Path $source) { Copy-Item -LiteralPath $source -Destination $packageRoot -Force }
           }
+          $skydiveRoot = Join-Path $packageRoot "third-party\Windows-Skydive"
+          New-Item -ItemType Directory -Path $skydiveRoot -Force | Out-Null
+          Copy-Item -LiteralPath $env:POCKETPC_SKYDIVE_EXE -Destination (Join-Path $skydiveRoot "Windows-Skydive.exe") -Force
+          $skydiveLicense = Join-Path $sourceRoot "third-party\Windows-Skydive-LICENSE.txt"
+          if (-not (Test-Path $skydiveLicense)) { throw "Windows Skydive MIT license text is missing." }
+          Copy-Item -LiteralPath $skydiveLicense -Destination (Join-Path $skydiveRoot "LICENSE.txt") -Force
+          $bundledSkydive = Join-Path $skydiveRoot "Windows-Skydive.exe"
+          $bundledHash = (Get-FileHash -LiteralPath $bundledSkydive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($bundledHash -ne "27d7cb33d4289cbe9a891cc3bbdabbc1dfc54a1e7d11b567ee499e10b3198864") { throw "Bundled Windows Skydive checksum mismatch." }
           $nodeVersion = (node -p "process.versions.node").Trim()
           if (-not $nodeVersion.StartsWith("22.")) { throw "Unexpected Node.js version: $nodeVersion" }
           $archiveName = "node-v$nodeVersion-win-x64.zip"
@@ -106,9 +127,10 @@ jobs:
           Copy-Item -LiteralPath (Join-Path $nodeRoot "node.exe") -Destination (Join-Path $runtimeRoot "node.exe") -Force
           Copy-Item -LiteralPath (Join-Path $nodeRoot "LICENSE") -Destination (Join-Path $runtimeRoot "NODE-LICENSE.txt") -Force
           Copy-Item -LiteralPath (Join-Path $sourceRoot "windows\README.md") -Destination (Join-Path $publishRoot "README-Windows.txt") -Force
-          @("PocketPC Windows + AI Studio package", "Commit: $env:GITHUB_SHA", "Architecture: win-x64", "Node.js: $nodeVersion", "AI Studio: embedded standalone + integrated modes", "", "Run: PocketPC Server.exe") | Set-Content -LiteralPath (Join-Path $publishRoot "BUILD-INFO.txt") -Encoding utf8
+          @("PocketPC Windows + AI Studio package", "Commit: $env:GITHUB_SHA", "Architecture: win-x64", "Node.js: $nodeVersion", "AI Studio: embedded standalone + integrated modes", "Windows Skydive: v0.2.3 (MIT, SHA-256 verified)", "", "Run: PocketPC Server.exe") | Set-Content -LiteralPath (Join-Path $publishRoot "BUILD-INFO.txt") -Encoding utf8
           if (-not (Test-Path (Join-Path $studioRoot "dist\index.html"))) { throw "AI Studio web app missing from Windows package." }
           if (-not (Test-Path (Join-Path $packageRoot "src\server.mjs"))) { throw "PocketPC server entry point missing." }
+          if (-not (Test-Path (Join-Path $packageRoot "third-party\Windows-Skydive\Windows-Skydive.exe"))) { throw "Windows Skydive binary missing from package." }
           if (-not (Test-Path (Join-Path $packageRoot "node_modules\ws"))) { throw "Node production dependencies missing." }
       - name: Prepare Windows LAN certificate for runtime smoke test
         shell: pwsh

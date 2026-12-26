@@ -6,9 +6,9 @@ PocketPC AI is a separate Android + Web + Windows product for controlling a Wind
 
 - Responsive remote-session web interface.
 - Windows-local Node.js service, loopback-only by default.
-- HopToDesk MCP adapter for the local Windows control bridge.
+- Windows Skydive v0.2.3 MCP adapter (bundled MIT-licensed Windows executable) plus the existing HopToDesk adapter.
 - Narrow screen/window and mouse/keyboard tool allowlist.
-- Explicit review, approval, cancellation, expiry, and single-use execution for every write action.
+- Review/approval flow when live control is off, plus an explicit time-limited live-control lease when the user starts direct input.
 - Write-action approvals are bound to the device that requested them; the Windows local user retains administrative approval access.
 - Opt-in HTTPS LAN mode with a generated local TLS certificate.
 - One-time pairing code, per-device random bearer tokens, hashed token storage, rate limiting, self-revocation, and Windows-local device revocation.
@@ -25,9 +25,20 @@ A native WPF desktop shell is in the windows/PocketPCAI.Windows project. It embe
 
 See windows/README.md for the desktop package layout and first-run flow.
 
+
+## Windows Skydive control engine
+
+1. In the PocketPC Windows panel, choose **Windows Skydive** and click **Open Skydive**.
+2. In Skydive, set **Settings → Network → Listen on → This PC only (127.0.0.1)**, then click **Start server**.
+3. Return to PocketPC and click **Connect**. PocketPC reads Skydive's local windows_gui.yaml and bearer-token files from %LOCALAPPDATA%\GUI-Owl-MCP.
+4. Refresh the desktop screenshot. Skydive requires a current screenshot before it accepts mouse or keyboard input.
+5. Use **Start live control** for a time-limited direct-input session, or leave it off to keep the normal per-action review flow. Stop the live session when finished; Skydive's own Escape/Stop control remains available.
+
+PocketPC refuses non-loopback Skydive URLs because Skydive's MCP listener uses plain HTTP. The bearer token is sent only to the same Windows PC. PocketPC does not expose Skydive's browser DOM or clipboard tools.
+
 ## Windows setup
 
-Requirements: Windows 10/11, Node.js 22+, PowerShell, and HopToDesk.
+Requirements: Windows 10/11, Node.js 22+, and PowerShell. The PocketPC Windows package includes Windows Skydive v0.2.3.
 
 1. Open PowerShell in this folder.
 2. Run the certificate setup once: powershell -ExecutionPolicy Bypass -File .\tools\setup-lan.ps1
@@ -58,7 +69,7 @@ Run npm start and open http://127.0.0.1:8787 on the Windows computer. This is th
 - Remote API routes require a paired device token. The pairing endpoint is the only unauthenticated write endpoint.
 - Each paired device can approve only its own pending actions. The Windows local user can administer all device actions.
 - The Windows-local web panel displays the pairing code, paired-device list, and a revoke control. Remote network clients cannot read this management information.
-- Mouse clicks, drags, and keyboard actions still require explicit approval and a separate execute step.
+- With live control off, mouse and keyboard writes keep the approval/review flow. Live control is separately started by the user, has an expiring lease and action cap, and can be stopped at any time.
 - Snapshot preview is user-started, bounded to approximately one frame per second, and stops when the app leaves the foreground.
 - WebRTC screen sharing is user-started, requires a browser consent picker for every capture, and stops when either side disconnects or revokes access.
 - No remote shell, silent file browsing, clipboard access, public relay, or background capture is included.
@@ -67,7 +78,7 @@ Run npm start and open http://127.0.0.1:8787 on the Windows computer. This is th
 ## Current limitations
 
 - This version uses LAN Wi-Fi only. Internet relay and access across different networks are not implemented.
-- HopToDesk itself must be running on Windows with its local MCP service enabled.
+- Windows Skydive must be open with its local MCP server started before PocketPC can connect. HopToDesk remains an optional alternate engine.
 - WebRTC provides a direct low-latency video path over the same Wi-Fi network when direct ICE connectivity is available. It does not use a STUN/TURN relay or support cross-network internet access yet.
 - The Web panel is intended for the Windows loopback UI. The native Android app is the supported paired remote client.
 - The Android package has passed a CI debug build but still needs a real-device smoke test on the target Windows/Android network.

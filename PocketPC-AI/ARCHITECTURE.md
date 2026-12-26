@@ -9,10 +9,11 @@ Android and Web clients control a user-authorized Windows Agent. AI Studio may l
 ### Windows-local control service
 - Node.js service with loopback-only HTTP as the default mode.
 - Explicit LAN mode starts an HTTPS listener on the local network only when the user runs the Windows certificate setup script and starts the service with the LAN command.
-- Reads HopToDesk's local MCP discovery file; validates that its WebSocket endpoint is loopback.
-- Uses JSON-RPC 2.0 and the documented MCP protocol version.
-- Exposes only screenshot, window-list, mouse move/click/drag, and keyboard tools.
-- Does not expose a shell, arbitrary process execution, file-system browsing, or hidden capture.
+- Provides Windows Skydive and HopToDesk MCP adapters behind one PocketPC control interface.
+- Windows Skydive is packaged as a pinned v0.2.3 MIT-licensed executable. PocketPC reads its local discovery YAML and bearer token, validates the endpoint as loopback HTTP, and uses JSON-RPC 2.0.
+- Maps Skydive screenshot, AX app listing, mouse and keyboard calls into PocketPC's narrow allowlist. DOM/browser extension, clipboard, process launch and shell tools are not exposed.
+- Skydive's screenshot-before-input and foreground-window checks remain active. PocketPC's own lease and action validation are applied before each autonomous input.
+- The launcher starts only the fixed, bundled Windows Skydive executable from the Windows-local panel.
 
 ### LAN pairing and identity
 - PowerShell creates a local TLS certificate and exports it into the ignored .local folder.
@@ -27,7 +28,7 @@ Android and Web clients control a user-authorized Windows Agent. AI Studio may l
 - Uses a custom TLS certificate pin instead of accepting arbitrary self-signed certificates.
 - Stores the device token encrypted with an Android Keystore AES-GCM key.
 - Maps a touch on the screen preview to the native screenshot coordinates.
-- Every mouse click, drag, or keyboard change creates an approval proposal and then requires a separate execute action.
+- With live control off, mouse and keyboard changes create an approval proposal and require a separate execute action. Direct input requires the user to start a lease, which expires and is action-limited.
 
 ### WebRTC live display
 - Windows-local browser starts display capture only after a direct user click and a fresh browser screen/window chooser.
@@ -61,12 +62,13 @@ Android and Web clients control a user-authorized Windows Agent. AI Studio may l
 
 | Provider | Strength adopted | Integration status |
 |---|---|---|
-| HopToDesk | Android/Windows/web coverage, direct remote desktop, local MCP tool interface | Local MCP adapter implemented |
+| Windows Skydive | Windows UI Automation, screen capture, mouse and keyboard with focus guards | Bundled v0.2.3 local HTTP MCP adapter; live control uses PocketPC's expiring lease |
+| HopToDesk | Android/Windows/web coverage, direct remote desktop, local MCP tool interface | Optional local MCP adapter retained |
 | RustDesk | P2P and self-hostable relay/rendezvous design | Evaluation only |
 | MeshCentral | Browser-first device management and fleet view | Evaluation only |
 | Apache Guacamole | HTML5 browser gateway for RDP/VNC/SSH | Evaluation only |
 
-No upstream implementation source is copied. See THIRD_PARTY_NOTICES.md before adding or packaging any component.
+No upstream implementation source is copied. The standalone Skydive executable is bundled with its MIT license text. See THIRD_PARTY_NOTICES.md before adding or packaging any component.
 
 ## Remaining stages
 
@@ -87,5 +89,5 @@ No upstream implementation source is copied. See THIRD_PARTY_NOTICES.md before a
 - WebRTC signaling tickets must be single-use, short-lived, bound to a paired device, and invalidated on revoke or disconnect.
 - Disconnect must immediately stop input forwarding and screen streaming.
 - Screen viewing, input control, clipboard, and file access remain separate permissions.
-- No AI-generated command may bypass the human approval path.
+- Direct GUI input is available only within an explicit, expiring, action-limited user-started lease. No shell or arbitrary process execution is exposed to the agent.
 - Audit records retain action metadata and outcomes, not passwords, tokens, or unnecessary screen contents.

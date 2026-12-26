@@ -6,6 +6,7 @@ on:
     paths:
       - "AI-Studio/**"
       - ".github/workflows/ai-studio-pocketpc-control.yml"
+      - "PocketPC-AI/**"
       - "PocketPC-AI/src/ai-studio-origin.mjs"
       - "PocketPC-AI/src/network-policy.mjs"
       - "PocketPC-AI/src/server.mjs"
@@ -15,6 +16,7 @@ on:
     paths:
       - "AI-Studio/**"
       - ".github/workflows/ai-studio-pocketpc-control.yml"
+      - "PocketPC-AI/**"
       - "PocketPC-AI/src/ai-studio-origin.mjs"
       - "PocketPC-AI/src/network-policy.mjs"
       - "PocketPC-AI/src/server.mjs"
