@@ -78,9 +78,14 @@ async function fetchJson(url) {
   return { response, text, json };
 }
 
-function fetchPinnedHttps(url, expectedFingerprint) {
+function fetchPinnedHttps(url, expectedFingerprint, options = {}) {
   return new Promise((resolve, reject) => {
-    const request = https.get(url, { rejectUnauthorized: false, timeout: 3_000 }, (response) => {
+    const request = https.request(url, {
+      method: options.method || 'GET',
+      headers: options.headers || {},
+      rejectUnauthorized: false,
+      timeout: 3_000
+    }, (response) => {
       const certificate = response.socket.getPeerCertificate();
       const actualFingerprint = String(certificate.fingerprint256 || '').replace(/:/g, '').toLowerCase();
       const expected = String(expectedFingerprint || '').replace(/:/g, '').toLowerCase();
@@ -102,6 +107,7 @@ function fetchPinnedHttps(url, expectedFingerprint) {
     });
     request.on('timeout', () => request.destroy(new Error('LAN TLS request timed out.')));
     request.on('error', reject);
+    request.end(options.body);
   });
 }
 
@@ -203,11 +209,55 @@ async function runServerMode({ lanMode, dataDirectory, lanConfig }) {
         lanInfo.json.pairing.code.length >= 4, 'LAN pairing code must be available.');
       assert.match(lanInfo.json.qrDataUrl || '', /^data:image\/png;base64,/,
         'LAN panel must produce a QR code for the TLS-pinned lobby.');
+
+      // Exercise the exact private-IP HTTPS listener that a phone uses.
+      // Connecting via 127.0.0.1 would bypass the remote-device auth branch.
+      const phoneBase = 'https://' + lanConfig.ip + ':' + servicePort;
+      const paired = await fetchPinnedHttps(phoneBase + '/api/pair', lanConfig.fingerprint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          code: lanInfo.json.pairing.code,
+          deviceName: 'PocketPC CI smoke phone'
+        })
+      });
+      assert.equal(statusCode(paired.response), 201,
+        'Phone pairing must succeed over private-IP HTTPS: ' + paired.text);
+      assert.ok(typeof paired.json?.token === 'string' && paired.json.token.length >= 32,
+        'Pairing must issue a device bearer token.');
+      assert.ok(typeof paired.json?.device?.id === 'string',
+        'Pairing must return a device identity.');
+
+      const phoneTicket = await fetchPinnedHttps(
+        phoneBase + '/api/stream/phone-host-ticket',
+        lanConfig.fingerprint,
+        { method: 'POST', headers: { authorization: 'Bearer ' + paired.json.token } }
+      );
+      assert.equal(statusCode(phoneTicket.response), 201,
+        'A paired phone must be able to request a control ticket: ' + phoneTicket.text);
+      assert.ok(typeof phoneTicket.json?.ticket === 'string' && phoneTicket.json.ticket.length > 20,
+        'Authenticated phone-control ticket must be issued.');
+
+      const unpaired = await fetchPinnedHttps(phoneBase + '/api/unpair', lanConfig.fingerprint, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + paired.json.token }
+      });
+      assert.equal(statusCode(unpaired.response), 200,
+        'Phone token revocation must succeed: ' + unpaired.text);
+      assert.equal(unpaired.json?.revoked, true);
+
+      const revokedTicket = await fetchPinnedHttps(
+        phoneBase + '/api/stream/phone-host-ticket',
+        lanConfig.fingerprint,
+        { method: 'POST', headers: { authorization: 'Bearer ' + paired.json.token } }
+      );
+      assert.equal(statusCode(revokedTicket.response), 401,
+        'A revoked device token must no longer authorize phone control.');
     }
 
     console.log('Packaged ' + (lanMode ? 'LAN/TLS' : 'local') +
       ' runtime smoke test passed: Node.js, service health, desktop panel, web UI, ' +
-      'provider catalog' + (lanMode ? ', certificate pin, and QR pairing payload.' : '.'));
+      'provider catalog' + (lanMode ? ', certificate pin, QR payload, phone pairing, ticket authorization, and token revocation.' : '.'));
   } finally {
     await stopServer(child);
   }
