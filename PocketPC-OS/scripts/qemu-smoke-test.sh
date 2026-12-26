@@ -4,6 +4,7 @@ set -Eeuo pipefail
 ISO="${1:-dist/PocketPC-OS-dev-amd64.iso}"
 TIMEOUT_SECONDS="${2:-420}"
 QEMU_BIN="${QEMU_BIN:-qemu-system-x86_64}"
+LOG_SUFFIX="${QEMU_LOG_SUFFIX:-}"
 
 [[ -s "$ISO" ]] || { echo "ISO missing or empty: $ISO" >&2; exit 1; }
 command -v "$QEMU_BIN" >/dev/null 2>&1 || {
@@ -15,12 +16,12 @@ command -v "$QEMU_BIN" >/dev/null 2>&1 || {
   exit 1
 }
 
-SERIAL_LOG="${ISO}.serial.log"
-QEMU_LOG="${ISO}.qemu.log"
-DEBUG_LOG="${ISO}.debug.log"
-MONITOR_LOG="${ISO}.monitor.log"
-SCREEN_EARLY="${ISO}.screen-20s.ppm"
-SCREEN_FINAL="${ISO}.screen-final.ppm"
+SERIAL_LOG="${ISO}${LOG_SUFFIX}.serial.log"
+QEMU_LOG="${ISO}${LOG_SUFFIX}.qemu.log"
+DEBUG_LOG="${ISO}${LOG_SUFFIX}.debug.log"
+MONITOR_LOG="${ISO}${LOG_SUFFIX}.monitor.log"
+SCREEN_EARLY="${ISO}${LOG_SUFFIX}.screen-20s.ppm"
+SCREEN_FINAL="${ISO}${LOG_SUFFIX}.screen-final.ppm"
 QMP_SOCKET="${ISO}.qmp.sock"
 : > "$SERIAL_LOG"
 : > "$QEMU_LOG"
@@ -149,7 +150,16 @@ PY
 }
 
 echo "Booting PocketPC OS in headless QEMU (TCG); validating the visible desktop screenshot..."
-"$QEMU_BIN" \
+FIRMWARE_ARGS=()
+if [[ -n "${QEMU_FIRMWARE:-}" ]]; then
+  [[ -s "$QEMU_FIRMWARE" ]] || {
+    echo "QEMU firmware image is missing: $QEMU_FIRMWARE" >&2
+    exit 1
+  }
+  FIRMWARE_ARGS=(-bios "$QEMU_FIRMWARE")
+fi
+
+"$QEMU_BIN" "${FIRMWARE_ARGS[@]}" \
   -machine pc,accel=tcg \
   -m 3072 \
   -smp 2 \

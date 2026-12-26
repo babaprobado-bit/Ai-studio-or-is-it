@@ -7,7 +7,7 @@ if [[ "$EUID" -ne 0 ]]; then
   echo "Run as root: sudo bash $0" >&2
   exit 1
 fi
-for tool in lb debootstrap xorriso mksquashfs; do
+for tool in lb debootstrap xorriso mksquashfs grub-mkstandalone mkfs.vfat mmd mcopy; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing build dependency: $tool" >&2; exit 1; }
 done
 
@@ -23,8 +23,8 @@ if [[ "${CLEAN_BUILD:-0}" == "1" ]]; then
 fi
 
 # Ubuntu 24.04's live-build (3.0~a57) uses the singular --bootloader option.
-# ISO images use Syslinux/ISOLINUX; this creates the boot record required by
-# the iso-hybrid post-processing stage. UEFI is validated as a separate step.
+# The initial live-build pass creates the BIOS ISOLINUX image. A standalone
+# x86_64 GRUB EFI application is added after the live filesystem is built.
 lb config \
   --mode debian \
   --distribution trixie \
@@ -222,6 +222,6 @@ if [[ -z "$ISO_SOURCE" || ! -s "$ISO_SOURCE" ]]; then
 fi
 ISO_OUTPUT="$ROOT_DIR/dist/PocketPC-OS-dev-amd64.iso"
 cp -- "$ISO_SOURCE" "$ISO_OUTPUT"
-sha256sum "$ISO_OUTPUT" > "$ISO_OUTPUT.sha256"
-echo "PocketPC OS ISO created: $ISO_OUTPUT"
+bash "$ROOT_DIR/scripts/add-uefi-boot.sh" "$ISO_OUTPUT"
+echo "PocketPC OS BIOS + UEFI ISO created: $ISO_OUTPUT"
 cat "$ISO_OUTPUT.sha256"

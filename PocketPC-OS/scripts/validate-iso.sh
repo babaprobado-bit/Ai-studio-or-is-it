@@ -18,6 +18,34 @@ grep -qi "El Torito" "$TMP_DIR/el-torito.txt" || {
   exit 1
 }
 
+grep -Eq 'El Torito boot img.*BIOS' "$TMP_DIR/el-torito.txt" || {
+  echo "The ISO is missing its BIOS boot entry" >&2
+  exit 1
+}
+grep -Eiq 'El Torito boot img.*(EFI|UEFI)' "$TMP_DIR/el-torito.txt" || {
+  echo "The ISO is missing its UEFI boot entry" >&2
+  exit 1
+}
+
+EFI_IMAGE="$TMP_DIR/efi.img"
+xorriso -osirrox on -indev "$ISO" -extract /boot/grub/efi.img "$EFI_IMAGE" >/dev/null 2>&1 || {
+  echo "Could not extract the EFI System Partition image" >&2
+  exit 1
+}
+command -v mcopy >/dev/null 2>&1 || {
+  echo "mcopy (mtools) is required to inspect the EFI System Partition" >&2
+  exit 1
+}
+mcopy -i "$EFI_IMAGE" ::/EFI/BOOT/BOOTX64.EFI "$TMP_DIR/BOOTX64.EFI" >/dev/null 2>&1 || {
+  echo "The EFI System Partition is missing EFI/BOOT/BOOTX64.EFI" >&2
+  exit 1
+}
+[[ -s "$TMP_DIR/BOOTX64.EFI" ]] || {
+  echo "The x86_64 UEFI boot executable is empty" >&2
+  exit 1
+}
+echo "Found x86_64 UEFI fallback executable in the EFI System Partition."
+
 # Extract the actual boot folder so these checks verify ISO contents.
 xorriso -osirrox on -indev "$ISO" -extract /isolinux "$TMP_DIR/isolinux" >/dev/null 2>&1 || {
   echo "Could not extract /isolinux from the ISO for validation" >&2
