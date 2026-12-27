@@ -13,6 +13,21 @@
 
 The existing AI-Studio and PocketPC-AI projects remain separate companion/product codebases. The OS has its own shell and loopback AI Kernel API; the full standalone AI Studio web application is not copied wholesale into the live image.
 
+## Included everyday applications
+- **Firefox ESR:** web browsing.
+- **PCManFM:** file management.
+- **Mousepad:** plain-text editing.
+- **Xfce Terminal:** terminal emulator.
+- **Xarchiver:** archive management.
+- **Galculator:** calculator.
+- **Ristretto:** image viewing.
+- **Evince:** PDF and document viewing.
+- **MPV:** local audio/video playback.
+- **Blueman + BlueZ:** Bluetooth device management.
+- **Pavucontrol + PipeWire:** audio device and volume controls.
+
+These are the initial practical desktop tools, not a full office suite. Large office and creative applications are intentionally kept out of the base ISO until storage, RAM, and hardware targets are settled.
+
 ## Build (Debian/Ubuntu host)
 
 ```bash

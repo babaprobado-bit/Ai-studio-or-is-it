@@ -18,8 +18,18 @@ dbus-x11
 
 # User applications
 pcmanfm
-xterm
+xfce4-terminal
 firefox-esr
+mousepad
+xarchiver
+galculator
+ristretto
+evince
+mpv
+
+# Bluetooth
+bluez
+blueman
 
 # Network and policy
 network-manager
