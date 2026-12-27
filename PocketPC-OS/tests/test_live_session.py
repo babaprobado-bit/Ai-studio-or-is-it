@@ -1,6 +1,13 @@
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+SOURCE_DIR = (
+    Path(__file__).resolve().parents[1]
+    / "config/includes.chroot/usr/local/share/pocketpc"
+)
+sys.path.insert(0, str(SOURCE_DIR))
 
 from pocketpc_live_session import (
     PERSISTENT,
