@@ -59,6 +59,7 @@ jobs:
           bash -n PocketPC-OS/scripts/add-uefi-boot.sh
           python3 -m py_compile \
             PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_shell.py \
+            PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_live_session.py \
             PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_control_client.py \
             PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_social_studio.py \
             PocketPC-OS/scripts/configure-live-boot-menu.py \

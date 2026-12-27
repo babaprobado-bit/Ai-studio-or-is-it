@@ -43,7 +43,7 @@ Persistent mode requires a separate, prepared data volume with the filesystem la
 / union
 ```
 
-This stores the live system's writable changes on that volume across restarts. It does not install PocketPC OS to a disk and does not repartition or format anything automatically. Use a dedicated spare data volume, not a drive containing files you need. This initial persistence mode is unencrypted; only use non-sensitive test data until encrypted persistence is implemented.
+This stores the live system's writable changes on that volume across restarts. The PocketPC overview checks the kernel boot argument, mounted persistence volume, and `/ union` configuration before showing that the session is persistent; selecting the menu entry alone is not treated as proof. It does not install PocketPC OS to a disk and does not repartition or format anything automatically. Use a dedicated spare data volume, not a drive containing files you need. This initial persistence mode is unencrypted; only use non-sensitive test data until encrypted persistence is implemented.
 
 ## Optional QEMU checks
 

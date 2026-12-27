@@ -192,6 +192,7 @@ usr/local/bin/pocketpc-shell
 usr/local/bin/pocketpc-ai-core
 usr/local/bin/llama-server
 usr/local/share/pocketpc/pocketpc_shell.py
+usr/local/share/pocketpc/pocketpc_live_session.py
 usr/local/share/pocketpc/pocketpc_control_client.py
 usr/local/share/pocketpc/pocketpc_social_studio.py
 usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py

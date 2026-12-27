@@ -23,6 +23,7 @@ except ImportError:
 
 from pocketpc_control_client import PocketPcControlClient, validate_action_suggestion
 from pocketpc_social_studio import CreatorDraftStore, build_creator_prompt
+from pocketpc_live_session import describe_storage_mode, detect_storage_mode
 
 BG, PANEL, ALT, LINE = "#0b1020", "#111b30", "#17243b", "#263854"
 TEXT, MUTED, CYAN = "#edf3ff", "#9aacc8", "#75dce5"
@@ -170,10 +171,11 @@ class PocketPCShell(tk.Tk):
         ).pack(fill=tk.X, pady=3)
         tk.Frame(side, bg="#0e1729").pack(fill=tk.BOTH, expand=True)
         self.label(side, "DEVELOPMENT PREVIEW", 8, AMBER, True).pack(anchor="w")
-        self.label(
-            side, "Live session · changes reset after reboot", 8, MUTED,
+        self.session_status_label = self.label(
+            side, "Checking session storage…", 8, MUTED,
             wraplength=185
-        ).pack(anchor="w", pady=(6, 0))
+        )
+        self.session_status_label.pack(anchor="w", pady=(6, 0))
 
         self.body = tk.Frame(root, bg=BG, padx=28, pady=24)
         self.body.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -331,6 +333,8 @@ class PocketPCShell(tk.Tk):
 
     def refresh_status(self):
         release, hostname = "Debian GNU/Linux", os.uname().nodename
+        session_mode = detect_storage_mode()
+        session_description = describe_storage_mode(session_mode)
         try:
             for line in Path("/etc/os-release").read_text(
                 encoding="utf-8"
@@ -365,6 +369,9 @@ class PocketPCShell(tk.Tk):
             color = RED
             ai_detail = "AI Kernel: offline"
 
+        if (hasattr(self, "session_status_label")
+                and self.session_status_label.winfo_exists()):
+            self.session_status_label.config(text=session_description)
         if hasattr(self, "core_status") and self.core_status.winfo_exists():
             self.core_status.config(text=status, fg=color)
         if hasattr(self, "system_details") and self.system_details.winfo_exists():
@@ -372,7 +379,7 @@ class PocketPCShell(tk.Tk):
             self.system_details.config(
                 text=f"Hostname: {hostname}\nBase: {release}\n{ai_detail}\n"
                 f"Network: {'NetworkManager available' if network_ready else 'network tools missing'}\n"
-                "Session: live (runtime changes are temporary)"
+                f"Session: {session_description}"
             )
         self.after(10000, self.refresh_status)
 
