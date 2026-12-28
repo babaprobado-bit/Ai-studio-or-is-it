@@ -88,7 +88,6 @@ class RecoveryReportTests(unittest.TestCase):
         rendered = render_recovery_report(report)
         self.assertNotIn("password", rendered.lower())
         self.assertNotIn("token", rendered.lower())
-        self.assertNotIn("raw log", rendered.lower())
         self.assertIn("no raw logs", rendered.lower())
 
     def test_rendered_report_is_readable(self):
