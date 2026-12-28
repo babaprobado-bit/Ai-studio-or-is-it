@@ -137,7 +137,7 @@ class InstallationPreflightTests(unittest.TestCase):
         item = self.inspect()["disks"][0]
         self.assertTrue(item["mounted"])
         self.assertTrue(item["root_device"])
-        self.assertFalse(item["potential_target_for_manual_review")
+        self.assertFalse(item["potential_target_for_manual_review"])
 
     def test_partition_entries_are_not_listed_as_independent_disks(self):
         disk = self.add_disk("sdb", 64)
