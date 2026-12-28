@@ -1,20 +1,29 @@
 from __future__ import annotations
 
-import sys
+import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from create_usbless_grub_entry import (
-    BEGIN_MARKER,
-    END_MARKER,
-    apply_grub_entry,
-    render_grub_entry,
-    replace_managed_block,
-    validate_iso_path,
+SCRIPT_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "scripts/create-usbless-grub-entry.py"
 )
+SPEC = importlib.util.spec_from_file_location(
+    "create_usbless_grub_entry", SCRIPT_PATH
+)
+if SPEC is None or SPEC.loader is None:
+    raise ImportError(f"Could not load USB-less GRUB helper from {SCRIPT_PATH}")
+USBLESS = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(USBLESS)
+
+BEGIN_MARKER = USBLESS.BEGIN_MARKER
+END_MARKER = USBLESS.END_MARKER
+apply_grub_entry = USBLESS.apply_grub_entry
+render_grub_entry = USBLESS.render_grub_entry
+replace_managed_block = USBLESS.replace_managed_block
+validate_iso_path = USBLESS.validate_iso_path
 
 
 class UsbLessGrubEntryTests(unittest.TestCase):
