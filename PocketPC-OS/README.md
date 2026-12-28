@@ -17,16 +17,22 @@ The existing AI-Studio and PocketPC-AI projects remain separate companion/produc
 - **Firefox ESR:** web browsing.
 - **PCManFM:** file management.
 - **Mousepad:** plain-text editing.
-- **Xfce Terminal:** terminal emulator.
+- **Geany:** lightweight code editor and IDE.
+- **Xfce Terminal:** terminal emulator for the desktop user.
 - **Xarchiver:** archive management.
+- **LibreOffice Writer, Calc and Impress:** documents, spreadsheets and presentations.
 - **Galculator:** calculator.
 - **Ristretto:** image viewing.
 - **Evince:** PDF and document viewing.
 - **MPV:** local audio/video playback.
+- **Xfce Screenshooter:** desktop, window and selected-area screenshots.
+- **ARandR:** visual monitor layout and rotation controls.
+- **LXAppearance + ObConf:** GTK appearance and Openbox settings.
 - **Blueman + BlueZ:** Bluetooth device management.
 - **Pavucontrol + PipeWire:** audio device and volume controls.
+- **NetworkManager:** Wi-Fi and wired connection management.
 
-These are the initial practical desktop tools, not a full office suite. Large office and creative applications are intentionally kept out of the base ISO until storage, RAM, and hardware targets are settled.
+The Applications area in the PocketPC shell lists the included launchers, checks whether each executable exists in the running image, and disables launch for missing tools. It does not install packages or grant AI agents terminal access.
 
 ## Build (Debian/Ubuntu host)
 

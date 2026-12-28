@@ -21,11 +21,26 @@ pcmanfm
 xfce4-terminal
 firefox-esr
 mousepad
+geany
 xarchiver
 galculator
 ristretto
 evince
 mpv
+xfce4-screenshooter
+
+# Office productivity
+libreoffice-writer
+libreoffice-calc
+libreoffice-impress
+libreoffice-gtk3
+fonts-crosextra-carlito
+fonts-crosextra-caladea
+
+# Desktop configuration
+arandr
+lxappearance
+obconf
 
 # Bluetooth
 bluez
