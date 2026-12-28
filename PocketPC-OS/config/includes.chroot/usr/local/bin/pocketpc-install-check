@@ -39,6 +39,8 @@ def main(argv=None):
         flags = []
         if disk["mounted"]:
             flags.append("MOUNTED")
+        if disk["active_swap"]:
+            flags.append("ACTIVE SWAP")
         if disk["root_device"]:
             flags.append("SYSTEM ROOT")
         if disk["read_only"]:

@@ -86,12 +86,30 @@ def _mounted_disks(mounts_path: Path, sys_class_block: Path):
     return mounted, root_disks, unresolved
 
 
+def _active_swap_disks(swaps_path: Path, sys_class_block: Path):
+    """Return physical disks used by active block-device swap, plus uncertainty."""
+    disks: set[str] = set()
+    unresolved = False
+    lines = _read_text(swaps_path).splitlines()
+    for line in lines[1:]:  # Skip /proc/swaps header.
+        fields = line.split()
+        if not fields or not fields[0].startswith("/dev/"):
+            continue
+        source = fields[0].replace(r"\\040", " ")
+        parents = _backing_disks(source, sys_class_block)
+        if not parents:
+            unresolved = True
+        disks.update(parents)
+    return disks, unresolved
+
+
 def inspect_installation_preflight(
     sys_block_root="/sys/block",
     sys_class_block="/sys/class/block",
     meminfo_path="/proc/meminfo",
     mounts_path="/proc/mounts",
     efi_path="/sys/firmware/efi",
+    swaps_path="/proc/swaps",
 ) -> dict:
     """Inspect memory and disks. Never mounts, writes, partitions, or formats."""
     sys_block = Path(sys_block_root)
@@ -106,9 +124,13 @@ def inspect_installation_preflight(
                 pass
             break
 
-    mounted, root_disks, unresolved = _mounted_disks(
+    mounted, root_disks, unresolved_mount = _mounted_disks(
         Path(mounts_path), sys_class
     )
+    active_swap_disks, unresolved_swap = _active_swap_disks(
+        Path(swaps_path), sys_class
+    )
+    unresolved = unresolved_mount or unresolved_swap
     disks = []
     try:
         entries = sorted(sys_block.iterdir(), key=lambda item: item.name)
@@ -127,9 +149,11 @@ def inspect_installation_preflight(
         is_mounted = name in mounted
         read_only = _read_int(entry / "ro") == 1
         rotational = _read_int(entry / "queue" / "rotational", -1)
+        is_active_swap = name in active_swap_disks
         can_review = (
             size_bytes >= MINIMUM_TARGET_BYTES
             and not is_mounted
+            and not is_active_swap
             and not read_only
             and not unresolved
         )
@@ -142,6 +166,7 @@ def inspect_installation_preflight(
             "removable": _read_int(entry / "removable") == 1,
             "read_only": read_only,
             "mounted": is_mounted,
+            "active_swap": is_active_swap,
             "root_device": name in root_disks,
             "mountpoints": sorted(set(mounted.get(name, []))),
             "media": ("rotational" if rotational == 1 else
@@ -150,9 +175,14 @@ def inspect_installation_preflight(
         })
 
     warnings = []
-    if unresolved:
+    if unresolved_mount:
         warnings.append(
             "A mounted /dev device could not be mapped to its backing disk; "
+            "all target hints are suppressed."
+        )
+    if unresolved_swap:
+        warnings.append(
+            "An active /dev swap device could not be mapped to its backing disk; "
             "all target hints are suppressed."
         )
     if not disks:

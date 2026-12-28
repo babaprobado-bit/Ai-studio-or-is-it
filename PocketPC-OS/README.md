@@ -69,7 +69,7 @@ This stores the live system's writable changes on that volume across restarts. T
 
 ## Read-only installation readiness
 
-The `pocketpc-install-check` utility reports firmware mode, memory, physical block devices, mounted/read-only state, and conservative disk-size hints for a future installer. A disk is labelled a **potential target for manual review** only when it appears unmounted and writable and has at least 32 GiB. If a mounted block device cannot be mapped safely, all target hints are suppressed.
+The `pocketpc-install-check` utility reports firmware mode, memory, physical block devices, mounted, active-swap, and read-only state, and conservative disk-size hints for a future installer. A disk is labelled a **potential target for manual review** only when it appears unmounted, unused by active swap, writable, and has at least 32 GiB. If a mounted block device cannot be mapped safely, all target hints are suppressed.
 
 This is inventory only. It does not select a disk, write to a block device, mount or unmount storage, create partitions, format filesystems, or install PocketPC OS. A real installer is still a separate future milestone and must require explicit user disk selection.
 

@@ -34,6 +34,10 @@ class InstallationPreflightTests(unittest.TestCase):
         self.mounts = self.root / "proc/mounts"
         self.mounts.write_text("", encoding="utf-8")
         self.efi = self.root / "sys/firmware/efi"
+        self.swaps = self.root / "proc/swaps"
+        self.swaps.write_text(
+            "Filename Type Size Used Priority\\n", encoding="utf-8"
+        )
 
     def tearDown(self):
         self.temp.cleanup()
@@ -62,7 +66,8 @@ class InstallationPreflightTests(unittest.TestCase):
 
     def inspect(self):
         return inspect_installation_preflight(
-            self.sys_block, self.sys_class, self.meminfo, self.mounts, self.efi
+            self.sys_block, self.sys_class, self.meminfo, self.mounts, self.efi,
+            self.swaps,
         )
 
     def test_unmounted_writable_disk_is_only_a_manual_review_hint(self):
@@ -90,6 +95,27 @@ class InstallationPreflightTests(unittest.TestCase):
         self.assertTrue(item["mounted"])
         self.assertEqual(item["mountpoints"], ["/media/data"])
         self.assertFalse(item["potential_target_for_manual_review"])
+
+    def test_active_swap_partition_prevents_disk_target_hint(self):
+        disk = self.add_disk("sdb", 128)
+        self.add_partition(disk, "sdb2", 2)
+        self.swaps.write_text(
+            "Filename Type Size Used Priority\\n/dev/sdb2 partition 4194300 0 -2\\n",
+            encoding="utf-8",
+        )
+        item = self.inspect()["disks"][0]
+        self.assertTrue(item["active_swap"])
+        self.assertFalse(item["potential_target_for_manual_review"])
+
+    def test_unresolved_active_swap_device_suppresses_all_target_hints(self):
+        self.add_disk("sdb", 128)
+        self.swaps.write_text(
+            "Filename Type Size Used Priority\\n/dev/mapper/unknown-swap partition 1024 0 -2\\n",
+            encoding="utf-8",
+        )
+        report = self.inspect()
+        self.assertFalse(report["disks"][0]["potential_target_for_manual_review"])
+        self.assertTrue(any("active /dev swap" in item for item in report["warnings"]))
 
     def test_read_only_disk_is_not_suggested(self):
         self.add_disk("sdb", 128, read_only=1)
