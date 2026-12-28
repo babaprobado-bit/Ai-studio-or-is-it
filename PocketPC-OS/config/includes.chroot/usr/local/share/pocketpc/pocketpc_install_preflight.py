@@ -49,6 +49,8 @@ def _backing_disks(source: str, sys_class_block: Path,
         block_name = parts[index + 1]
     except (ValueError, IndexError):
         block_name = name
+    if block_name.startswith(("loop", "ram", "zram")):
+        return set()
     if not block_name.startswith(("dm-", "md")):
         return {block_name}
 

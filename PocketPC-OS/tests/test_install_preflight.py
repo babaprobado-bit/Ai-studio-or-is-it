@@ -109,6 +109,36 @@ class InstallationPreflightTests(unittest.TestCase):
         self.assertFalse(report["disks"][0]["potential_target_for_manual_review"])
         self.assertTrue(any("could not be mapped" in item for item in report["warnings"]))
 
+
+    def test_live_loop_device_suppresses_target_hints(self):
+        self.add_disk("sdb", 128)
+        loop = self.devices / "loop0"
+        loop.mkdir()
+        (loop / "size").write_text("1024", encoding="utf-8")
+        (self.sys_class / "loop0").symlink_to(loop, target_is_directory=True)
+        self.mounts.write_text(
+            "/dev/loop0 /run/live/medium squashfs ro 0 0\\n", encoding="utf-8"
+        )
+        report = self.inspect()
+        self.assertFalse(report["disks"][0]["potential_target_for_manual_review"])
+        self.assertTrue(any("could not be mapped" in item for item in report["warnings"]))
+
+    def test_device_mapper_mount_is_traced_to_physical_disk(self):
+        disk = self.add_disk("sda", 256)
+        partition = self.add_partition(disk, "sda3", 3)
+        mapper = self.devices / "dm-0"
+        mapper.mkdir()
+        (mapper / "slaves").mkdir()
+        (mapper / "slaves/sda3").symlink_to(partition, target_is_directory=True)
+        (self.sys_class / "dm-0").symlink_to(mapper, target_is_directory=True)
+        self.mounts.write_text(
+            "/dev/dm-0 / ext4 rw 0 0\\n", encoding="utf-8"
+        )
+        item = self.inspect()["disks"][0]
+        self.assertTrue(item["mounted"])
+        self.assertTrue(item["root_device"])
+        self.assertFalse(item["potential_target_for_manual_review")
+
     def test_partition_entries_are_not_listed_as_independent_disks(self):
         disk = self.add_disk("sdb", 64)
         self.add_partition(disk, "sdb1")

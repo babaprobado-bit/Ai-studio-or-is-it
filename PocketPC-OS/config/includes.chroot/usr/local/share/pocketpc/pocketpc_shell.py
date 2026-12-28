@@ -329,7 +329,7 @@ class PocketPCShell(tk.Tk):
              "nm-connection-editor", []),
             ("Install Readiness", "System",
              "Read-only disk and memory inventory; no partitions are changed",
-             "xfce4-terminal", ["--command=pocketpc-install-check"]),
+             "xfce4-terminal", ["--hold", "--command=pocketpc-install-check"]),
             ("Terminal", "Development", "Open an interactive terminal for the desktop user",
              "xfce4-terminal", []),
         ]
