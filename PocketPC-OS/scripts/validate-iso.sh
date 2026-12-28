@@ -265,6 +265,11 @@ grep -qxF "exec /usr/bin/python3 /usr/local/share/pocketpc/pocketpc_shell.py" \
   echo "PocketPC shell launcher does not start the installed desktop application" >&2
   exit 1
 }
+grep -qxF "xfce4-power-manager --daemon >/dev/null 2>&1 &" \
+  "$PAYLOAD_ROOT/etc/skel/.config/openbox/autostart" || {
+  echo "Openbox autostart does not launch the desktop power manager" >&2
+  exit 1
+}
 grep -qxF "exec /usr/local/bin/pocketpc-shell" \
   "$PAYLOAD_ROOT/etc/skel/.config/openbox/autostart" || {
   echo "Openbox autostart does not launch the PocketPC desktop shell" >&2

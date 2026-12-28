@@ -38,6 +38,7 @@ fonts-crosextra-carlito
 fonts-crosextra-caladea
 
 # Desktop configuration
+xfce4-power-manager
 arandr
 lxappearance
 obconf

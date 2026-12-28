@@ -27,6 +27,7 @@ The existing AI-Studio and PocketPC-AI projects remain separate companion/produc
 - **MPV:** local audio/video playback.
 - **Xfce Screenshooter:** desktop, window and selected-area screenshots.
 - **ARandR:** visual monitor layout and rotation controls.
+- **Xfce Power Manager:** laptop battery, lid, idle and display power handling in the Openbox session.
 - **LXAppearance + ObConf:** GTK appearance and Openbox settings.
 - **Blueman + BlueZ:** Bluetooth device management.
 - **Pavucontrol + PipeWire:** audio device and volume controls.
