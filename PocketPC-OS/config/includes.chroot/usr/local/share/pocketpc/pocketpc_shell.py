@@ -333,6 +333,9 @@ class PocketPCShell(tk.Tk):
             ("Install Readiness", "System",
              "Read-only disk and memory inventory; no partitions are changed",
              "xfce4-terminal", ["--hold", "--command=pocketpc-install-check"]),
+            ("Recovery Diagnostics", "System",
+             "Check system health and optionally save a private support report",
+             "xfce4-terminal", ["--hold", "--command=pocketpc-recovery-check"]),
             ("Terminal", "Development", "Open an interactive terminal for the desktop user",
              "xfce4-terminal", []),
         ]

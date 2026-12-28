@@ -73,6 +73,12 @@ The `pocketpc-install-check` utility reports firmware mode, memory, physical blo
 
 This is inventory only. It does not select a disk, write to a block device, mount or unmount storage, create partitions, format filesystems, or install PocketPC OS. A real installer is still a separate future milestone and must require explicit user disk selection.
 
+## Recovery diagnostics
+
+The `pocketpc-recovery-check` command prints a read-only health snapshot containing the OS/kernel version, firmware mode, memory, root filesystem free space, Live persistence state, AI Kernel service/API state, and a count of connected NetworkManager devices. It does not collect raw logs, SSIDs, device names, user documents, or credentials. Use `pocketpc-recovery-check --json` for machine-readable output or `pocketpc-recovery-check --save` to save a mode-0600 report in the current user's home folder.
+
+This is a diagnostic helper, not an automatic repair or recovery system. Recovery media, rollback, and installed-system repair are still future milestones.
+
 ## Optional QEMU checks
 
 Routine OS commits build the ISO and validate its structure and critical runtime payload. They do not automatically start a virtual machine.

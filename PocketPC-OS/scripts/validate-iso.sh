@@ -192,9 +192,11 @@ usr/local/bin/pocketpc-shell
 usr/local/bin/pocketpc-ai-core
 usr/local/bin/llama-server
 usr/local/bin/pocketpc-install-check
+usr/local/bin/pocketpc-recovery-check
 usr/local/share/pocketpc/pocketpc_shell.py
 usr/local/share/pocketpc/pocketpc_live_session.py
 usr/local/share/pocketpc/pocketpc_install_preflight.py
+usr/local/share/pocketpc/pocketpc_recovery_report.py
 usr/local/share/pocketpc/pocketpc_control_client.py
 usr/local/share/pocketpc/pocketpc_social_studio.py
 usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py
@@ -237,6 +239,7 @@ for executable in \
   usr/local/bin/pocketpc-ai-core \
   usr/local/bin/llama-server \
   usr/local/bin/pocketpc-install-check \
+  usr/local/bin/pocketpc-recovery-check \
   etc/skel/.config/openbox/autostart; do
   [[ -x "$PAYLOAD_ROOT/$executable" ]] || {
     echo "PocketPC startup executable is not marked executable in the ISO: /$executable" >&2

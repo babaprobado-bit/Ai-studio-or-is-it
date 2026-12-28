@@ -51,3 +51,6 @@ apt-get clean
 
 chmod 0644 /usr/local/share/pocketpc/pocketpc_install_preflight.py
 chmod 0755 /usr/local/bin/pocketpc-install-check
+
+chmod 0644 /usr/local/share/pocketpc/pocketpc_recovery_report.py
+chmod 0755 /usr/local/bin/pocketpc-recovery-check

@@ -1,0 +1,54 @@
+#!/usr/bin/python3
+"""Run and optionally save a privacy-conscious PocketPC recovery report."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share" / "pocketpc"))
+from pocketpc_recovery_report import collect_recovery_report, render_recovery_report
+
+
+def save_private_report(text: str) -> Path:
+    home = Path.home()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    destination = home / f"pocketpc-recovery-report-{stamp}.txt"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    descriptor = os.open(destination, flags, 0o600)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.write("\n")
+    except Exception:
+        try:
+            destination.unlink()
+        except OSError:
+            pass
+        raise
+    return destination
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="pocketpc-recovery-check",
+        description="Collect a small, read-only system health report. No logs or personal files.",
+    )
+    parser.add_argument("--json", action="store_true", help="Print the report as JSON")
+    parser.add_argument("--save", action="store_true", help="Save a private report in your home folder")
+    args = parser.parse_args(argv)
+
+    report = collect_recovery_report()
+    rendered = json.dumps(report, ensure_ascii=False, indent=2) if args.json else render_recovery_report(report)
+    print(rendered)
+    if args.save:
+        path = save_private_report(rendered)
+        print("\nSaved privately to: " + str(path))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
