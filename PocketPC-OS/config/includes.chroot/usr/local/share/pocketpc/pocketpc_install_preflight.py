@@ -95,7 +95,7 @@ def _active_swap_disks(swaps_path: Path, sys_class_block: Path):
         fields = line.split()
         if not fields or not fields[0].startswith("/dev/"):
             continue
-        source = fields[0].replace(r"\\040", " ")
+        source = fields[0].replace(r"\040", " ")
         parents = _backing_disks(source, sys_class_block)
         if not parents:
             unresolved = True

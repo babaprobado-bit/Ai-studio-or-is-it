@@ -36,7 +36,7 @@ class InstallationPreflightTests(unittest.TestCase):
         self.efi = self.root / "sys/firmware/efi"
         self.swaps = self.root / "proc/swaps"
         self.swaps.write_text(
-            "Filename Type Size Used Priority\\n", encoding="utf-8"
+            "Filename Type Size Used Priority\n", encoding="utf-8"
         )
 
     def tearDown(self):
@@ -100,7 +100,7 @@ class InstallationPreflightTests(unittest.TestCase):
         disk = self.add_disk("sdb", 128)
         self.add_partition(disk, "sdb2", 2)
         self.swaps.write_text(
-            "Filename Type Size Used Priority\\n/dev/sdb2 partition 4194300 0 -2\\n",
+            "Filename Type Size Used Priority\n/dev/sdb2 partition 4194300 0 -2\n",
             encoding="utf-8",
         )
         item = self.inspect()["disks"][0]
@@ -110,7 +110,7 @@ class InstallationPreflightTests(unittest.TestCase):
     def test_unresolved_active_swap_device_suppresses_all_target_hints(self):
         self.add_disk("sdb", 128)
         self.swaps.write_text(
-            "Filename Type Size Used Priority\\n/dev/mapper/unknown-swap partition 1024 0 -2\\n",
+            "Filename Type Size Used Priority\n/dev/mapper/unknown-swap partition 1024 0 -2\n",
             encoding="utf-8",
         )
         report = self.inspect()
@@ -143,7 +143,7 @@ class InstallationPreflightTests(unittest.TestCase):
         (loop / "size").write_text("1024", encoding="utf-8")
         (self.sys_class / "loop0").symlink_to(loop, target_is_directory=True)
         self.mounts.write_text(
-            "/dev/loop0 /run/live/medium squashfs ro 0 0\\n", encoding="utf-8"
+            "/dev/loop0 /run/live/medium squashfs ro 0 0\n", encoding="utf-8"
         )
         report = self.inspect()
         self.assertFalse(report["disks"][0]["potential_target_for_manual_review"])
@@ -158,7 +158,7 @@ class InstallationPreflightTests(unittest.TestCase):
         (mapper / "slaves/sda3").symlink_to(partition, target_is_directory=True)
         (self.sys_class / "dm-0").symlink_to(mapper, target_is_directory=True)
         self.mounts.write_text(
-            "/dev/dm-0 / ext4 rw 0 0\\n", encoding="utf-8"
+            "/dev/dm-0 / ext4 rw 0 0\n", encoding="utf-8"
         )
         item = self.inspect()["disks"][0]
         self.assertTrue(item["mounted"])
