@@ -176,6 +176,7 @@ Migration rules:
 - Launch AI Home automatically.
 - Connect current AI Studio through a local API.
 - Add model management, local inference, provider routing, skills, and MCP tools.
+- Include removable storage integration with UDisks2/GVfs and common FAT, exFAT, and NTFS filesystem support.
 
 ### P4 — Agent kernel and safety
 - Add task/session persistence, scheduler, scoped tool registry, sandbox, and audit history.

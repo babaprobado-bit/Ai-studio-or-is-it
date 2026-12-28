@@ -30,8 +30,12 @@ The existing AI-Studio and PocketPC-AI projects remain separate companion/produc
 - **Xfce Power Manager:** laptop battery, lid, idle and display power handling in the Openbox session.
 - **LXAppearance + ObConf:** GTK appearance and Openbox settings.
 - **Blueman + BlueZ:** Bluetooth device management.
+- **UDisks2 + GVfs:** user-session removable-storage discovery and mounting integration for PCManFM.
+- **exfatprogs, ntfs-3g and dosfstools:** common USB-drive filesystem support (exFAT, NTFS and FAT).
+- **PCI Utils + USB Utils + lshw + rfkill + smartmontools:** hardware inventory, wireless radio controls and disk-health diagnostics.
 - **Pavucontrol + PipeWire:** audio device and volume controls.
 - **NetworkManager:** Wi-Fi and wired connection management.
+- **Firmware coverage:** common Intel, Realtek, Atheros, Broadcom and MediaTek Wi-Fi/graphics firmware, plus Intel/AMD CPU microcode where supported.
 
 The Applications area in the PocketPC shell lists the included launchers, checks whether each executable exists in the running image, and disables launch for missing tools. It does not install packages or grant AI agents terminal access.
 

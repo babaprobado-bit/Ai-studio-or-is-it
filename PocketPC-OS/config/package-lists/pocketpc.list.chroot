@@ -43,6 +43,23 @@ arandr
 lxappearance
 obconf
 
+# Removable storage and common filesystems
+udisks2
+gvfs
+gvfs-backends
+gvfs-fuse
+dosfstools
+exfatprogs
+ntfs-3g
+eject
+
+# Hardware inventory and diagnostics
+pciutils
+usbutils
+rfkill
+smartmontools
+lshw
+
 # Bluetooth
 bluez
 blueman
@@ -71,8 +88,17 @@ wireplumber
 pavucontrol
 alsa-utils
 
-# Firmware
+# Firmware and common Wi-Fi / graphics chipsets
 firmware-linux
+firmware-linux-nonfree
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-mediatek
+firmware-intel-graphics
+intel-microcode
+amd64-microcode
 
 # llama.cpp build/runtime
 libgomp1
