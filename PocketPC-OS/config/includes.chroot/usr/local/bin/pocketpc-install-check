@@ -1,0 +1,62 @@
+#!/usr/bin/python3
+"""Print a read-only PocketPC OS hardware and storage preflight report."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share" / "pocketpc"))
+from pocketpc_install_preflight import inspect_installation_preflight
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="pocketpc-install-check",
+        description="Read-only inventory. Does not select, mount, format, or alter disks.",
+    )
+    parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
+    args = parser.parse_args(argv)
+    report = inspect_installation_preflight()
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+
+    print("POCKETPC OS — INSTALLATION READINESS")
+    print("=" * 42)
+    print("Mode: READ ONLY — no partitions or filesystems are changed")
+    print("Firmware: " + report["firmware_mode"])
+    memory = report["memory_gib"]
+    print("Memory: " + (f"{memory:.1f} GiB" if memory is not None else "unknown"))
+    print("Minimum size for manual disk review: 32 GiB")
+    print()
+    if not report["disks"]:
+        print("No physical block devices detected.")
+    for disk in report["disks"]:
+        model = " ".join(x for x in (disk["vendor"], disk["model"]) if x)
+        print(f'/dev/{disk["name"]}  {disk["size_gib"]:.1f} GiB  {model or "Unknown model"}')
+        flags = []
+        if disk["mounted"]:
+            flags.append("MOUNTED")
+        if disk["root_device"]:
+            flags.append("SYSTEM ROOT")
+        if disk["read_only"]:
+            flags.append("READ ONLY")
+        if disk["removable"]:
+            flags.append("REMOVABLE")
+        if disk["potential_target_for_manual_review"]:
+            flags.append("POTENTIAL TARGET — MANUAL REVIEW ONLY")
+        print("  " + (", ".join(flags) if flags else "Not suggested as a target"))
+        if disk["mountpoints"]:
+            print("  Mount points: " + ", ".join(disk["mountpoints"]))
+    for warning in report["warnings"]:
+        print("WARNING: " + warning)
+    print()
+    print("No disk was selected, mounted, formatted, partitioned, or modified.")
+    print("This is advisory inventory, not an installer.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

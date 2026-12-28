@@ -48,3 +48,6 @@ rm -rf "$WORK"
 apt-get purge -y cmake build-essential git
 apt-get autoremove -y
 apt-get clean
+
+chmod 0644 /usr/local/share/pocketpc/pocketpc_install_preflight.py
+chmod 0755 /usr/local/bin/pocketpc-install-check

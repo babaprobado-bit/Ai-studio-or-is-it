@@ -279,7 +279,7 @@ class PocketPCShell(tk.Tk):
             row, "Files", lambda: self.launch("pcmanfm", "File manager")
         ).pack(side=tk.LEFT, padx=(0, 6))
         self.button(
-            row, "Terminal", lambda: self.launch("x-terminal-emulator", "Terminal")
+            row, "Terminal", lambda: self.launch("xfce4-terminal", "Terminal")
         ).pack(side=tk.LEFT, padx=6)
         self.button(
             row, "Network", lambda: self.launch("nm-connection-editor", "Network settings")
@@ -327,6 +327,9 @@ class PocketPCShell(tk.Tk):
             ("Audio Controls", "Devices", "Select audio devices and adjust levels", "pavucontrol", []),
             ("Network Settings", "Devices", "Manage Wi-Fi and wired connections",
              "nm-connection-editor", []),
+            ("Install Readiness", "System",
+             "Read-only disk and memory inventory; no partitions are changed",
+             "xfce4-terminal", ["--command=pocketpc-install-check"]),
             ("Terminal", "Development", "Open an interactive terminal for the desktop user",
              "xfce4-terminal", []),
         ]

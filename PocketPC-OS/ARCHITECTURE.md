@@ -167,6 +167,7 @@ Migration rules:
 
 ### P2 — Persistent installation
 - [x] Add opt-in Live persistence entries for BIOS and UEFI, without automatic disk changes.
+- [x] Add read-only hardware/storage preflight with conservative manual-review hints; it does not partition or install.
 - Add installer, disk layout, user creation, installed-system persistence, recovery, and update/rollback.
 - Validate BIOS and UEFI installation in disposable virtual disks.
 - Test real hardware before publishing a supported-device list.

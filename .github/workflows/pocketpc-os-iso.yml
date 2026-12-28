@@ -60,6 +60,8 @@ jobs:
           python3 -m py_compile \
             PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_shell.py \
             PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_live_session.py \
+            PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_install_preflight.py \
+            PocketPC-OS/config/includes.chroot/usr/local/bin/pocketpc-install-check \
             PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_control_client.py \
             PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_social_studio.py \
             PocketPC-OS/scripts/configure-live-boot-menu.py \

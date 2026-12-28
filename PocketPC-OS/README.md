@@ -66,6 +66,12 @@ Persistent mode requires a separate, prepared data volume with the filesystem la
 
 This stores the live system's writable changes on that volume across restarts. The PocketPC overview checks the kernel boot argument, mounted persistence volume, and `/ union` configuration before showing that the session is persistent; selecting the menu entry alone is not treated as proof. It does not install PocketPC OS to a disk and does not repartition or format anything automatically. Use a dedicated spare data volume, not a drive containing files you need. This initial persistence mode is unencrypted; only use non-sensitive test data until encrypted persistence is implemented.
 
+## Read-only installation readiness
+
+The `pocketpc-install-check` utility reports firmware mode, memory, physical block devices, mounted/read-only state, and conservative disk-size hints for a future installer. A disk is labelled a **potential target for manual review** only when it appears unmounted and writable and has at least 32 GiB. If a mounted block device cannot be mapped safely, all target hints are suppressed.
+
+This is inventory only. It does not select a disk, write to a block device, mount or unmount storage, create partitions, format filesystems, or install PocketPC OS. A real installer is still a separate future milestone and must require explicit user disk selection.
+
 ## Optional QEMU checks
 
 Routine OS commits build the ISO and validate its structure and critical runtime payload. They do not automatically start a virtual machine.
