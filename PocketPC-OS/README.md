@@ -59,6 +59,33 @@ Validate BIOS/UEFI boot records and the actual live SquashFS payload:
 sudo bash ./scripts/validate-iso.sh dist/PocketPC-OS-dev-amd64.iso
 ```
 
+## USB-free boot from an internal disk
+
+PocketPC OS can be started from an ISO stored on an internal SSD/HDD when the computer already has a working GRUB2 bootloader. The ISO is loop-mounted by GRUB2 and Debian live-boot locates the original ISO with `findiso`. This boots the PocketPC Live session without a USB stick; it is not yet a disk installer.
+
+**Important:** keep the ISO on a separate existing partition or disk that will not be erased by a future installation. Do not place the only ISO copy on a partition selected for formatting. This helper never partitions, formats, installs GRUB, modifies EFI NVRAM, or changes disks.
+
+1. Copy the PocketPC ISO to an existing internal-disk partition that you will keep. For example, put it at `/boot/iso/PocketPC-OS-dev-amd64.iso` on that partition.
+2. On an existing Linux installation with GRUB2, run:
+
+```bash
+sudo python3 PocketPC-OS/scripts/create-usbless-grub-entry.py \
+  --iso-path /boot/iso/PocketPC-OS-dev-amd64.iso --install
+```
+
+3. Restart and select **PocketPC OS (Internal Disk ISO)** in the GRUB2 menu.
+
+To generate a config snippet without modifying the computer (also works on Windows with Python):
+
+```bash
+python PocketPC-OS/scripts/create-usbless-grub-entry.py \
+  --iso-path /boot/iso/PocketPC-OS-dev-amd64.iso --output pocketpc-usbless.cfg
+```
+
+Add the generated snippet to an existing GRUB2 custom menu. The ISO path is relative to the root of the partition containing the ISO, not a Windows drive-letter path.
+
+This first version requires an already-installed GRUB2 loader and supports its BIOS/UEFI menu entry. It does not add GRUB2 to Windows Boot Manager, and it does not perform the final disk installation. Windows-only one-click boot setup, installer UI, partition planning, and recovery remain separate milestones.
+
 ## Optional live persistence
 
 The BIOS and UEFI boot menus provide two choices. **PocketPC OS (Live)** remains the five-second default and uses the normal temporary live session. **PocketPC OS (Persistent Live)** is an explicit opt-in mode that passes live-boot's `persistence` and `persistence-label=persistence` arguments.

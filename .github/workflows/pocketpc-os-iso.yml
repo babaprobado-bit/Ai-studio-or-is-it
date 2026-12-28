@@ -67,6 +67,7 @@ jobs:
             PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_control_client.py \
             PocketPC-OS/config/includes.chroot/usr/local/share/pocketpc/pocketpc_social_studio.py \
             PocketPC-OS/scripts/configure-live-boot-menu.py \
+            PocketPC-OS/scripts/create-usbless-grub-entry.py \
             PocketPC-OS/config/includes.chroot/usr/local/bin/pocketpc-ai-core \
             PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py \
             PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_agent_security.py \
