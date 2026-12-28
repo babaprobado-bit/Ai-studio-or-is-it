@@ -429,7 +429,6 @@ class PocketPCShell(tk.Tk):
         tree.bind("<<TreeviewSelect>>", update_selection)
         tree.bind("<Double-1>", open_selected)
         query.trace_add("write", populate)
-        populate()
 
         footer = tk.Frame(self.body, bg=BG)
         footer.pack(fill=tk.X, pady=(10, 0))
@@ -442,6 +441,7 @@ class PocketPCShell(tk.Tk):
         )
         open_button.pack(side=tk.RIGHT)
         open_button.configure(state=tk.DISABLED)
+        populate()
 
     def card(self, parent, row, col, icon, title, description, command, accent):
         card = tk.Frame(
