@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE_LIST = ROOT / "config/package-lists/pocketpc.list.chroot"
+SETTINGS = ROOT / "config/includes.chroot/etc/calamares/settings.conf"
+PARTITION_SETTINGS = ROOT / "config/includes.chroot/etc/calamares/modules/partition.conf"
+BRANDING = ROOT / "config/includes.chroot/etc/calamares/branding/debian/branding.desc"
+LOGO = ROOT / "config/includes.chroot/etc/calamares/branding/debian/pocketpc-logo.svg"
+DESKTOP = ROOT / "config/includes.chroot/usr/share/applications/calamares-install-debian.desktop"
+SHELL = ROOT / "config/includes.chroot/usr/local/share/pocketpc/pocketpc_shell.py"
+
+
+class CalamaresInstallerIntegrationTests(unittest.TestCase):
+    def test_live_image_installs_calamares_and_debian_live_settings(self):
+        packages = PACKAGE_LIST.read_text(encoding="utf-8").splitlines()
+        self.assertIn("calamares", packages)
+        self.assertIn("calamares-settings-debian", packages)
+
+    def test_installation_requires_explicit_preinstall_confirmation(self):
+        settings = SETTINGS.read_text(encoding="utf-8")
+        self.assertRegex(settings, r"(?m)^prompt-install:\s*true$")
+        self.assertRegex(settings, r"(?m)^dont-chroot:\s*false$")
+
+    def test_partition_page_has_no_preselected_destructive_action(self):
+        config = PARTITION_SETTINGS.read_text(encoding="utf-8")
+        self.assertRegex(config, r"(?m)^initialPartitioningChoice:\s*none$")
+        self.assertRegex(config, r"(?m)^initialSwapChoice:\s*none$")
+
+    def test_installer_branding_is_pocketpc(self):
+        config = BRANDING.read_text(encoding="utf-8")
+        self.assertIn("productName: PocketPC OS", config)
+        self.assertIn("bootloaderEntryName: PocketPC OS", config)
+        self.assertTrue(LOGO.is_file())
+        self.assertIn("<svg", LOGO.read_text(encoding="utf-8"))
+
+    def test_desktop_entry_runs_live_installer_wrapper(self):
+        desktop = DESKTOP.read_text(encoding="utf-8")
+        self.assertIn("Name=PocketPC OS Installer", desktop)
+        self.assertIn("Exec=calamares-install-debian", desktop)
+
+    def test_application_center_exposes_one_installer_entry(self):
+        source = SHELL.read_text(encoding="utf-8")
+        parsed = ast.parse(source)
+        definitions = [
+            node for node in ast.walk(parsed)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "show_applications"
+        ]
+        self.assertEqual(len(definitions), 1)
+        self.assertIn('("PocketPC Installer", "System"', source)
+        self.assertIn('"calamares-install-debian"', source)
+
+
+if __name__ == "__main__":
+    unittest.main()

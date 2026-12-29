@@ -330,6 +330,9 @@ class PocketPCShell(tk.Tk):
             ("Audio Controls", "Devices", "Select audio devices and adjust levels", "pavucontrol", []),
             ("Network Settings", "Devices", "Manage Wi-Fi and wired connections",
              "nm-connection-editor", []),
+            ("PocketPC Installer", "System",
+             "Install PocketPC OS to a selected internal disk using the graphical installer",
+             "calamares-install-debian", []),
             ("Install Readiness", "System",
              "Read-only disk and memory inventory; no partitions are changed",
              "xfce4-terminal", ["--hold", "--command=pocketpc-install-check"]),
@@ -481,159 +484,6 @@ class PocketPCShell(tk.Tk):
             subprocess.Popen(command, close_fds=True, start_new_session=True)
         except OSError as exc:
             messagebox.showerror("Could not open application", str(exc))
-
-    def show_applications(self):
-        self.clear_body()
-        self.label(self.body, "POCKETPC / APPLICATIONS", 9, CYAN, True).pack(
-            anchor="w"
-        )
-        self.label(self.body, "Application Center", 25, TEXT, True).pack(
-            anchor="w", pady=(4, 0)
-        )
-        self.label(
-            self.body,
-            "Kurulu uygulamaları görüntüle, ara ve doğrudan başlat.",
-            10, MUTED
-        ).pack(anchor="w", pady=(4, 12))
-
-        apps = [
-            ("Firefox ESR", "Internet", "Web browser", "firefox-esr", []),
-            ("File Manager", "Files", "Browse local files and folders", "pcmanfm", []),
-            ("Archive Manager", "Files", "Create and extract archives", "xarchiver", []),
-            ("Text Editor", "Writing", "Edit plain-text files", "mousepad", []),
-            ("Geany", "Development", "Lightweight code editor and IDE", "geany", []),
-            ("Writer", "Office", "Create and edit documents", "libreoffice", ["--writer"]),
-            ("Calc", "Office", "Spreadsheets and calculations", "libreoffice", ["--calc"]),
-            ("Impress", "Office", "Create presentations", "libreoffice", ["--impress"]),
-            ("Calculator", "Tools", "Basic desktop calculator", "galculator", []),
-            ("Image Viewer", "Media", "View image files", "ristretto", []),
-            ("PDF Viewer", "Media", "Read PDF documents", "evince", []),
-            ("Media Player", "Media", "Open an idle player window for local media", "mpv",
-             ["--idle=yes", "--force-window"]),
-            ("Screenshot", "Tools", "Capture the screen, a window or a selected area",
-             "xfce4-screenshooter", []),
-            ("Display Layout", "System", "Arrange monitors and display orientation", "arandr", []),
-            ("Appearance", "System", "Change GTK themes, icons and fonts", "lxappearance", []),
-            ("Window Manager", "System", "Configure Openbox window behaviour", "obconf", []),
-            ("Bluetooth", "Devices", "Manage paired Bluetooth devices", "blueman-manager", []),
-            ("Audio Controls", "Devices", "Select audio devices and adjust levels", "pavucontrol", []),
-            ("Network Settings", "Devices", "Manage Wi-Fi and wired connections",
-             "nm-connection-editor", []),
-            ("Terminal", "Development", "Open an interactive terminal for the desktop user",
-             "xfce4-terminal", []),
-        ]
-        app_by_name = {
-            item[0]: {"category": item[1], "description": item[2],
-                      "executable": item[3], "args": item[4]}
-            for item in apps
-        }
-
-        toolbar = tk.Frame(self.body, bg=BG)
-        toolbar.pack(fill=tk.X, pady=(0, 9))
-        query = tk.StringVar()
-        search = tk.Entry(
-            toolbar, textvariable=query, bg="#111b30", fg=TEXT,
-            insertbackground=TEXT, relief=tk.FLAT, font=("DejaVu Sans", 10)
-        )
-        search.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=8, padx=(0, 8))
-        search.insert(0, "")
-        installed_count = self.label(toolbar, "", 9, MUTED)
-        installed_count.pack(side=tk.RIGHT)
-
-        listing = tk.Frame(self.body, bg=PANEL)
-        listing.pack(fill=tk.BOTH, expand=True)
-        style = ttk.Style(self)
-        try:
-            style.theme_use("clam")
-        except tk.TclError:
-            pass
-        style.configure(
-            "PocketPC.Treeview", background=PANEL, foreground=TEXT,
-            fieldbackground=PANEL, rowheight=29, borderwidth=0
-        )
-        style.configure(
-            "PocketPC.Treeview.Heading", background=ALT, foreground=TEXT,
-            font=("DejaVu Sans", 9, "bold")
-        )
-        tree = ttk.Treeview(
-            listing, columns=("category", "description", "status"),
-            show="tree headings", style="PocketPC.Treeview", selectmode="browse"
-        )
-        tree.heading("#0", text="Application")
-        tree.heading("category", text="Category")
-        tree.heading("description", text="Description")
-        tree.heading("status", text="Availability")
-        tree.column("#0", width=175, minwidth=145, stretch=False)
-        tree.column("category", width=105, minwidth=90, stretch=False)
-        tree.column("description", width=390, minwidth=180)
-        tree.column("status", width=105, minwidth=90, stretch=False, anchor=tk.CENTER)
-        scrollbar = ttk.Scrollbar(listing, orient=tk.VERTICAL, command=tree.yview)
-        tree.configure(yscrollcommand=scrollbar.set)
-        tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(8, 0), pady=8)
-        scrollbar.pack(side=tk.RIGHT, fill=tk.Y, padx=(0, 8), pady=8)
-
-        def populate(*_):
-            term = query.get().strip().casefold()
-            tree.delete(*tree.get_children())
-            installed = 0
-            visible = 0
-            for name, category, description, executable, _args in apps:
-                ready = shutil.which(executable) is not None
-                installed += int(ready)
-                searchable = f"{name} {category} {description}".casefold()
-                if term and term not in searchable:
-                    continue
-                tree.insert(
-                    "", tk.END, iid=name, text=name,
-                    values=(category, description, "Installed" if ready else "Missing")
-                )
-                visible += 1
-            installed_count.config(
-                text=f"{installed}/{len(apps)} installed · {visible} shown"
-            )
-            selection = tree.selection()
-            if selection:
-                tree.selection_remove(*selection)
-            open_button.configure(state=tk.DISABLED)
-            detail.config(text="Select an application to see its availability.")
-
-        def update_selection(_event=None):
-            selected = tree.selection()
-            if not selected:
-                open_button.configure(state=tk.DISABLED)
-                detail.config(text="Select an application to see its availability.")
-                return
-            name = selected[0]
-            app = app_by_name[name]
-            ready = shutil.which(app["executable"]) is not None
-            open_button.configure(state=tk.NORMAL if ready else tk.DISABLED)
-            state = "Ready to launch." if ready else "This application is not present in the image."
-            detail.config(text=f"{app['description']} · {state}")
-
-        def open_selected(_event=None):
-            selected = tree.selection()
-            if not selected:
-                return
-            name = selected[0]
-            app = app_by_name[name]
-            self.launch(app["executable"], name, app["args"])
-
-        tree.bind("<<TreeviewSelect>>", update_selection)
-        tree.bind("<Double-1>", open_selected)
-        query.trace_add("write", populate)
-        populate()
-
-        footer = tk.Frame(self.body, bg=BG)
-        footer.pack(fill=tk.X, pady=(10, 0))
-        detail = self.label(
-            footer, "Select an application to see its availability.", 9, MUTED
-        )
-        detail.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        open_button = self.button(
-            footer, "Open selected application", open_selected, True
-        )
-        open_button.pack(side=tk.RIGHT)
-        open_button.configure(state=tk.DISABLED)
 
     def module(self, executable, title, milestone):
         if shutil.which(executable):

@@ -7,6 +7,10 @@ syslinux-utils
 syslinux-common
 isolinux
 
+# GUI installer (only launched when the user selects Install)
+calamares
+calamares-settings-debian
+
 # Desktop
 xserver-xorg
 xinit

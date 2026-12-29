@@ -1,6 +1,6 @@
 # PocketPC OS
 
-**Milestone:** Debian 13 x86_64 live-image and AI-kernel development foundation. This is not yet a persistent installer or a hardware-certified release. A build pipeline exists, but this README does not claim a successful current ISO artifact or physical boot.
+**Milestone:** Debian 13 x86_64 live image with AI-kernel foundation and an experimental Calamares installer integration. Disk installation has not yet been validated in a disposable VM or on physical hardware.
 
 ## Base and desktop
 - Debian 13 Trixie with Xorg, LightDM, Openbox, and NetworkManager.
@@ -84,7 +84,7 @@ python PocketPC-OS/scripts/create-usbless-grub-entry.py \
 
 Add the generated snippet to an existing GRUB2 custom menu. The ISO path is relative to the root of the partition containing the ISO, not a Windows drive-letter path.
 
-This first version requires an already-installed GRUB2 loader and supports its BIOS/UEFI menu entry. It does not add GRUB2 to Windows Boot Manager, and it does not perform the final disk installation. Windows-only one-click boot setup, installer UI, partition planning, and recovery remain separate milestones.
+This first version requires an already-installed GRUB2 loader and supports its BIOS/UEFI menu entry. It does not add GRUB2 to Windows Boot Manager. The Live image now includes an experimental graphical installer, described below; its disk-install flow still needs disposable-VM validation. Windows-only boot setup remains a separate milestone.
 
 ## Optional live persistence
 
@@ -98,11 +98,19 @@ Persistent mode requires a separate, prepared data volume with the filesystem la
 
 This stores the live system's writable changes on that volume across restarts. The PocketPC overview checks the kernel boot argument, mounted persistence volume, and `/ union` configuration before showing that the session is persistent; selecting the menu entry alone is not treated as proof. It does not install PocketPC OS to a disk and does not repartition or format anything automatically. Use a dedicated spare data volume, not a drive containing files you need. This initial persistence mode is unencrypted; only use non-sensitive test data until encrypted persistence is implemented.
 
+## Experimental graphical installer
+
+The Live image includes **Calamares** and Debian Trixie's live-installer integration package. The PocketPC shell's Application Center exposes **PocketPC Installer**; it is not launched automatically during boot.
+
+PocketPC overrides the installer branding, explicitly enables the final installation confirmation, and sets the initial partitioning choice to **none** so no disk action is preselected. The installer still allows a user to choose a disk layout and can write or format the selected drive after the user proceeds through its confirmation. Back up important files and do not test this preview on a drive containing data you need.
+
+This is an integration milestone, not a validated release installer. Installation into disposable BIOS and UEFI virtual disks, rebooting into the installed system, recovery and update/rollback still need testing. A CI build only checks that the installer files and safety settings are inside the ISO; it does not prove a successful installation.
+
 ## Read-only installation readiness
 
 The `pocketpc-install-check` utility reports firmware mode, memory, physical block devices, mounted, active-swap, and read-only state, and conservative disk-size hints for a future installer. A disk is labelled a **potential target for manual review** only when it appears unmounted, unused by active swap, writable, and has at least 32 GiB. If a mounted block device cannot be mapped safely, all target hints are suppressed.
 
-This is inventory only. It does not select a disk, write to a block device, mount or unmount storage, create partitions, format filesystems, or install PocketPC OS. A real installer is still a separate future milestone and must require explicit user disk selection.
+This utility is inventory only. It does not select a disk, write to a block device, mount or unmount storage, create partitions, or format filesystems. The experimental Calamares installer is a separate, user-launched tool and requires the user to choose the target layout and confirm the installation.
 
 ## Recovery diagnostics
 

@@ -169,7 +169,8 @@ Migration rules:
 - [x] Add USB-free internal-disk ISO boot through an existing GRUB2 menu (Live boot only; no disk installer or partition changes).
 - [x] Add opt-in Live persistence entries for BIOS and UEFI, without automatic disk changes.
 - [x] Add read-only hardware/storage preflight with conservative manual-review hints; it does not partition or install.
-- Add installer, disk layout, user creation, installed-system persistence, recovery, and update/rollback.
+- [x] Integrate Calamares and Debian Live installer support, with PocketPC branding, explicit pre-install confirmation, and no preselected partitioning action.
+- Validate disk layout, user creation, installed-system persistence, recovery, and update/rollback in disposable virtual machines.
 - Add a Windows Boot Manager integration path so Windows-only computers can start the internal-disk ISO without an existing GRUB2 installation.
 - Validate BIOS and UEFI installation in disposable virtual disks.
 - Test real hardware before publishing a supported-device list.

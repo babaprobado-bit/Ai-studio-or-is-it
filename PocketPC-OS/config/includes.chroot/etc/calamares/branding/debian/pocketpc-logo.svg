@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="240" viewBox="0 0 420 240">
+  <rect width="420" height="240" rx="28" fill="#101827"/>
+  <circle cx="116" cy="120" r="70" fill="#164e63"/>
+  <path d="M84 166V74h42c27 0 43 14 43 38s-16 38-43 38h-18v16zm24-37h17c12 0 19-6 19-17s-7-17-19-17h-17z" fill="#e5e7eb"/>
+  <text x="215" y="112" fill="#f8fafc" font-family="DejaVu Sans, sans-serif" font-size="31" font-weight="700">PocketPC</text>
+  <text x="217" y="151" fill="#67e8f9" font-family="DejaVu Sans, sans-serif" font-size="22">OS Installer</text>
+</svg>

@@ -1,0 +1,34 @@
+---
+componentName: debian
+welcomeStyleCalamares: true
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 900px,620px
+windowPlacement: center
+
+strings:
+    productName: PocketPC OS
+    shortProductName: PocketPC
+    version: 0.1
+    shortVersion: 0.1
+    versionedName: PocketPC OS Preview
+    shortVersionedName: PocketPC OS
+    bootloaderEntryName: PocketPC OS
+    productUrl: https://github.com/babaprobado-bit/Ai-studio-or-is-it
+    supportUrl: https://github.com/babaprobado-bit/Ai-studio-or-is-it/issues
+    knownIssuesUrl: https://github.com/babaprobado-bit/Ai-studio-or-is-it/issues
+    releaseNotesUrl: https://github.com/babaprobado-bit/Ai-studio-or-is-it/releases
+
+sidebar: widget
+navigation: widget
+
+images:
+    productLogo: pocketpc-logo.svg
+    productIcon: pocketpc-logo.svg
+    productWelcome: pocketpc-logo.svg
+
+style:
+    SidebarBackground: "#101827"
+    SidebarText: "#e5e7eb"
+    SidebarTextCurrent: "#ffffff"
+    SidebarBackgroundCurrent: "#164e63"

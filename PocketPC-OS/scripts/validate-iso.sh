@@ -193,6 +193,13 @@ usr/local/bin/pocketpc-ai-core
 usr/local/bin/llama-server
 usr/local/bin/pocketpc-install-check
 usr/local/bin/pocketpc-recovery-check
+usr/bin/calamares
+usr/bin/calamares-install-debian
+usr/share/applications/calamares-install-debian.desktop
+etc/calamares/settings.conf
+etc/calamares/modules/partition.conf
+etc/calamares/branding/debian/branding.desc
+etc/calamares/branding/debian/pocketpc-logo.svg
 usr/local/share/pocketpc/pocketpc_shell.py
 usr/local/share/pocketpc/pocketpc_live_session.py
 usr/local/share/pocketpc/pocketpc_install_preflight.py
@@ -240,6 +247,8 @@ for executable in \
   usr/local/bin/llama-server \
   usr/local/bin/pocketpc-install-check \
   usr/local/bin/pocketpc-recovery-check \
+  usr/bin/calamares \
+  usr/bin/calamares-install-debian \
   etc/skel/.config/openbox/autostart; do
   [[ -x "$PAYLOAD_ROOT/$executable" ]] || {
     echo "PocketPC startup executable is not marked executable in the ISO: /$executable" >&2
@@ -279,7 +288,28 @@ grep -qxF "exec /usr/local/bin/pocketpc-shell" \
   exit 1
 }
 
-echo "PocketPC live payload, desktop launcher, AI modules, llama-server and hardened enabled systemd service validated."
+CALAMARES_SETTINGS="$PAYLOAD_ROOT/etc/calamares/settings.conf"
+PARTITION_SETTINGS="$PAYLOAD_ROOT/etc/calamares/modules/partition.conf"
+CALAMARES_BRANDING="$PAYLOAD_ROOT/etc/calamares/branding/debian/branding.desc"
+CALAMARES_DESKTOP="$PAYLOAD_ROOT/usr/share/applications/calamares-install-debian.desktop"
+grep -qxF "prompt-install: true" "$CALAMARES_SETTINGS" || {
+  echo "Calamares must request explicit confirmation before installation" >&2
+  exit 1
+}
+grep -qxF "initialPartitioningChoice: none" "$PARTITION_SETTINGS" || {
+  echo "Calamares must not preselect a disk-partitioning action" >&2
+  exit 1
+}
+grep -qxF "productName: PocketPC OS" "$CALAMARES_BRANDING" || {
+  echo "Calamares installer branding is not configured for PocketPC OS" >&2
+  exit 1
+}
+grep -qxF "Exec=calamares-install-debian" "$CALAMARES_DESKTOP" || {
+  echo "PocketPC installer desktop launcher does not call the Debian live wrapper" >&2
+  exit 1
+}
+
+echo "PocketPC live payload, Calamares install confirmation, no-default partitioning, branding, desktop launcher, AI modules and hardened service validated."
 
 if [[ -f "$ISO.sha256" ]]; then
   (cd "$(dirname "$ISO")" && sha256sum --check "$(basename "$ISO").sha256")
