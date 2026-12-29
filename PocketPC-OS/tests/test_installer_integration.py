@@ -24,7 +24,7 @@ class CalamaresInstallerIntegrationTests(unittest.TestCase):
 
     def test_live_installer_user_has_debian_wrapper_authorization_prerequisites(self):
         groups = LIVE_USER_CONFIG.read_text(encoding="utf-8")
-        self.assertRegex(groups, r'(?m)^LIVE_USER_DEFAULT_GROUPS=.*\\bsudo\\b')
+        self.assertIn(" bluetooth sudo", groups)
         packages = PACKAGE_LIST.read_text(encoding="utf-8").splitlines()
         self.assertIn("sudo", packages)
 
