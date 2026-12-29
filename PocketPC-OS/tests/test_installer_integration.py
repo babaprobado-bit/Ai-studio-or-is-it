@@ -5,6 +5,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+WINDOWS_PREFLIGHT = ROOT / "scripts/windows-usbless-preflight.ps1"
 PACKAGE_LIST = ROOT / "config/package-lists/pocketpc.list.chroot"
 SETTINGS = ROOT / "config/includes.chroot/etc/calamares/settings.conf"
 PARTITION_SETTINGS = ROOT / "config/includes.chroot/etc/calamares/modules/partition.conf"
@@ -28,6 +29,30 @@ class CalamaresInstallerIntegrationTests(unittest.TestCase):
         self.assertIn(" bluetooth sudo", groups)
         packages = PACKAGE_LIST.read_text(encoding="utf-8").splitlines()
         self.assertIn("sudo", packages)
+
+    def test_windows_usb_less_preflight_is_read_only_and_checks_platform_gates(self):
+        source = WINDOWS_PREFLIGHT.read_text(encoding="utf-8")
+        for required in (
+            "GetFirmwareType",
+            "Get-Partition",
+            "Confirm-SecureBootUEFI",
+            "Get-BitLockerVolume",
+            "NTFS",
+            "EFI System Partition",
+        ):
+            self.assertIn(required, source)
+        lowered = source.lower()
+        for forbidden in (
+            "bcdedit /set",
+            "setfirmwareenvironmentvariable",
+            "suspend-bitlocker",
+            "disable-bitlocker",
+            "format-volume",
+            "initialize-disk",
+            "set-partition",
+            "mount-diskimage",
+        ):
+            self.assertNotIn(forbidden, lowered)
 
     def test_live_session_starts_graphical_polkit_agent(self):
         autostart = AUTOSTART.read_text(encoding="utf-8")

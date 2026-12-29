@@ -170,6 +170,8 @@ Migration rules:
 - [x] Add opt-in Live persistence entries for BIOS and UEFI, without automatic disk changes.
 - [x] Add read-only hardware/storage preflight with conservative manual-review hints; it does not partition or install.
 - [x] Integrate Calamares and Debian Live installer support, with PocketPC branding, explicit pre-install confirmation, and no preselected partitioning action.
+- [x] Add read-only Windows UEFI/ESP/Secure Boot/BitLocker preflight; no BCD, ESP, or firmware changes.
+- Implement a reversible Windows-native UEFI firmware boot entry; do not replace Windows Boot Manager.
 - Validate disk layout, user creation, installed-system persistence, recovery, and update/rollback in disposable virtual machines.
 - Add a Windows Boot Manager integration path so Windows-only computers can start the internal-disk ISO without an existing GRUB2 installation.
 - Validate BIOS and UEFI installation in disposable virtual disks.

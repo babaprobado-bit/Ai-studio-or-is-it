@@ -85,7 +85,19 @@ python PocketPC-OS/scripts/create-usbless-grub-entry.py \
 
 Add the generated snippet to an existing GRUB2 custom menu. The ISO path is relative to the root of the partition containing the ISO, not a Windows drive-letter path.
 
-This first version requires an already-installed GRUB2 loader and supports its BIOS/UEFI menu entry. It does not add GRUB2 to Windows Boot Manager. The Live image now includes an experimental graphical installer, described below; its disk-install flow still needs disposable-VM validation. Windows-only boot setup remains a separate milestone.
+This first version requires an already-installed GRUB2 loader and supports its BIOS/UEFI menu entry.
+
+### Windows-only UEFI preflight
+
+A read-only PowerShell preflight is available for Windows PCs that do not already have GRUB2. Run it against an ISO already stored on an internal NTFS volume:
+
+```powershell
+powershell -NoProfile -File .\PocketPC-OS\scripts\windows-usbless-preflight.ps1 -IsoPath "C:\PocketPC\PocketPC-OS-dev-amd64.iso"
+```
+
+It reports UEFI mode, the EFI System Partition, Secure Boot state, the ISO volume's filesystem and drive type, and BitLocker encryption state when Windows exposes it. It does not mount the EFI partition, copy files, modify BCD/NVRAM, suspend BitLocker, or change boot order. A Secure Boot-enabled host is marked unsupported by this unsigned preview loader; the tool will not tell you to turn Secure Boot off.
+
+This is only a readiness check. A Windows-native, reversible firmware-entry installer has not been implemented yet. The supported boot route is still an existing GRUB2 installation; do not replace the Windows Boot Manager path with a GRUB path. It does not add GRUB2 to Windows Boot Manager. The Live image now includes an experimental graphical installer, described below; its disk-install flow still needs disposable-VM validation. Windows-only boot setup remains a separate milestone.
 
 ## Optional live persistence
 
