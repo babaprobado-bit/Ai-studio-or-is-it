@@ -28,7 +28,7 @@ class WindowsUsbLessLoaderTests(unittest.TestCase):
 
     def test_documentation_does_not_claim_windows_setup_is_complete(self):
         self.assertIn('firmware-entry installer is still a separate milestone', README)
-        self.assertIn('do not register it manually', README)
+        self.assertIn('do not register it manually', README.lower())
 
 
 if __name__ == "__main__":
