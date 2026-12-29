@@ -74,6 +74,7 @@ network-manager-gnome
 wpasupplicant
 polkitd
 pkexec
+sudo
 lxpolkit
 ca-certificates
 curl

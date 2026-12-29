@@ -200,6 +200,8 @@ etc/calamares/settings.conf
 etc/calamares/modules/partition.conf
 etc/calamares/branding/debian/branding.desc
 etc/calamares/branding/debian/pocketpc-logo.svg
+etc/live/config.conf.d/10-user-setup.conf
+usr/bin/sudo
 usr/local/share/pocketpc/pocketpc_shell.py
 usr/local/share/pocketpc/pocketpc_live_session.py
 usr/local/share/pocketpc/pocketpc_install_preflight.py
@@ -249,6 +251,7 @@ for executable in \
   usr/local/bin/pocketpc-recovery-check \
   usr/bin/calamares \
   usr/bin/calamares-install-debian \
+  usr/bin/sudo \
   etc/skel/.config/openbox/autostart; do
   [[ -x "$PAYLOAD_ROOT/$executable" ]] || {
     echo "PocketPC startup executable is not marked executable in the ISO: /$executable" >&2
@@ -309,7 +312,13 @@ grep -qxF "Exec=calamares-install-debian" "$CALAMARES_DESKTOP" || {
   exit 1
 }
 
-echo "PocketPC live payload, Calamares install confirmation, no-default partitioning, branding, desktop launcher, AI modules and hardened service validated."
+LIVE_USER_CONFIG="$PAYLOAD_ROOT/etc/live/config.conf.d/10-user-setup.conf"
+grep -qxF 'LIVE_USER_DEFAULT_GROUPS="audio cdrom dip floppy video plugdev netdev powerdev scanner bluetooth sudo"' "$LIVE_USER_CONFIG" || {
+  echo "Live session user is missing the sudo group required by the Debian Calamares launcher" >&2
+  exit 1
+}
+
+echo "PocketPC live payload, Calamares authorization prerequisites, install confirmation, no-default partitioning, branding, desktop launcher, AI modules and hardened service validated."
 
 if [[ -f "$ISO.sha256" ]]; then
   (cd "$(dirname "$ISO")" && sha256sum --check "$(basename "$ISO").sha256")

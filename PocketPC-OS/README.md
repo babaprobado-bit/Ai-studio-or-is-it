@@ -100,6 +100,8 @@ This stores the live system's writable changes on that volume across restarts. T
 
 ## Experimental graphical installer
 
+The PocketPC Live session adds the `sudo` group to its temporary live user because Debian's installer wrapper uses `sudo` and `pkexec`. This is a Live-session authorization prerequisite; the installed system's user/group configuration is handled separately by the installer.
+
 The Live image includes **Calamares** and Debian Trixie's live-installer integration package. The PocketPC shell's Application Center exposes **PocketPC Installer**; it is not launched automatically during boot.
 
 PocketPC overrides the installer branding, explicitly enables the final installation confirmation, and sets the initial partitioning choice to **none** so no disk action is preselected. The installer still allows a user to choose a disk layout and can write or format the selected drive after the user proceeds through its confirmation. Back up important files and do not test this preview on a drive containing data you need.

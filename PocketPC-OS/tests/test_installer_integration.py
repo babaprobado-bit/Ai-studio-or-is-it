@@ -10,6 +10,7 @@ SETTINGS = ROOT / "config/includes.chroot/etc/calamares/settings.conf"
 PARTITION_SETTINGS = ROOT / "config/includes.chroot/etc/calamares/modules/partition.conf"
 BRANDING = ROOT / "config/includes.chroot/etc/calamares/branding/debian/branding.desc"
 LOGO = ROOT / "config/includes.chroot/etc/calamares/branding/debian/pocketpc-logo.svg"
+LIVE_USER_CONFIG = ROOT / "config/includes.chroot/etc/live/config.conf.d/10-user-setup.conf"
 DESKTOP = ROOT / "config/includes.chroot/usr/share/applications/calamares-install-debian.desktop"
 SHELL = ROOT / "config/includes.chroot/usr/local/share/pocketpc/pocketpc_shell.py"
 
@@ -19,6 +20,13 @@ class CalamaresInstallerIntegrationTests(unittest.TestCase):
         packages = PACKAGE_LIST.read_text(encoding="utf-8").splitlines()
         self.assertIn("calamares", packages)
         self.assertIn("calamares-settings-debian", packages)
+        self.assertIn("sudo", packages)
+
+    def test_live_installer_user_has_debian_wrapper_authorization_prerequisites(self):
+        groups = LIVE_USER_CONFIG.read_text(encoding="utf-8")
+        self.assertRegex(groups, r'(?m)^LIVE_USER_DEFAULT_GROUPS=.*\\bsudo\\b')
+        packages = PACKAGE_LIST.read_text(encoding="utf-8").splitlines()
+        self.assertIn("sudo", packages)
 
     def test_installation_requires_explicit_preinstall_confirmation(self):
         settings = SETTINGS.read_text(encoding="utf-8")
