@@ -98,6 +98,7 @@ jobs:
           name: PocketPC-OS-live-amd64
           path: |
             PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso
+            PocketPC-OS/dist/windows-usbless/grubx64.efi
             PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.sha256
             PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.serial.log
             PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.qemu.log

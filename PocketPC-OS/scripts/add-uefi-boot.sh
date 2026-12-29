@@ -89,3 +89,49 @@ mv -- "$OUTPUT_ISO" "$ISO"
 sha256sum "$ISO" > "$ISO.sha256"
 echo "PocketPC BIOS + UEFI boot entries added: $ISO"
 cat "$ISO.sha256"
+
+# Build a separate standalone loader for Windows USB-free UEFI boot.
+# The ISO must be stored at the same relative path on an existing NTFS volume.
+WINDOWS_LOADER_DIR="$(dirname "$ISO")/windows-usbless"
+WINDOWS_EFI_EXECUTABLE="$WINDOWS_LOADER_DIR/grubx64.efi"
+WINDOWS_GRUB_CONFIG="$TMP_DIR/windows-usbless-grub.cfg"
+WINDOWS_ISO_GRUB_PATH="/PocketPC-OS/PocketPC-OS-dev-amd64.iso"
+mkdir -p "$WINDOWS_LOADER_DIR"
+
+cat > "$WINDOWS_GRUB_CONFIG" <<'WINDOWS_GRUB'
+set timeout=5
+set default=0
+insmod part_gpt
+insmod part_msdos
+insmod fat
+insmod ntfs
+insmod search
+insmod search_fs_file
+insmod loopback
+insmod iso9660
+insmod linux
+
+set pocketpc_iso_path="/PocketPC-OS/PocketPC-OS-dev-amd64.iso"
+menuentry 'PocketPC OS (Internal Disk ISO)' {
+  search --no-floppy --file --set=root "$pocketpc_iso_path"
+  loopback loop "$pocketpc_iso_path"
+  linux (loop)/live/vmlinuz boot=live findiso=/PocketPC-OS/PocketPC-OS-dev-amd64.iso components username=pocketpc hostname=pocketpc locales=en_US.UTF-8 keyboard-layouts=us console=tty0 console=ttyS0,115200n8 systemd.show_status=1 systemd.log_target=console
+  initrd (loop)/live/initrd.img
+}
+WINDOWS_GRUB
+
+grub-mkstandalone \
+  --format=x86_64-efi \
+  --modules="part_gpt part_msdos fat ntfs search search_fs_file loopback iso9660 linux normal configfile boot" \
+  --output="$WINDOWS_EFI_EXECUTABLE" \
+  "boot/grub/grub.cfg=$WINDOWS_GRUB_CONFIG"
+[[ -s "$WINDOWS_EFI_EXECUTABLE" ]] || {
+  echo "GRUB did not produce the standalone Windows USB-free EFI loader" >&2
+  exit 1
+}
+grub-file --is-x86_64-efi "$WINDOWS_EFI_EXECUTABLE" || {
+  echo "The standalone Windows USB-free loader is not a valid x86_64 EFI executable" >&2
+  exit 1
+}
+echo "Standalone Windows USB-free UEFI loader created: $WINDOWS_EFI_EXECUTABLE"
+sha256sum "$WINDOWS_EFI_EXECUTABLE"

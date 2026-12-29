@@ -7,7 +7,7 @@ if [[ "$EUID" -ne 0 ]]; then
   echo "Run as root: sudo bash $0" >&2
   exit 1
 fi
-for tool in lb debootstrap xorriso mksquashfs grub-mkstandalone mkfs.vfat mmd mcopy; do
+for tool in lb debootstrap xorriso mksquashfs grub-mkstandalone grub-file mkfs.vfat mmd mcopy; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing build dependency: $tool" >&2; exit 1; }
 done
 

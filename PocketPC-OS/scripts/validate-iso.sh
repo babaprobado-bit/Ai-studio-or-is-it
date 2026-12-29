@@ -8,6 +8,22 @@ fi
 [[ -s "$ISO" ]] || { echo "ISO missing or empty: $ISO" >&2; exit 1; }
 command -v xorriso >/dev/null 2>&1 || { echo "xorriso is required" >&2; exit 1; }
 
+WINDOWS_UEFI_LOADER="$(dirname "$ISO")/windows-usbless/grubx64.efi"
+[[ -s "$WINDOWS_UEFI_LOADER" ]] || {
+  echo "Standalone Windows USB-free UEFI loader is missing: $WINDOWS_UEFI_LOADER" >&2
+  exit 1
+}
+command -v grub-file >/dev/null 2>&1 || {
+  echo "grub-file is required to validate the standalone EFI loader" >&2
+  exit 1
+}
+grub-file --is-x86_64-efi "$WINDOWS_UEFI_LOADER" || {
+  echo "Standalone Windows USB-free loader is not a valid x86_64 EFI executable" >&2
+  exit 1
+}
+echo "Validated standalone x86_64 EFI loader: $WINDOWS_UEFI_LOADER"
+
+
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
