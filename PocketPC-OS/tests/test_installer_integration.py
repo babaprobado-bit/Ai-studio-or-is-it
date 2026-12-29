@@ -11,6 +11,7 @@ PARTITION_SETTINGS = ROOT / "config/includes.chroot/etc/calamares/modules/partit
 BRANDING = ROOT / "config/includes.chroot/etc/calamares/branding/debian/branding.desc"
 LOGO = ROOT / "config/includes.chroot/etc/calamares/branding/debian/pocketpc-logo.svg"
 LIVE_USER_CONFIG = ROOT / "config/includes.chroot/etc/live/config.conf.d/10-user-setup.conf"
+AUTOSTART = ROOT / "config/includes.chroot/etc/skel/.config/openbox/autostart"
 DESKTOP = ROOT / "config/includes.chroot/usr/share/applications/calamares-install-debian.desktop"
 SHELL = ROOT / "config/includes.chroot/usr/local/share/pocketpc/pocketpc_shell.py"
 
@@ -27,6 +28,12 @@ class CalamaresInstallerIntegrationTests(unittest.TestCase):
         self.assertIn(" bluetooth sudo", groups)
         packages = PACKAGE_LIST.read_text(encoding="utf-8").splitlines()
         self.assertIn("sudo", packages)
+
+    def test_live_session_starts_graphical_polkit_agent(self):
+        autostart = AUTOSTART.read_text(encoding="utf-8")
+        self.assertIn("lxpolkit >/dev/null 2>&1 &", autostart)
+        packages = PACKAGE_LIST.read_text(encoding="utf-8").splitlines()
+        self.assertIn("lxpolkit", packages)
 
     def test_installation_requires_explicit_preinstall_confirmation(self):
         settings = SETTINGS.read_text(encoding="utf-8")

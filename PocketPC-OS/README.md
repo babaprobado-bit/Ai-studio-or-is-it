@@ -29,6 +29,7 @@ The existing AI-Studio and PocketPC-AI projects remain separate companion/produc
 - **ARandR:** visual monitor layout and rotation controls.
 - **Xfce Power Manager:** laptop battery, lid, idle and display power handling in the Openbox session.
 - **LXAppearance + ObConf:** GTK appearance and Openbox settings.
+- **LXPolKit:** graphical authorization prompts for administrator tasks such as the installer.
 - **Blueman + BlueZ:** Bluetooth device management.
 - **UDisks2 + GVfs:** user-session removable-storage discovery and mounting integration for PCManFM.
 - **exfatprogs, ntfs-3g and dosfstools:** common USB-drive filesystem support (exFAT, NTFS and FAT).
@@ -100,7 +101,7 @@ This stores the live system's writable changes on that volume across restarts. T
 
 ## Experimental graphical installer
 
-The PocketPC Live session adds the `sudo` group to its temporary live user because Debian's installer wrapper uses `sudo` and `pkexec`. This is a Live-session authorization prerequisite; the installed system's user/group configuration is handled separately by the installer.
+The PocketPC Live session adds the `sudo` group to its temporary live user because Debian's installer wrapper uses `sudo` and `pkexec`. Openbox also starts LXPolKit so the installer can display graphical authorization prompts. These are Live-session prerequisites; the installed user's groups are configured separately by Calamares.
 
 The Live image includes **Calamares** and Debian Trixie's live-installer integration package. The PocketPC shell's Application Center exposes **PocketPC Installer**; it is not launched automatically during boot.
 
@@ -143,6 +144,6 @@ Remote model providers are optional and use a fixed free-model/provider allowlis
 
 ## Current scope
 
-The live-image foundation does not yet include a disk installer, persistent-install workflow, recovery/rollback, OTA updates, Secure Boot support, physical-device certification, a general-purpose untrusted-code sandbox, or full video rendering. The AI Team is currently a sequential, text-only orchestrator; it cannot run shell commands or arbitrary processes.
+The live image includes an experimental Calamares disk-installer integration, but its install flow is not yet validated. A production-ready persistent-install workflow, recovery/rollback, OTA updates, Secure Boot support, physical-device certification, a general-purpose untrusted-code sandbox, and full video rendering remain incomplete. The AI Team is currently a sequential, text-only orchestrator; it cannot run shell commands or arbitrary processes.
 
 GitHub Actions builds and structurally validates the ISO when PocketPC-OS changes on the PocketPC feature branch or in a pull request to main. QEMU boot/screenshot checks are manual and opt-in.

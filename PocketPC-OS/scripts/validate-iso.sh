@@ -202,6 +202,7 @@ etc/calamares/branding/debian/branding.desc
 etc/calamares/branding/debian/pocketpc-logo.svg
 etc/live/config.conf.d/10-user-setup.conf
 usr/bin/sudo
+usr/bin/lxpolkit
 usr/local/share/pocketpc/pocketpc_shell.py
 usr/local/share/pocketpc/pocketpc_live_session.py
 usr/local/share/pocketpc/pocketpc_install_preflight.py
@@ -252,6 +253,7 @@ for executable in \
   usr/bin/calamares \
   usr/bin/calamares-install-debian \
   usr/bin/sudo \
+  usr/bin/lxpolkit \
   etc/skel/.config/openbox/autostart; do
   [[ -x "$PAYLOAD_ROOT/$executable" ]] || {
     echo "PocketPC startup executable is not marked executable in the ISO: /$executable" >&2
@@ -278,6 +280,11 @@ grep -qxF "WantedBy=multi-user.target" "$SERVICE_UNIT" || {
 grep -qxF "exec /usr/bin/python3 /usr/local/share/pocketpc/pocketpc_shell.py" \
   "$PAYLOAD_ROOT/usr/local/bin/pocketpc-shell" || {
   echo "PocketPC shell launcher does not start the installed desktop application" >&2
+  exit 1
+}
+grep -qxF "lxpolkit >/dev/null 2>&1 &" \
+  "$PAYLOAD_ROOT/etc/skel/.config/openbox/autostart" || {
+  echo "Openbox autostart does not launch a graphical PolicyKit authentication agent" >&2
   exit 1
 }
 grep -qxF "xfce4-power-manager --daemon >/dev/null 2>&1 &" \

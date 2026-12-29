@@ -4,5 +4,7 @@ xset s off >/dev/null 2>&1 || true
 xset +dpms >/dev/null 2>&1 || true
 # Provide laptop battery, lid, and idle power management in the Openbox session.
 xfce4-power-manager --daemon >/dev/null 2>&1 &
+# Provide a PolicyKit authentication agent for graphical administrator prompts.
+lxpolkit >/dev/null 2>&1 &
 # UI only. AI agents are not given shell access.
 exec /usr/local/bin/pocketpc-shell
