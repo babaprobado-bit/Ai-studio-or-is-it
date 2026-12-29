@@ -300,7 +300,7 @@ grep -qxF "initialPartitioningChoice: none" "$PARTITION_SETTINGS" || {
   echo "Calamares must not preselect a disk-partitioning action" >&2
   exit 1
 }
-grep -qxF "productName: PocketPC OS" "$CALAMARES_BRANDING" || {
+grep -Eq "^[[:space:]]+productName: PocketPC OS$" "$CALAMARES_BRANDING" || {
   echo "Calamares installer branding is not configured for PocketPC OS" >&2
   exit 1
 }
