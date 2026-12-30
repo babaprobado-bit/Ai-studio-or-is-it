@@ -159,6 +159,14 @@ class PocketPcShellIntegrationTests(unittest.TestCase):
         self.assertIn('"use_memory": False', source)
         self.assertIn('self.api_request("/v1/chat"', source)
 
+    def test_task_manager_has_a_real_package_and_launcher(self):
+        shell = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
+        packages = (Path(__file__).resolve().parents[1] / "config" /
+                    "package-lists" / "pocketpc.list.chroot").read_text(encoding="utf-8")
+        self.assertIn("xfce4-taskmanager", packages.splitlines())
+        self.assertIn('("Task Manager", "System"', shell)
+        self.assertIn('"xfce4-taskmanager"', shell)
+
     def test_control_panel_handles_bridge_image_formats(self):
         source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
         self.assertIn('"image/jpeg"', source)

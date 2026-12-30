@@ -41,7 +41,8 @@ libreoffice-gtk3
 fonts-crosextra-carlito
 fonts-crosextra-caladea
 
-# Desktop configuration
+# Desktop configuration and process management
+xfce4-taskmanager
 xfce4-power-manager
 arandr
 lxappearance

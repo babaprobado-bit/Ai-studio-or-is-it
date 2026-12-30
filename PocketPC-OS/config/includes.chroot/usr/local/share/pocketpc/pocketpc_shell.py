@@ -320,6 +320,7 @@ class PocketPCShell(tk.Tk):
             ("Display Layout", "System", "Arrange monitors and display orientation", "arandr", []),
             ("Appearance", "System", "Change GTK themes, icons and fonts", "lxappearance", []),
             ("Window Manager", "System", "Configure Openbox window behaviour", "obconf", []),
+            ("Task Manager", "System", "View and manage running desktop processes", "xfce4-taskmanager", []),
             ("Power Management", "System",
              "Configure laptop battery, lid and display power behaviour",
              "xfce4-power-manager-settings", []),
