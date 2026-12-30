@@ -50,14 +50,14 @@ cd PocketPC-OS
 sudo bash ./scripts/build-iso.sh
 ```
 
-Output: dist/PocketPC-OS-dev-amd64.iso and its .sha256 checksum.
+Output: dist/AI-OS-dev-amd64.iso and its .sha256 checksum.
 
 Clean rebuild: sudo env CLEAN_BUILD=1 bash ./scripts/build-iso.sh
 
 Validate BIOS/UEFI boot records and the actual live SquashFS payload:
 
 ```bash
-sudo bash ./scripts/validate-iso.sh dist/PocketPC-OS-dev-amd64.iso
+sudo bash ./scripts/validate-iso.sh dist/AI-OS-dev-amd64.iso
 ```
 
 ## USB-free boot from an internal disk
@@ -66,12 +66,12 @@ The AI OS can be started from an ISO stored on an internal SSD/HDD when the comp
 
 **Important:** keep the ISO on a separate existing partition or disk that will not be erased by a future installation. Do not place the only ISO copy on a partition selected for formatting. This helper never partitions, formats, installs GRUB, modifies EFI NVRAM, or changes disks.
 
-1. Copy the AI OS ISO to an existing internal-disk partition that you will keep. For example, put it at `/boot/iso/PocketPC-OS-dev-amd64.iso` on that partition.
+1. Copy the AI OS ISO to an existing internal-disk partition that you will keep. For example, put it at `/boot/iso/AI-OS-dev-amd64.iso` on that partition.
 2. On an existing Linux installation with GRUB2, run:
 
 ```bash
 sudo python3 PocketPC-OS/scripts/create-usbless-grub-entry.py \
-  --iso-path /boot/iso/PocketPC-OS-dev-amd64.iso --install
+  --iso-path /boot/iso/AI-OS-dev-amd64.iso --install
 ```
 
 3. Restart and select **AI OS (Internal Disk ISO)** in the GRUB2 menu.
@@ -80,7 +80,7 @@ To generate a config snippet without modifying the computer (also works on Windo
 
 ```bash
 python PocketPC-OS/scripts/create-usbless-grub-entry.py \
-  --iso-path /boot/iso/PocketPC-OS-dev-amd64.iso --output pocketpc-usbless.cfg
+  --iso-path /boot/iso/AI-OS-dev-amd64.iso --output ai-os-usbless.cfg
 ```
 
 Add the generated snippet to an existing GRUB2 custom menu. The ISO path is relative to the root of the partition containing the ISO, not a Windows drive-letter path.
@@ -92,20 +92,20 @@ This first version requires an already-installed GRUB2 loader and supports its B
 A read-only PowerShell preflight is available for Windows PCs that do not already have GRUB2. Run it against an ISO already stored on an internal NTFS volume:
 
 ```powershell
-powershell -NoProfile -File .\PocketPC-OS\scripts\windows-usbless-preflight.ps1 -IsoPath "C:\PocketPC\PocketPC-OS-dev-amd64.iso"
+powershell -NoProfile -File .\PocketPC-OS\scripts\windows-usbless-preflight.ps1 -IsoPath "C:\AI-OS\AI-OS-dev-amd64.iso"
 ```
 
 It reports UEFI mode, the EFI System Partition, Secure Boot state, the ISO volume's filesystem and drive type, and BitLocker encryption state when Windows exposes it. It does not mount the EFI partition, copy files, modify BCD/NVRAM, suspend BitLocker, or change boot order. A Secure Boot-enabled host is marked unsupported by this unsigned preview loader; the tool will not tell you to turn Secure Boot off.
 
-The CI artifact contains the ISO, the standalone x86_64 EFI loader at windows-usbless/grubx64.efi, and the Windows helper scripts. The loader searches for /PocketPC-OS/PocketPC-OS-dev-amd64.iso on a fixed, unencrypted internal NTFS volume.
+The CI artifact contains the ISO, the standalone x86_64 EFI loader at windows-usbless/grubx64.efi, and the Windows helper scripts. The loader searches for /PocketPC-OS/AI-OS-dev-amd64.iso on a fixed, unencrypted internal NTFS volume.
 
-For Windows setup, extract the artifact and place the ISO at C:\PocketPC-OS\PocketPC-OS-dev-amd64.iso (or the same folder on another unencrypted internal NTFS drive). Open PowerShell as Administrator in the extracted artifact folder. First run the read-only preflight:
+For Windows setup, extract the artifact and place the ISO at C:\AI-OS\AI-OS-dev-amd64.iso (or the same folder on another unencrypted internal NTFS drive). Open PowerShell as Administrator in the extracted artifact folder. First run the read-only preflight:
 
-    powershell -NoProfile -File .\scripts\windows-usbless-preflight.ps1 -IsoPath "C:\PocketPC-OS\PocketPC-OS-dev-amd64.iso"
+    powershell -NoProfile -File .\scripts\windows-usbless-preflight.ps1 -IsoPath "C:\AI-OS\AI-OS-dev-amd64.iso"
 
 Then explicitly install the separate firmware entry:
 
-    powershell -NoProfile -File .\scripts\windows-usbless-uefi.ps1 -Install -IsoPath "C:\PocketPC-OS\PocketPC-OS-dev-amd64.iso" -LoaderPath ".\dist\windows-usbless\grubx64.efi"
+    powershell -NoProfile -File .\scripts\windows-usbless-uefi.ps1 -Install -IsoPath "C:\AI-OS\AI-OS-dev-amd64.iso" -LoaderPath ".\dist\windows-usbless\grubx64.efi"
 
 The helper is read-only by default. During `-Install`, it displays the prompt `Type INSTALL` to add a separate AI OS UEFI entry; the entry is created only after that exact confirmation. It temporarily mounts only the existing Windows system EFI partition, copies a new AI OS loader without overwriting an existing file, and appends one separate Boot#### entry to UEFI BootOrder. It does not replace or edit Windows Boot Manager, BCD, partitions, filesystems, BitLocker settings, or Secure Boot settings. The entry is appended last; use the PC's one-time firmware boot menu to select the AI OS. Windows remains the default.
 
@@ -159,7 +159,7 @@ For an interactive disposable VM after producing the ISO:
 
 ```bash
 qemu-system-x86_64 -enable-kvm -m 4096 -smp 4 -machine q35 \
-  -cdrom PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso -boot d
+  -cdrom PocketPC-OS/dist/AI-OS-dev-amd64.iso -boot d
 ```
 
 Remove -enable-kvm on hosts without KVM. Use a disposable VM.

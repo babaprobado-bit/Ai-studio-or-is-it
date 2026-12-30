@@ -12,9 +12,13 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 class WindowsUsbLessLoaderTests(unittest.TestCase):
     def test_loader_searches_fixed_ntfs_iso_path(self):
         for value in ("insmod ntfs", "insmod search_fs_file", "insmod loopback",
-                      'set pocketpc_iso_path="/PocketPC-OS/PocketPC-OS-dev-amd64.iso"',
-                      'findiso=/PocketPC-OS/PocketPC-OS-dev-amd64.iso'):
+                      'set ai_os_iso_path="/AI-OS/AI-OS-dev-amd64.iso"',
+                      'findiso=/AI-OS/AI-OS-dev-amd64.iso'):
             self.assertIn(value, BUILD)
+
+    def test_build_outputs_ai_os_iso_filename(self):
+        build_script = (ROOT / "scripts/build-iso.sh").read_text(encoding="utf-8")
+        self.assertIn('ISO_OUTPUT="$ROOT_DIR/dist/AI-OS-dev-amd64.iso"', build_script)
 
     def test_loader_is_standalone_x64_efi_and_validated(self):
         self.assertIn('--format=x86_64-efi', BUILD)

@@ -16,7 +16,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 EFI_IMAGE="$TMP_DIR/pocketpc-efi.img"
 EFI_EXECUTABLE="$TMP_DIR/BOOTX64.EFI"
 GRUB_CONFIG="$TMP_DIR/grub.cfg"
-OUTPUT_ISO="$TMP_DIR/PocketPC-OS-uefi-amd64.iso"
+OUTPUT_ISO="$TMP_DIR/AI-OS-uefi-amd64.iso"
 REPORT="$TMP_DIR/el-torito.txt"
 
 cat > "$GRUB_CONFIG" <<'GRUB'
@@ -95,7 +95,7 @@ cat "$ISO.sha256"
 WINDOWS_LOADER_DIR="$(dirname "$ISO")/windows-usbless"
 WINDOWS_EFI_EXECUTABLE="$WINDOWS_LOADER_DIR/grubx64.efi"
 WINDOWS_GRUB_CONFIG="$TMP_DIR/windows-usbless-grub.cfg"
-WINDOWS_ISO_GRUB_PATH="/PocketPC-OS/PocketPC-OS-dev-amd64.iso"
+WINDOWS_ISO_GRUB_PATH="/AI-OS/AI-OS-dev-amd64.iso"
 mkdir -p "$WINDOWS_LOADER_DIR"
 
 cat > "$WINDOWS_GRUB_CONFIG" <<'WINDOWS_GRUB'
@@ -111,11 +111,11 @@ insmod loopback
 insmod iso9660
 insmod linux
 
-set pocketpc_iso_path="/PocketPC-OS/PocketPC-OS-dev-amd64.iso"
+set ai_os_iso_path="/AI-OS/AI-OS-dev-amd64.iso"
 menuentry 'AI OS (Internal Disk ISO)' {
-  search --no-floppy --file --set=root "$pocketpc_iso_path"
-  loopback loop "$pocketpc_iso_path"
-  linux (loop)/live/vmlinuz boot=live findiso=/PocketPC-OS/PocketPC-OS-dev-amd64.iso components username=pocketpc hostname=pocketpc locales=en_US.UTF-8 keyboard-layouts=us console=tty0 console=ttyS0,115200n8 systemd.show_status=1 systemd.log_target=console
+  search --no-floppy --file --set=root "$ai_os_iso_path"
+  loopback loop "$ai_os_iso_path"
+  linux (loop)/live/vmlinuz boot=live findiso=/AI-OS/AI-OS-dev-amd64.iso components username=pocketpc hostname=pocketpc locales=en_US.UTF-8 keyboard-layouts=us console=tty0 console=ttyS0,115200n8 systemd.show_status=1 systemd.log_target=console
   initrd (loop)/live/initrd.img
 }
 WINDOWS_GRUB

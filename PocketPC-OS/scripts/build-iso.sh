@@ -222,7 +222,7 @@ if [[ -z "$ISO_SOURCE" || ! -s "$ISO_SOURCE" ]]; then
   echo "live-build did not produce an ISO in $ROOT_DIR" >&2
   exit 1
 fi
-ISO_OUTPUT="$ROOT_DIR/dist/PocketPC-OS-dev-amd64.iso"
+ISO_OUTPUT="$ROOT_DIR/dist/AI-OS-dev-amd64.iso"
 cp -- "$ISO_SOURCE" "$ISO_OUTPUT"
 bash "$ROOT_DIR/scripts/add-uefi-boot.sh" "$ISO_OUTPUT"
 echo "AI OS BIOS + UEFI ISO created: $ISO_OUTPUT"

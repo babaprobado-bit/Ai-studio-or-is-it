@@ -54,10 +54,10 @@ def render_grub_entry(iso_path: str) -> str:
         "    insmod search_fs_file",
         "    insmod loopback",
         "    insmod iso9660",
-        f"    set pocketpc_iso_path='{iso_path}'",
-        "    search --no-floppy --file --set=root \"$pocketpc_iso_path\"",
-        "    loopback loop \"$pocketpc_iso_path\"",
-        "    linux (loop)/live/vmlinuz boot=live findiso=$pocketpc_iso_path components "
+        f"    set ai_os_iso_path='{iso_path}'",
+        "    search --no-floppy --file --set=root \"$ai_os_iso_path\"",
+        "    loopback loop \"$ai_os_iso_path\"",
+        "    linux (loop)/live/vmlinuz boot=live findiso=$ai_os_iso_path components "
         "username=pocketpc hostname=pocketpc locales=en_US.UTF-8 keyboard-layouts=us "
         "console=tty0 console=ttyS0,115200n8 systemd.show_status=1 systemd.log_target=console",
         "    initrd (loop)/live/initrd.img",
@@ -153,7 +153,7 @@ def apply_grub_entry(
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        prog="pocketpc-usbless-grub",
+        prog="ai-os-usbless-grub",
         description=(
             "Create a GRUB2 menu entry to boot AI OS from an ISO on an "
             "internal disk. Requires an existing GRUB2 installation."
@@ -162,7 +162,7 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--iso-path",
         required=True,
-        help="Path as seen from the root of the partition containing the ISO, e.g. /boot/iso/PocketPC-OS.iso",
+        help="Path as seen from the root of the partition containing the ISO, e.g. /boot/iso/AI-OS.iso",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--output", help="Write a GRUB2 snippet to a file (works on Windows too).")

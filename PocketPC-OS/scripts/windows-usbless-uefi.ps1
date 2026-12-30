@@ -11,7 +11,7 @@ $ErrorActionPreference = "Stop"
 $GlobalGuid = "{8BE4DF61-93CA-11D2-AA0D-00E098032B8C}"
 $EspTypeGuid = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 $EfiPath = "\EFI\PocketPCOS\grubx64.efi"
-$ExpectedIso = "PocketPC-OS\PocketPC-OS-dev-amd64.iso"
+$ExpectedIso = "AI-OS\AI-OS-dev-amd64.iso"
 # ProgramData is present on Windows. PowerShell CI runs on Linux too, where
 # it is absent; self-tests use the platform temporary directory and never
 # touch firmware variables.

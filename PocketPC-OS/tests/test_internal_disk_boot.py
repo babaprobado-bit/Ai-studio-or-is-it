@@ -29,8 +29,8 @@ validate_iso_path = USBLESS.validate_iso_path
 class UsbLessGrubEntryTests(unittest.TestCase):
     def test_accepts_normal_internal_disk_iso_path(self):
         self.assertEqual(
-            validate_iso_path("/boot/iso/PocketPC-OS-dev-amd64.iso"),
-            "/boot/iso/PocketPC-OS-dev-amd64.iso",
+            validate_iso_path("/boot/iso/AI-OS-dev-amd64.iso"),
+            "/boot/iso/AI-OS-dev-amd64.iso",
         )
 
     def test_rejects_grub_injection_and_path_traversal(self):
@@ -51,7 +51,7 @@ class UsbLessGrubEntryTests(unittest.TestCase):
     def test_renders_findiso_loopback_and_live_kernel_paths(self):
         entry = render_grub_entry("/boot/iso/PocketPC.iso")
         self.assertIn("loopback loop", entry)
-        self.assertIn("findiso=$pocketpc_iso_path", entry)
+        self.assertIn("findiso=$ai_os_iso_path", entry)
         self.assertIn("(loop)/live/vmlinuz", entry)
         self.assertIn("(loop)/live/initrd.img", entry)
         self.assertIn("menuentry 'AI OS (Internal Disk ISO)'", entry)
@@ -78,8 +78,8 @@ class UsbLessGrubEntryTests(unittest.TestCase):
         second = replace_managed_block(first, render_grub_entry("/two.iso"))
         self.assertEqual(second.count(BEGIN_MARKER), 1)
         self.assertEqual(second.count(END_MARKER), 1)
-        self.assertIn("set pocketpc_iso_path='/two.iso'", second)
-        self.assertNotIn("set pocketpc_iso_path='/one.iso'", second)
+        self.assertIn("set ai_os_iso_path='/two.iso'", second)
+        self.assertNotIn("set ai_os_iso_path='/one.iso'", second)
 
     def test_rejects_incomplete_or_duplicated_markers(self):
         with self.assertRaises(ValueError):

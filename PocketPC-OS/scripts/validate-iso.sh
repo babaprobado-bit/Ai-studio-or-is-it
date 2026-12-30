@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 ISO="$1"
 if [[ -z "$ISO" ]]; then
-  ISO="dist/PocketPC-OS-dev-amd64.iso"
+  ISO="dist/AI-OS-dev-amd64.iso"
 fi
 [[ -s "$ISO" ]] || { echo "ISO missing or empty: $ISO" >&2; exit 1; }
 command -v xorriso >/dev/null 2>&1 || { echo "xorriso is required" >&2; exit 1; }
