@@ -207,7 +207,7 @@ class PocketPCShell(tk.Tk):
             highlightbackground=LINE, padx=23, pady=21
         )
         hero.pack(fill=tk.X, pady=(23, 17))
-        self.label(hero, "AI OS OS  /  AI WORKSPACE", 9, PURPLE, True).pack(
+        self.label(hero, "AI OS  /  AI WORKSPACE", 9, PURPLE, True).pack(
             anchor="w"
         )
         self.label(hero, "Your computer. Your AI workspace.", 21, TEXT, True).pack(

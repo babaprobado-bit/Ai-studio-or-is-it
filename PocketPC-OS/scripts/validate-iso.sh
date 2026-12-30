@@ -244,7 +244,7 @@ while IFS= read -r payload; do
   if [[ "$payload" == "etc/systemd/system/multi-user.target.wants" ]]; then
     service_link="$extracted/pocketpc-ai-kernel.service"
     [[ -L "$service_link" ]] || {
-      echo "AI OS AI Kernel service is not enabled for multi-user.target: /$payload/pocketpc-ai-kernel.service" >&2
+      echo "AI Kernel service is not enabled for multi-user.target: /$payload/pocketpc-ai-kernel.service" >&2
       exit 1
     }
     [[ "$(readlink -- "$service_link")" == "../pocketpc-ai-kernel.service" ]] || {
@@ -279,7 +279,7 @@ done
 
 SERVICE_UNIT="$PAYLOAD_ROOT/etc/systemd/system/pocketpc-ai-kernel.service"
 grep -qxF "ExecStart=/usr/bin/python3 /usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py" "$SERVICE_UNIT" || {
-  echo "AI OS AI Kernel systemd service has an unexpected ExecStart" >&2
+  echo "AI Kernel systemd service has an unexpected ExecStart" >&2
   exit 1
 }
 for hardening in NoNewPrivileges=true ProtectSystem=strict ProtectHome=true; do

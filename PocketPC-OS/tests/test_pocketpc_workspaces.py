@@ -142,7 +142,7 @@ class PocketPcShellIntegrationTests(unittest.TestCase):
         source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
         self.assertIn('self.title("AI OS")', source)
         self.assertIn('self.label(side, "AI OS"', source)
-        self.assertIn("AI OS / AI WORKSPACE", source)
+        self.assertIn("AI OS  /  AI WORKSPACE", source)
         self.assertNotIn('self.title("PocketPC OS")', source)
 
     def test_dashboard_opens_real_workspaces(self):
