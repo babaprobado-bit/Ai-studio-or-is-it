@@ -175,6 +175,15 @@ function Encode-BootOrder {
     for ($i = 0; $i -lt $Numbers.Length; $i++) { [BitConverter]::GetBytes($Numbers[$i]).CopyTo($data, $i * 2) }
     return ,$data
 }
+function Remove-BootNumberFromOrder {
+    param([byte[]]$Data, [uint16]$Number)
+    $numbers = @(Decode-BootOrder -Data $Data)
+    $remaining = @($numbers | Where-Object { [uint16]$_ -ne $Number })
+    if ($remaining.Length -eq $numbers.Length) { return $null }
+    if ($remaining.Length -eq 0) { throw "Removing this entry would leave BootOrder empty; preserving the firmware entry." }
+    $encoded = Encode-BootOrder -Numbers ([uint16[]]$remaining)
+    return ,$encoded
+}
 function Write-State {
     param($State)
     $folder = Split-Path -Parent $StatePath
@@ -272,7 +281,12 @@ if ($SelfTest) {
     $o = Encode-BootOrder -Numbers ([uint16[]](1, 0xA000, 0xFFFF))
     $d = Decode-BootOrder -Data $o
     if ($d.Length -ne 3 -or $d[1] -ne 0xA000) { throw "BootOrder self-test failed." }
-    Write-Host "UEFI serializer self-test passed; no machine settings changed."
+    $concurrent = Encode-BootOrder -Numbers ([uint16[]](1, 0xA000, 2, 3))
+    $preserved = Decode-BootOrder -Data (Remove-BootNumberFromOrder -Data $concurrent -Number ([uint16]0xA000))
+    if ($preserved.Length -ne 3 -or $preserved[0] -ne 1 -or $preserved[1] -ne 2 -or $preserved[2] -ne 3) {
+        throw "BootOrder rollback preservation self-test failed."
+    }
+    Write-Host "UEFI serializer and concurrent BootOrder rollback self-tests passed; no machine settings changed."
     exit 0
 }
 
@@ -399,16 +413,42 @@ catch {
     $cause = $_
     $rollback = New-Object System.Collections.Generic.List[string]
     if ($stateSaved -and $null -ne $state) {
-        try {
-            $cur = Read-Uefi -Name "BootOrder"
-            $added = [Convert]::FromBase64String([string]$state.BootOrderAdded)
-            $original = [Convert]::FromBase64String([string]$state.BootOrderOriginal)
-            if ($cur.Found -and (Equal-Bytes $cur.Data $added)) { Write-Uefi -Name "BootOrder" -Data $original -Attributes ([uint32]$state.BootOrderAttributes) }
-        } catch { $rollback.Add("BootOrder: $($_.Exception.Message)") | Out-Null }
+        $bootOrderClean = $false
+        $bootEntryRemoved = $false
+        $number = [uint16]([Convert]::ToInt32(([string]$state.BootVariable).Substring(4), 16))
         try {
             $curBoot = Read-Uefi -Name ([string]$state.BootVariable)
-            if ($curBoot.Found -and (Hash-Bytes $curBoot.Data) -ceq [string]$state.OptionHash) { Write-Uefi -Name ([string]$state.BootVariable) -Data $null -Attributes ([uint32]0) }
-        } catch { $rollback.Add("Boot####: $($_.Exception.Message)") | Out-Null }
+            if ($curBoot.Found -and (Hash-Bytes $curBoot.Data) -cne [string]$state.OptionHash) {
+                throw "Boot#### changed; preserving the unrelated firmware entry and BootOrder."
+            }
+            $curOrder = Read-Uefi -Name "BootOrder"
+            if (-not $curOrder.Found) { throw "BootOrder could not be read during rollback." }
+            if (-not $curBoot.Found) {
+                if (@(Decode-BootOrder -Data $curOrder.Data) -contains $number) {
+                    throw "BootOrder contains the selected number but its Boot#### is absent; preserving firmware state."
+                }
+                $bootOrderClean = $true
+                $bootEntryRemoved = $true
+            } else {
+                $clean = Remove-BootNumberFromOrder -Data $curOrder.Data -Number $number
+                if ($null -ne $clean) { Write-Uefi -Name "BootOrder" -Data $clean -Attributes ([uint32]$curOrder.Attributes) }
+                $verify = Read-Uefi -Name "BootOrder"
+                if (-not $verify.Found -or (@(Decode-BootOrder -Data $verify.Data) -contains $number)) {
+                    throw "PocketPC entry remains in BootOrder after rollback."
+                }
+                $bootOrderClean = $true
+            }
+        } catch { $rollback.Add("BootOrder/Boot####: $($_.Exception.Message)") | Out-Null }
+        if ($bootOrderClean -and -not $bootEntryRemoved) {
+            try {
+                $curBoot = Read-Uefi -Name ([string]$state.BootVariable)
+                if (-not $curBoot.Found -or (Hash-Bytes $curBoot.Data) -cne [string]$state.OptionHash) {
+                    throw "Boot#### changed during rollback; refusing to delete it."
+                }
+                Write-Uefi -Name ([string]$state.BootVariable) -Data $null -Attributes ([uint32]0)
+                $bootEntryRemoved = $true
+            } catch { $rollback.Add("Boot####: $($_.Exception.Message)") | Out-Null }
+        }
         if ($null -ne $esp) {
             try {
                 $file = Join-Path $esp.Root ($EfiPath.TrimStart("\"))
