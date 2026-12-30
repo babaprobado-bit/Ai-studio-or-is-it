@@ -97,7 +97,23 @@ powershell -NoProfile -File .\PocketPC-OS\scripts\windows-usbless-preflight.ps1 
 
 It reports UEFI mode, the EFI System Partition, Secure Boot state, the ISO volume's filesystem and drive type, and BitLocker encryption state when Windows exposes it. It does not mount the EFI partition, copy files, modify BCD/NVRAM, suspend BitLocker, or change boot order. A Secure Boot-enabled host is marked unsupported by this unsigned preview loader; the tool will not tell you to turn Secure Boot off.
 
-This is only a readiness check. The CI artifact now also contains a separate standalone x86_64 EFI loader at `windows-usbless/grubx64.efi`. It searches an existing NTFS partition for the fixed relative ISO path `/PocketPC-OS/PocketPC-OS-dev-amd64.iso`; keep the ISO at that exact folder/file path on a fixed, unencrypted internal NTFS volume. The loader is built and format-validated, but the Windows-native reversible firmware-entry installer is still a separate milestone. Do not register it manually or replace the Windows Boot Manager path with a GRUB path. The Live image includes an experimental graphical installer, described below; its disk-install flow still needs disposable-VM validation.
+The CI artifact contains the ISO, the standalone x86_64 EFI loader at windows-usbless/grubx64.efi, and the Windows helper scripts. The loader searches for /PocketPC-OS/PocketPC-OS-dev-amd64.iso on a fixed, unencrypted internal NTFS volume.
+
+For Windows setup, extract the artifact and place the ISO at C:\PocketPC-OS\PocketPC-OS-dev-amd64.iso (or the same folder on another unencrypted internal NTFS drive). Open PowerShell as Administrator in the extracted artifact folder. First run the read-only preflight:
+
+    powershell -NoProfile -File .\scripts\windows-usbless-preflight.ps1 -IsoPath "C:\PocketPC-OS\PocketPC-OS-dev-amd64.iso"
+
+Then explicitly install the separate firmware entry:
+
+    powershell -NoProfile -File .\scripts\windows-usbless-uefi.ps1 -Install -IsoPath "C:\PocketPC-OS\PocketPC-OS-dev-amd64.iso" -LoaderPath ".\dist\windows-usbless\grubx64.efi"
+
+The helper is read-only by default. -Install requires a typed confirmation, temporarily mounts only the existing Windows system EFI partition, copies a new PocketPC loader without overwriting an existing file, and appends one separate Boot#### entry to UEFI BootOrder. It does not replace or edit Windows Boot Manager, BCD, partitions, filesystems, BitLocker settings, or Secure Boot settings. The entry is appended last; use the PC's one-time firmware boot menu to select PocketPC. Windows remains the default.
+
+To remove only the recorded PocketPC entry:
+
+    powershell -NoProfile -File .\scripts\windows-usbless-uefi.ps1 -Remove
+
+Removal requires a typed confirmation and verifies the stored ESP identity plus hashes before deleting the recorded firmware entry or unchanged EFI loader. If Secure Boot is enabled or the ISO volume is encrypted, the installer blocks and does not suggest disabling Secure Boot or suspending/decrypting BitLocker. This is a preview implementation and still needs UEFI VM and physical-hardware tests.
 
 ## Optional live persistence
 

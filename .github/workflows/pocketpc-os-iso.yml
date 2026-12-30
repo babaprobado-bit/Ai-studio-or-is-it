@@ -76,6 +76,8 @@ jobs:
             PocketPC-OS/config/includes.chroot/usr/local/lib/pocketpc-ai/pocketpc_mcp_server.py
           if command -v pwsh >/dev/null 2>&1; then
             pwsh -NoProfile -Command '$tokens = $null; $errors = $null; [System.Management.Automation.Language.Parser]::ParseFile("PocketPC-OS/scripts/windows-usbless-preflight.ps1", [ref]$tokens, [ref]$errors) | Out-Null; if ($errors.Count) { $errors | Format-List | Out-String | Write-Error; exit 1 }'
+            pwsh -NoProfile -Command '$tokens = $null; $errors = $null; [System.Management.Automation.Language.Parser]::ParseFile("PocketPC-OS/scripts/windows-usbless-uefi.ps1", [ref]$tokens, [ref]$errors) | Out-Null; if ($errors.Count) { $errors | Format-List | Out-String | Write-Error; exit 1 }'
+            pwsh -NoProfile -File PocketPC-OS/scripts/windows-usbless-uefi.ps1 -SelfTest
           fi
           python3 -m unittest discover -s PocketPC-OS/tests -p 'test_*.py' -v
       - name: Build PocketPC OS ISO
@@ -99,6 +101,8 @@ jobs:
           path: |
             PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso
             PocketPC-OS/dist/windows-usbless/grubx64.efi
+            PocketPC-OS/scripts/windows-usbless-uefi.ps1
+            PocketPC-OS/scripts/windows-usbless-preflight.ps1
             PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.sha256
             PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.serial.log
             PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso.qemu.log
