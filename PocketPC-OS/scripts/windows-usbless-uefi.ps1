@@ -177,7 +177,7 @@ function Encode-BootOrder {
 }
 function Add-BootNumberToOrder {
     param([byte[]]$Data, [uint16]$Number)
-    $numbers = @(Decode-BootOrder -Data $Data)
+    [uint16[]]$numbers = Decode-BootOrder -Data $Data
     if ($numbers -contains $Number) { return $null }
     $combined = New-Object System.Collections.Generic.List[uint16]
     foreach ($entry in $numbers) { $combined.Add([uint16]$entry) }
@@ -187,7 +187,7 @@ function Add-BootNumberToOrder {
 }
 function Remove-BootNumberFromOrder {
     param([byte[]]$Data, [uint16]$Number)
-    $numbers = Decode-BootOrder -Data $Data
+    [uint16[]]$numbers = Decode-BootOrder -Data $Data
     $remaining = New-Object System.Collections.Generic.List[uint16]
     foreach ($entry in $numbers) {
         if ([uint16]$entry -ne $Number) { $remaining.Add([uint16]$entry) }
@@ -308,7 +308,12 @@ if ($SelfTest) {
     if ($null -ne (Add-BootNumberToOrder -Data $concurrent -Number ([uint16]0xA000))) {
         throw "BootOrder duplicate-entry self-test failed."
     }
-    Write-Host "UEFI serializer, concurrent rollback, and restoration self-tests passed; no machine settings changed."
+    $single = Encode-BootOrder -Numbers ([uint16[]](0xA000))
+    $emptyGuard = $false
+    try { $null = Remove-BootNumberFromOrder -Data $single -Number ([uint16]0xA000) }
+    catch { $emptyGuard = $_.Exception.Message -like "Removing this entry would leave BootOrder empty*" }
+    if (-not $emptyGuard) { throw "BootOrder empty guard self-test failed." }
+    Write-Host "UEFI serializer, single-entry guard, concurrent rollback, and restoration self-tests passed; no machine settings changed."
     exit 0
 }
 

@@ -46,8 +46,10 @@ class WindowsUsbLessLoaderTests(unittest.TestCase):
         for value in ("OptionHash", "LoaderHash", "BootOrderOriginal", "RecoveryRequired",
                       "SeSystemEnvironmentPrivilege", "Remove-BootNumberFromOrder",
                       "Add-BootNumberToOrder", "BootOrder rollback preservation self-test failed",
-                      "BootOrder restoration preservation self-test failed"):
+                      "BootOrder restoration preservation self-test failed",
+                      "BootOrder empty guard self-test failed"):
             self.assertIn(value, SCRIPT)
+        self.assertEqual(SCRIPT.count("[uint16[]]$numbers = Decode-BootOrder -Data $Data"), 2)
         self.assertIn("BootOrder contains the selected number but its Boot#### is absent", SCRIPT)
         self.assertIn("preserving the unrelated firmware entry and BootOrder.", SCRIPT)
         self.assertIn("$numbers = Decode-BootOrder -Data $Data", SCRIPT)
