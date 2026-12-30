@@ -49,6 +49,7 @@ class WindowsUsbLessLoaderTests(unittest.TestCase):
             self.assertIn(value, SCRIPT)
         self.assertIn("BootOrder contains the selected number but its Boot#### is absent", SCRIPT)
         self.assertIn("preserving the unrelated firmware entry and BootOrder.", SCRIPT)
+        self.assertIn("if ($bootEntryRemoved -and $null -ne $esp)", SCRIPT)
 
     def test_artifact_contains_windows_loader_scripts(self):
         self.assertIn("PocketPC-OS/dist/windows-usbless/grubx64.efi", WORKFLOW)

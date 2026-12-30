@@ -449,7 +449,7 @@ catch {
                 $bootEntryRemoved = $true
             } catch { $rollback.Add("Boot####: $($_.Exception.Message)") | Out-Null }
         }
-        if ($null -ne $esp) {
+        if ($bootEntryRemoved -and $null -ne $esp) {
             try {
                 $file = Join-Path $esp.Root ($EfiPath.TrimStart("\"))
                 if ((Test-Path -LiteralPath $file) -and (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -ceq $loaderHash) {
