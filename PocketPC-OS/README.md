@@ -107,13 +107,13 @@ Then explicitly install the separate firmware entry:
 
     powershell -NoProfile -File .\scripts\windows-usbless-uefi.ps1 -Install -IsoPath "C:\PocketPC-OS\PocketPC-OS-dev-amd64.iso" -LoaderPath ".\dist\windows-usbless\grubx64.efi"
 
-The helper is read-only by default. -Install requires a typed confirmation, temporarily mounts only the existing Windows system EFI partition, copies a new PocketPC loader without overwriting an existing file, and appends one separate Boot#### entry to UEFI BootOrder. It does not replace or edit Windows Boot Manager, BCD, partitions, filesystems, BitLocker settings, or Secure Boot settings. The entry is appended last; use the PC's one-time firmware boot menu to select PocketPC. Windows remains the default.
+The helper is read-only by default. During `-Install`, it displays the prompt `Type INSTALL to add PocketPC UEFI entry`; the entry is created only after that exact confirmation. It temporarily mounts only the existing Windows system EFI partition, copies a new PocketPC loader without overwriting an existing file, and appends one separate Boot#### entry to UEFI BootOrder. It does not replace or edit Windows Boot Manager, BCD, partitions, filesystems, BitLocker settings, or Secure Boot settings. The entry is appended last; use the PC's one-time firmware boot menu to select PocketPC. Windows remains the default.
 
 To remove only the recorded PocketPC entry:
 
     powershell -NoProfile -File .\scripts\windows-usbless-uefi.ps1 -Remove
 
-Removal requires a typed confirmation and verifies the stored ESP identity plus hashes before deleting the recorded firmware entry or unchanged EFI loader. If Secure Boot is enabled or the ISO volume is encrypted, the installer blocks and does not suggest disabling Secure Boot or suspending/decrypting BitLocker. This is a preview implementation and still needs UEFI VM and physical-hardware tests.
+Removal asks for the exact text `Type REMOVE` and verifies the stored ESP identity plus hashes before deleting the recorded firmware entry or unchanged EFI loader. If Secure Boot is enabled or the ISO volume is encrypted, the installer blocks and does not suggest disabling Secure Boot or suspending/decrypting BitLocker. This is a preview implementation and still needs UEFI VM and physical-hardware tests.
 
 ## Optional live persistence
 
