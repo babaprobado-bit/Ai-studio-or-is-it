@@ -2,7 +2,7 @@
 
 **Status:** Partially implemented development baseline. The Debian 13 live-image builder, AI OS desktop shell, loopback AI Kernel, Model Router, GGUF Model Manager, AgentShield approval broker, sequential text-only AI Team orchestrator, read-only MCP bridge, and Windows companion client are present on the feature branch. The ISO build pipeline performs static checks and payload/boot-record validation; QEMU boot checks are manual and opt-in. No physical-hardware certification is claimed.
 **Target branch:** `feature/pocketpc-hybrid-foundation`
-**Product direction:** The primary product is an AI-native desktop operating system distributed as a bootable x86_64 ISO. AI Studio, Social Media Studio, computer control, AgentShield, and the AI Kernel are system capabilities inside that OS.
+**Product direction:** The primary product is an AI-native desktop operating system distributed as a bootable x86_64 ISO. AI Studio, computer control, AgentShield, and the AI Kernel are current system capabilities. Social Media Studio is deferred and is not part of the active OS milestone.
 
 ## 1. Product definition
 
@@ -114,7 +114,7 @@ These are built-in system applications, not optional downloads:
 - **Agent Orchestrator / AI Team:** specialist agents, role assignment, backup assignment, and routing.
 - **AgentShield:** policy checks, approval broker, audit history, and revoke controls.
 - **Computer Control:** local desktop control and optional paired-PC remote control.
-- **Social Media Studio:** built-in creation and editing workflows.
+- **Social Media Studio:** deferred; keep its source isolated and do not make it a dependency of the current OS milestone.
 - **Memory Center:** user/project memory and data controls.
 - **MCP / Connector Center:** explicitly approved external tool connections.
 - **Local Coder:** local coding workspace and model integration.

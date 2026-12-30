@@ -8,7 +8,7 @@
 - File manager, terminal, audio controls, and network settings remain available to the desktop user.
 - The image build hook compiles a pinned, CPU-only llama.cpp server binary. No model weights are bundled.
 - The AI Kernel, Model Router, GGUF model manager, AgentShield approval broker, sequential text-only AI Team orchestrator, local memory/task stores, and read-only MCP bridge are included in the OS source payload.
-- Social Media Studio is currently an offline-first content-draft workspace, not a full video editor or renderer.
+- Social Media Studio is deferred from the active AI OS milestone; it is not a current release dependency.
 - The optional computer-control companion is a Windows client using TLS certificate pinning and separate propose/approve/apply operations.
 
 The existing AI Studio and computer-control codebases remain separate integration sources. The AI OS has its own desktop shell and loopback AI Kernel API; the full standalone AI Studio web application is not copied wholesale into the live image.
