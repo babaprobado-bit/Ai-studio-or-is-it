@@ -90,9 +90,17 @@ jobs:
       - name: QEMU UEFI live boot smoke test
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.qemu_smoke }}
         run: |
-          OVMF_CODE="$(find /usr/share -type f \( -name "OVMF_CODE.fd" -o -name "OVMF_CODE_4M.fd" \) -print -quit)"
-          [[ -n "$OVMF_CODE" ]] || { echo "OVMF_CODE firmware image not found" >&2; exit 1; }
-          sudo env QEMU_FIRMWARE="$OVMF_CODE" QEMU_LOG_SUFFIX=".uefi" bash ./PocketPC-OS/scripts/qemu-smoke-test.sh PocketPC-OS/dist/AI-OS-dev-amd64.iso 420
+          OVMF_CODE="$(find /usr/share -type f \( -name "OVMF_CODE_4M.fd" -o -name "OVMF_CODE.fd" \) -print -quit)"
+          [[ -s "$OVMF_CODE" ]] || { echo "OVMF_CODE firmware image not found" >&2; exit 1; }
+          if [[ "$OVMF_CODE" == *_4M.fd ]]; then
+            OVMF_VARS="$(find /usr/share -type f -name "OVMF_VARS_4M.fd" -print -quit)"
+          else
+            OVMF_VARS="$(find /usr/share -type f -name "OVMF_VARS.fd" -print -quit)"
+          fi
+          [[ -s "$OVMF_VARS" ]] || { echo "Matching OVMF_VARS firmware image not found" >&2; exit 1; }
+          OVMF_VARS_RUN="$RUNNER_TEMP/AI-OS-OVMF_VARS.fd"
+          cp "$OVMF_VARS" "$OVMF_VARS_RUN"
+          sudo env QEMU_FIRMWARE_CODE="$OVMF_CODE" QEMU_FIRMWARE_VARS="$OVMF_VARS_RUN" QEMU_LOG_SUFFIX=".uefi" bash ./PocketPC-OS/scripts/qemu-smoke-test.sh PocketPC-OS/dist/AI-OS-dev-amd64.iso 420
       - name: Upload ISO and boot diagnostics
         if: always() && hashFiles('PocketPC-OS/dist/AI-OS-dev-amd64.iso') != ''
         uses: actions/upload-artifact@v4

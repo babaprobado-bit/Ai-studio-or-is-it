@@ -151,12 +151,20 @@ PY
 
 echo "Booting PocketPC OS in headless QEMU (TCG); validating the visible desktop screenshot..."
 FIRMWARE_ARGS=()
-if [[ -n "${QEMU_FIRMWARE:-}" ]]; then
-  [[ -s "$QEMU_FIRMWARE" ]] || {
-    echo "QEMU firmware image is missing: $QEMU_FIRMWARE" >&2
+if [[ -n "${QEMU_FIRMWARE_CODE:-}" || -n "${QEMU_FIRMWARE_VARS:-}" ]]; then
+  [[ -s "${QEMU_FIRMWARE_CODE:-}" ]] || {
+    echo "QEMU UEFI code image is missing: ${QEMU_FIRMWARE_CODE:-unset}" >&2
     exit 1
   }
-  FIRMWARE_ARGS=(-bios "$QEMU_FIRMWARE")
+  [[ -s "${QEMU_FIRMWARE_VARS:-}" ]] || {
+    echo "QEMU UEFI variables image is missing: ${QEMU_FIRMWARE_VARS:-unset}" >&2
+    exit 1
+  }
+  # OVMF uses separate pflash devices: immutable firmware code plus writable NVRAM.
+  FIRMWARE_ARGS=(
+    -drive "if=pflash,format=raw,unit=0,readonly=on,file=$QEMU_FIRMWARE_CODE"
+    -drive "if=pflash,format=raw,unit=1,file=$QEMU_FIRMWARE_VARS"
+  )
 fi
 
 "$QEMU_BIN" "${FIRMWARE_ARGS[@]}" \
