@@ -1,20 +1,16 @@
-# PocketPC OS — Architecture and implementation status
+# AI-Based Operating System — Architecture and implementation status
 
-**Status:** Partially implemented development baseline. The Debian 13 live-image builder, PocketPC desktop shell, loopback AI Kernel, Model Router, GGUF Model Manager, AgentShield approval broker, sequential text-only AI Team orchestrator, read-only MCP bridge, and Windows companion client are present on the feature branch. The ISO build pipeline performs static checks and payload/boot-record validation; QEMU boot checks are manual and opt-in. No physical-hardware certification is claimed.
+**Status:** Partially implemented development baseline. The Debian 13 live-image builder, AI OS desktop shell, loopback AI Kernel, Model Router, GGUF Model Manager, AgentShield approval broker, sequential text-only AI Team orchestrator, read-only MCP bridge, and Windows companion client are present on the feature branch. The ISO build pipeline performs static checks and payload/boot-record validation; QEMU boot checks are manual and opt-in. No physical-hardware certification is claimed.
 **Target branch:** `feature/pocketpc-hybrid-foundation`
-**Product direction:** PocketPC is the primary AI-native operating system. AI Studio, Social Media Studio, PocketPC Control, AgentShield, and the AI kernel are system capabilities, not separate mobile-app substitutes.
+**Product direction:** The primary product is an AI-native desktop operating system distributed as a bootable x86_64 ISO. AI Studio, Social Media Studio, computer control, AgentShield, and the AI Kernel are system capabilities inside that OS.
 
 ## 1. Product definition
 
-PocketPC OS is a bootable desktop OS whose main interface is an AI workspace. It is not simply AI Studio in full-screen mode, and it is not a Windows EXE pretending to be an operating system.
+The AI OS is a bootable desktop operating system whose main interface is an AI workspace. It is not simply AI Studio in full-screen mode, and it is not a Windows EXE pretending to be an operating system.
 
-It has three separate delivery targets:
+The primary delivery target is a bootable x86_64 ISO. The disk installer and persistent installed-system workflow must be validated in disposable virtual machines before the OS is treated as install-ready.
 
-1. **PocketPC OS image:** bootable x86_64 ISO first; persistent installation after VM validation.
-2. **PocketPC Windows companion:** the existing Windows application/service remains available to control a separate Windows PC.
-3. **PocketPC Android companion:** the existing APK remains the mobile pairing, viewing, and approval client. It is not the bootable PC operating system.
-
-The ISO is a separate artifact; an APK or ordinary Windows installer cannot replace it.
+The AI OS is the product. Companion clients and previously separate codebases are integration sources only; they do not replace the bootable operating system.
 
 ## 2. Reference projects and what to learn
 
@@ -52,9 +48,9 @@ Useful ideas:
 
 Repository: https://github.com/buckyos/buckyos
 
-## 3. PocketPC OS architecture
+## 3. AI OS architecture
 
-Implement original PocketPC code behind stable interfaces. Do not create a direct code mash-up of the three repositories.
+Implement original operating-system code behind stable interfaces. Do not create a direct code mash-up of the three repositories.
 
 ### Layer A — Linux base and boot
 
@@ -66,7 +62,7 @@ Responsibilities:
 - Recovery image and rollback strategy before public installation.
 - Hardware detection and a fallback desktop when AI services are unavailable.
 
-### Layer B — PocketPC desktop shell
+### Layer B — AI OS desktop shell
 
 A native shell owns the desktop and launches first-party apps. AI Workspace is the home surface; normal settings and accessibility controls remain available.
 
@@ -111,13 +107,13 @@ Rules:
 - Persist task state before side-effecting operations; recover without blindly replaying them.
 - Require user approval before a separate, single-use apply step for write actions.
 
-### Layer E — Built-in PocketPC applications
+### Layer E — Built-in AI OS applications
 
 These are built-in system applications, not optional downloads:
 - **AI Studio:** chat, models, tools, files, coding, and workspace.
 - **Agent Orchestrator / AI Team:** specialist agents, role assignment, backup assignment, and routing.
 - **AgentShield:** policy checks, approval broker, audit history, and revoke controls.
-- **PocketPC Control:** local desktop control and paired-PC remote control.
+- **Computer Control:** local desktop control and optional paired-PC remote control.
 - **Social Media Studio:** built-in creation and editing workflows.
 - **Memory Center:** user/project memory and data controls.
 - **MCP / Connector Center:** explicitly approved external tool connections.
@@ -143,7 +139,7 @@ Current branch structure:
 
 Migration rules:
 - Do not delete or merge the current folders prematurely.
-- Bring capabilities into PocketPC OS through stable local APIs.
+- Bring capabilities into the AI OS through stable local APIs.
 - Keep credentials, storage, signing keys, and process boundaries isolated.
 - Continue using the Windows and Android clients as companion products.
 - Add the ISO as a new build target under `PocketPC-OS/`.
@@ -158,7 +154,7 @@ Migration rules:
 
 ### P1 — Bootable prototype
 - [x] Add reproducible x86_64 Debian live-image build and BIOS/UEFI packaging scripts.
-- [x] Add a PocketPC-branded desktop shell and systemd AI Kernel service to the image definition.
+- [x] Add an AI OS desktop shell and systemd AI Kernel service to the image definition.
 - [x] Add static ISO boot-record and SquashFS payload validation.
 - [ ] Produce and retain a successful ISO artifact from the current feature branch.
 - [ ] Run optional QEMU BIOS/UEFI screenshot checks.
@@ -169,7 +165,7 @@ Migration rules:
 - [x] Add USB-free internal-disk ISO boot through an existing GRUB2 menu (Live boot only; no disk installer or partition changes).
 - [x] Add opt-in Live persistence entries for BIOS and UEFI, without automatic disk changes.
 - [x] Add read-only hardware/storage preflight with conservative manual-review hints; it does not partition or install.
-- [x] Integrate Calamares and Debian Live installer support, with PocketPC branding, explicit pre-install confirmation, and no preselected partitioning action.
+- [x] Integrate Calamares and Debian Live installer support, with AI OS branding, explicit pre-install confirmation, and no preselected partitioning action.
 - [x] Add read-only Windows UEFI/ESP/Secure Boot/BitLocker preflight; no BCD, ESP, or firmware changes.
 - Implement a reversible Windows-native UEFI firmware boot entry; do not replace Windows Boot Manager.
 - Validate disk layout, user creation, installed-system persistence, recovery, and update/rollback in disposable virtual machines.
@@ -211,7 +207,7 @@ We can independently implement comparable architecture and workflows, and use se
 
 The first OS milestone is complete only when:
 - A generated ISO boots in QEMU from a clean build.
-- The PocketPC desktop appears without starting the existing Windows service.
+- The AI OS desktop appears without starting the existing Windows service.
 - Keyboard, mouse, display, audio, network, reboot, and shutdown are tested.
 - Logs identify failures and boot has a recovery path.
 - No API keys or private credentials are embedded in the image.

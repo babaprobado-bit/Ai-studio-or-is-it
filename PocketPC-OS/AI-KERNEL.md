@@ -1,4 +1,4 @@
-# PocketPC AI Kernel v0.2
+# AI OS Kernel v0.2
 
 Loopback API: `127.0.0.1:8765`. Main GET routes include `/health`, `/v1/models`, `/v1/providers`, `/v1/tasks`, `/v1/memory`, `/v1/tools`, `/v1/approvals`, `/v1/agents/runs`, `/v1/models/catalog`, and `/v1/models/installed`. POST routes include chat, memory, memory search, tasks, model pull, agent plan/run/cancel/retry, approvals, tools/call, and `/mcp`. DELETE `/v1/memory` requires explicit confirmation.
 
@@ -59,7 +59,7 @@ Task history is stored at `/var/lib/pocketpc-ai/tasks.json` with mode 0600. Queu
 - The initial catalogue contains Qwen2.5 0.5B Instruct and Qwen2.5 1.5B Instruct Q4_K_M.
 - The CPU-only llama.cpp server starts on demand, binds to loopback `127.0.0.1:8766`, and does not silently route a failed local request to a remote provider.
 
-## PocketPC MCP server v0.1
+## AI OS MCP server v0.1
 
 Local MCP endpoint: `http://127.0.0.1:8765/mcp`. It supports JSON-RPC 2.0, modern `server/discover`, and the legacy `initialize` plus `tools/list` / `tools/call` flow. It accepts the supported protocol versions advertised by the bridge. It is loopback-only and returns JSON responses.
 
@@ -71,7 +71,7 @@ The current read-only allowlist is deterministic:
 - `pocketpc.agents.runs`
 - `pocketpc.approvals.list`
 
-MCP cannot approve or apply changes, download models, execute shell commands, or write files. Those actions remain behind their separate explicit-confirmation API endpoints. This is the local PocketPC MCP server endpoint; outbound connections to third-party MCP servers are not yet implemented.
+MCP cannot approve or apply changes, download models, execute shell commands, or write files. Those actions remain behind their separate explicit-confirmation API endpoints. This is the local AI OS MCP endpoint; outbound connections to third-party MCP servers are not yet implemented.
 
 
 ## Memory retrieval and context v0.1
@@ -95,9 +95,9 @@ The MCP test suite also exercises the HTTP boundary directly: loopback-only peer
 The OS allowlist mirrors `AI-Studio/src/free-api-providers.js` as checked in on this branch: Gemini, Groq, OpenRouter Free, NVIDIA NIM Developer, Z.ai Flash, Merkium, Requesty Free, and APInex Free. It deliberately does not accept OpenAI, Anthropic, DeepSeek, Hugging Face, arbitrary custom endpoints, or other unverified models. The provider catalog is a snapshot and may require updates when free-plan model IDs or quotas change.
 
 
-## PocketPC AI core CLI v0.1
+## AI OS core CLI v0.1
 
-The installed `pocketpc-ai-core` command is the shell's health-check target and a small user-facing client for the same loopback API.
+The installed `pocketpc-ai-core` command is the AI OS shell's health-check target and a small user-facing client for the same loopback API.
 
 - `pocketpc-ai-core status` checks `/health`.
 - `pocketpc-ai-core models` lists provider/model IDs without secrets or endpoint details.

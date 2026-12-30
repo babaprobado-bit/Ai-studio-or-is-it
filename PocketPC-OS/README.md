@@ -1,17 +1,17 @@
-# PocketPC OS
+# AI-Based Operating System
 
 **Milestone:** Debian 13 x86_64 live image with AI-kernel foundation and an experimental Calamares installer integration. Disk installation has not yet been validated in a disposable VM or on physical hardware.
 
 ## Base and desktop
 - Debian 13 Trixie with Xorg, LightDM, Openbox, and NetworkManager.
-- PocketPC dark desktop shell starts automatically in the live session.
+- The dark AI OS desktop shell starts automatically in the live session.
 - File manager, terminal, audio controls, and network settings remain available to the desktop user.
 - The image build hook compiles a pinned, CPU-only llama.cpp server binary. No model weights are bundled.
-- The PocketPC AI Kernel, Model Router, GGUF model manager, AgentShield approval broker, sequential text-only AI Team orchestrator, local memory/task stores, and read-only MCP bridge are included in the OS source payload.
+- The AI Kernel, Model Router, GGUF model manager, AgentShield approval broker, sequential text-only AI Team orchestrator, local memory/task stores, and read-only MCP bridge are included in the OS source payload.
 - Social Media Studio is currently an offline-first content-draft workspace, not a full video editor or renderer.
-- PocketPC Control is a Windows companion client using TLS certificate pinning and separate propose/approve/apply operations.
+- The optional computer-control companion is a Windows client using TLS certificate pinning and separate propose/approve/apply operations.
 
-The existing AI-Studio and PocketPC-AI projects remain separate companion/product codebases. The OS has its own shell and loopback AI Kernel API; the full standalone AI Studio web application is not copied wholesale into the live image.
+The existing AI Studio and computer-control codebases remain separate integration sources. The AI OS has its own desktop shell and loopback AI Kernel API; the full standalone AI Studio web application is not copied wholesale into the live image.
 
 ## Included everyday applications
 - **Firefox ESR:** web browsing.
@@ -38,7 +38,7 @@ The existing AI-Studio and PocketPC-AI projects remain separate companion/produc
 - **NetworkManager:** Wi-Fi and wired connection management.
 - **Firmware coverage:** common Intel, Realtek, Atheros, Broadcom and MediaTek Wi-Fi/graphics firmware, plus Intel/AMD CPU microcode where supported.
 
-The Applications area in the PocketPC shell lists the included launchers, checks whether each executable exists in the running image, and disables launch for missing tools. It does not install packages or grant AI agents terminal access.
+The Applications area in the AI OS shell lists included launchers, checks whether each executable exists in the running image, and disables launch for missing tools. It does not install packages or grant AI agents terminal access.
 
 ## Build (Debian/Ubuntu host)
 
@@ -62,11 +62,11 @@ sudo bash ./scripts/validate-iso.sh dist/PocketPC-OS-dev-amd64.iso
 
 ## USB-free boot from an internal disk
 
-PocketPC OS can be started from an ISO stored on an internal SSD/HDD when the computer already has a working GRUB2 bootloader. The ISO is loop-mounted by GRUB2 and Debian live-boot locates the original ISO with `findiso`. This boots the PocketPC Live session without a USB stick; it is not yet a disk installer.
+The AI OS can be started from an ISO stored on an internal SSD/HDD when the computer already has a working GRUB2 bootloader. The ISO is loop-mounted by GRUB2 and Debian live-boot locates the original ISO with `findiso`. This boots the AI OS live session without a USB stick; it is not yet a disk installer.
 
 **Important:** keep the ISO on a separate existing partition or disk that will not be erased by a future installation. Do not place the only ISO copy on a partition selected for formatting. This helper never partitions, formats, installs GRUB, modifies EFI NVRAM, or changes disks.
 
-1. Copy the PocketPC ISO to an existing internal-disk partition that you will keep. For example, put it at `/boot/iso/PocketPC-OS-dev-amd64.iso` on that partition.
+1. Copy the AI OS ISO to an existing internal-disk partition that you will keep. For example, put it at `/boot/iso/PocketPC-OS-dev-amd64.iso` on that partition.
 2. On an existing Linux installation with GRUB2, run:
 
 ```bash
@@ -107,9 +107,9 @@ Then explicitly install the separate firmware entry:
 
     powershell -NoProfile -File .\scripts\windows-usbless-uefi.ps1 -Install -IsoPath "C:\PocketPC-OS\PocketPC-OS-dev-amd64.iso" -LoaderPath ".\dist\windows-usbless\grubx64.efi"
 
-The helper is read-only by default. During `-Install`, it displays the prompt `Type INSTALL to add PocketPC UEFI entry`; the entry is created only after that exact confirmation. It temporarily mounts only the existing Windows system EFI partition, copies a new PocketPC loader without overwriting an existing file, and appends one separate Boot#### entry to UEFI BootOrder. It does not replace or edit Windows Boot Manager, BCD, partitions, filesystems, BitLocker settings, or Secure Boot settings. The entry is appended last; use the PC's one-time firmware boot menu to select PocketPC. Windows remains the default.
+The helper is read-only by default. During `-Install`, it displays the prompt `Type INSTALL` to add a separate AI OS UEFI entry; the entry is created only after that exact confirmation. It temporarily mounts only the existing Windows system EFI partition, copies a new AI OS loader without overwriting an existing file, and appends one separate Boot#### entry to UEFI BootOrder. It does not replace or edit Windows Boot Manager, BCD, partitions, filesystems, BitLocker settings, or Secure Boot settings. The entry is appended last; use the PC's one-time firmware boot menu to select the AI OS. Windows remains the default.
 
-To remove only the recorded PocketPC entry:
+To remove only the recorded AI OS entry:
 
     powershell -NoProfile -File .\scripts\windows-usbless-uefi.ps1 -Remove
 
@@ -125,15 +125,15 @@ Persistent mode requires a separate, prepared data volume with the filesystem la
 / union
 ```
 
-This stores the live system's writable changes on that volume across restarts. The PocketPC overview checks the kernel boot argument, mounted persistence volume, and `/ union` configuration before showing that the session is persistent; selecting the menu entry alone is not treated as proof. It does not install PocketPC OS to a disk and does not repartition or format anything automatically. Use a dedicated spare data volume, not a drive containing files you need. This initial persistence mode is unencrypted; only use non-sensitive test data until encrypted persistence is implemented.
+This stores the live system's writable changes on that volume across restarts. The AI OS overview checks the kernel boot argument, mounted persistence volume, and `/ union` configuration before showing that the session is persistent; selecting the menu entry alone is not treated as proof. It does not install the AI OS to a disk and does not repartition or format anything automatically. Use a dedicated spare data volume, not a drive containing files you need. This initial persistence mode is unencrypted; only use non-sensitive test data until encrypted persistence is implemented.
 
 ## Experimental graphical installer
 
-The PocketPC Live session adds the `sudo` group to its temporary live user because Debian's installer wrapper uses `sudo` and `pkexec`. Openbox also starts LXPolKit so the installer can display graphical authorization prompts. These are Live-session prerequisites; the installed user's groups are configured separately by Calamares.
+The AI OS live session adds the `sudo` group to its temporary live user because Debian's installer wrapper uses `sudo` and `pkexec`. Openbox also starts LXPolKit so the installer can display graphical authorization prompts. These are Live-session prerequisites; the installed user's groups are configured separately by Calamares.
 
-The Live image includes **Calamares** and Debian Trixie's live-installer integration package. The PocketPC shell's Application Center exposes **PocketPC Installer**; it is not launched automatically during boot.
+The Live image includes **Calamares** and Debian Trixie's live-installer integration package. The AI OS Application Center exposes the graphical installer; it is not launched automatically during boot.
 
-PocketPC overrides the installer branding, explicitly enables the final installation confirmation, and sets the initial partitioning choice to **none** so no disk action is preselected. The installer still allows a user to choose a disk layout and can write or format the selected drive after the user proceeds through its confirmation. Back up important files and do not test this preview on a drive containing data you need.
+The AI OS customizes the installer branding, explicitly enables the final installation confirmation, and sets the initial partitioning choice to **none** so no disk action is preselected. The installer still allows a user to choose a disk layout and can write or format the selected drive after the user proceeds through its confirmation. Back up important files and do not test this preview on a drive containing data you need.
 
 This is an integration milestone, not a validated release installer. Installation into disposable BIOS and UEFI virtual disks, rebooting into the installed system, recovery and update/rollback still need testing. A CI build only checks that the installer files and safety settings are inside the ISO; it does not prove a successful installation.
 
@@ -153,7 +153,7 @@ This is a diagnostic helper, not an automatic repair or recovery system. Recover
 
 Routine OS commits build the ISO and validate its structure and critical runtime payload. They do not automatically start a virtual machine.
 
-To run the optional BIOS and UEFI screenshot checks, manually dispatch the PocketPC OS ISO workflow and set qemu_smoke to true. This checks the development image in an emulator; it does not certify physical hardware.
+To run the optional BIOS and UEFI screenshot checks, manually dispatch the AI OS ISO workflow and set qemu_smoke to true. This checks the development image in an emulator; it does not certify physical hardware.
 
 For an interactive disposable VM after producing the ISO:
 
@@ -174,4 +174,4 @@ Remote model providers are optional and use a fixed free-model/provider allowlis
 
 The live image includes an experimental Calamares disk-installer integration, but its install flow is not yet validated. A production-ready persistent-install workflow, recovery/rollback, OTA updates, Secure Boot support, physical-device certification, a general-purpose untrusted-code sandbox, and full video rendering remain incomplete. The AI Team is currently a sequential, text-only orchestrator; it cannot run shell commands or arbitrary processes.
 
-GitHub Actions builds and structurally validates the ISO when PocketPC-OS changes on the PocketPC feature branch or in a pull request to main. QEMU boot/screenshot checks are manual and opt-in.
+GitHub Actions builds and structurally validates the ISO when the OS build folder changes on its feature branch or in a pull request to main. QEMU boot/screenshot checks are manual and opt-in.
