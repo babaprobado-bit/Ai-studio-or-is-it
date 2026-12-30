@@ -16,6 +16,10 @@ k=importlib.util.module_from_spec(spec);spec.loader.exec_module(k)
 
 
 class KernelTests(unittest.TestCase):
+ def test_interrupted_task_note_uses_ai_os_product_name(self):
+  source=kernel_path.read_text(encoding="utf-8")
+  self.assertIn("AI OS restarted before this task completed.",source)
+  self.assertNotIn("PocketPC restarted before this task completed.",source)
  def test_context_filters_tool_role(self):
   self.assertEqual([x["role"] for x in k.ContextManager.build([{"role":"tool","content":"x"}],"hello")],["user"])
  def test_memory_consent(self):

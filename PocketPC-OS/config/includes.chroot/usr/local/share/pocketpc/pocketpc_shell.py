@@ -151,9 +151,6 @@ class PocketPCShell(tk.Tk):
             fill=tk.X, pady=3
         )
         self.button(side, "◎   AI Team", self.show_ai_team).pack(fill=tk.X, pady=3)
-        self.button(side, "◉   Social Media Studio", self.open_social_studio).pack(
-            fill=tk.X, pady=3
-        )
         self.button(side, "⬡   AgentShield", self.open_agent_shield).pack(
             fill=tk.X, pady=3
         )
@@ -215,7 +212,7 @@ class PocketPCShell(tk.Tk):
         )
         self.label(
             hero,
-            "AI Studio connects to the on-device PocketPC Kernel. "
+            "AI Studio connects to the on-device AI Kernel. "
             "Install an approved local GGUF model to start offline chat.",
             10, MUTED, wraplength=850
         ).pack(anchor="w")
@@ -240,9 +237,9 @@ class PocketPCShell(tk.Tk):
             self.open_ai_studio, PURPLE
         )
         self.card(
-            grid, 0, 1, "◉", "Social Media Studio",
-            "Create and manage social content from one workspace.",
-            self.open_social_studio, CYAN
+            grid, 0, 1, "◎", "AI Team",
+            "Coordinate specialist AI roles and review task runs.",
+            self.show_ai_team, CYAN
         )
         self.card(
             grid, 1, 0, "◈", "Computer Control",

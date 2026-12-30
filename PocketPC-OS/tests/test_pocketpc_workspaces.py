@@ -144,12 +144,14 @@ class PocketPcShellIntegrationTests(unittest.TestCase):
         self.assertIn('self.label(side, "AI OS"', source)
         self.assertIn("AI OS  /  AI WORKSPACE", source)
         self.assertNotIn('self.title("PocketPC OS")', source)
+        self.assertNotIn("on-device PocketPC Kernel", source)
 
     def test_dashboard_opens_real_workspaces(self):
         source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
-        self.assertIn("self.open_social_studio, CYAN", source)
+        self.assertIn("self.show_ai_team, CYAN", source)
         self.assertIn("self.open_pocketpc_control, GREEN", source)
-        self.assertIn('self.button(side, "◉   Social Media Studio", self.open_social_studio)', source)
+        self.assertNotIn('self.button(side, "◉   Social Media Studio"', source)
+        self.assertNotIn('"Social Media Studio",\n            "Create and manage social content', source)
 
     def test_social_generation_only_uses_local_models(self):
         source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")

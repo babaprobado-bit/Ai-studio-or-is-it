@@ -48,7 +48,7 @@ class TaskManager:
   for row in rows[:500]:
    if not isinstance(row,dict) or not isinstance(row.get("id"),str):continue
    if row.get("status")=="running":
-    row["status"]="failed";row["detail"]="PocketPC restarted before this task completed.";row["updated_at"]=int(time.time());recovered=True
+    row["status"]="failed";row["detail"]="AI OS restarted before this task completed.";row["updated_at"]=int(time.time());recovered=True
    if row.get("status") not in ("queued","running","completed","failed","cancelled"):continue
    self.rows.append(dict(row))
   if recovered:self._persist()
