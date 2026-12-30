@@ -122,7 +122,7 @@ jobs:
         if: always() && github.event_name == 'workflow_dispatch' && inputs.qemu_smoke && hashFiles('PocketPC-OS/dist/AI-OS-dev-amd64.iso.debug.log') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: PocketPC-OS-boot-diagnostics
+          name: AI-OS-boot-diagnostics
           path: |
             PocketPC-OS/dist/AI-OS-dev-amd64.iso.serial.log
             PocketPC-OS/dist/AI-OS-dev-amd64.iso.qemu.log

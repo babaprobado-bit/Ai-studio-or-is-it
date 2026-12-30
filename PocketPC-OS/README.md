@@ -97,7 +97,7 @@ powershell -NoProfile -File .\PocketPC-OS\scripts\windows-usbless-preflight.ps1 
 
 It reports UEFI mode, the EFI System Partition, Secure Boot state, the ISO volume's filesystem and drive type, and BitLocker encryption state when Windows exposes it. It does not mount the EFI partition, copy files, modify BCD/NVRAM, suspend BitLocker, or change boot order. A Secure Boot-enabled host is marked unsupported by this unsigned preview loader; the tool will not tell you to turn Secure Boot off.
 
-The CI artifact contains the ISO, the standalone x86_64 EFI loader at windows-usbless/grubx64.efi, and the Windows helper scripts. The loader searches for /PocketPC-OS/AI-OS-dev-amd64.iso on a fixed, unencrypted internal NTFS volume.
+The CI artifact contains the ISO, the standalone x86_64 EFI loader at windows-usbless/grubx64.efi, and the Windows helper scripts. The loader searches for /AI-OS/AI-OS-dev-amd64.iso on a fixed, unencrypted internal NTFS volume.
 
 For Windows setup, extract the artifact and place the ISO at C:\AI-OS\AI-OS-dev-amd64.iso (or the same folder on another unencrypted internal NTFS drive). Open PowerShell as Administrator in the extracted artifact folder. First run the read-only preflight:
 
