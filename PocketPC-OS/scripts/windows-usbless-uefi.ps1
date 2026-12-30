@@ -414,6 +414,7 @@ if ($typed -cne "INSTALL") { Write-Host "Cancelled."; exit 0 }
 $esp = $null
 $stateSaved = $false
 $tempTarget = $null
+$loaderMoved = $false
 try {
     Enable-UefiPrivilege
     $esp = Mount-SystemEsp
@@ -449,6 +450,7 @@ try {
     Copy-Item -LiteralPath $loader.FullName -Destination $tempTarget
     if ((Get-FileHash -LiteralPath $tempTarget -Algorithm SHA256).Hash.ToLowerInvariant() -cne $loaderHash) { throw "EFI loader staging hash mismatch." }
     [IO.File]::Move($tempTarget, $target)
+    $loaderMoved = $true
     Write-Uefi -Name $bootName -Data $option -Attributes ([uint32]7)
     Write-Uefi -Name "BootOrder" -Data $next -Attributes ([uint32]$order.Attributes)
     $state.Status = "Installed"
@@ -496,7 +498,7 @@ catch {
                 $bootEntryRemoved = $true
             } catch { $rollback.Add("Boot####: $($_.Exception.Message)") | Out-Null }
         }
-        if ($bootEntryRemoved -and $null -ne $esp) {
+        if ($loaderMoved -and $bootEntryRemoved -and $null -ne $esp) {
             try {
                 $file = Join-Path $esp.Root ($EfiPath.TrimStart("\"))
                 if ((Test-Path -LiteralPath $file) -and (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -ceq $loaderHash) {
