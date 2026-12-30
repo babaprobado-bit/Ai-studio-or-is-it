@@ -12,7 +12,15 @@ $GlobalGuid = "{8BE4DF61-93CA-11D2-AA0D-00E098032B8C}"
 $EspTypeGuid = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 $EfiPath = "\EFI\PocketPCOS\grubx64.efi"
 $ExpectedIso = "PocketPC-OS\PocketPC-OS-dev-amd64.iso"
-$StatePath = Join-Path $env:ProgramData "PocketPCOS\windows-uefi-entry.json"
+# ProgramData is present on Windows. PowerShell CI runs on Linux too, where
+# it is absent; self-tests use the platform temporary directory and never
+# touch firmware variables.
+$StateRoot = if ([string]::IsNullOrWhiteSpace($env:ProgramData)) {
+    [IO.Path]::GetTempPath()
+} else {
+    $env:ProgramData
+}
+$StatePath = Join-Path $StateRoot "PocketPCOS\windows-uefi-entry.json"
 
 if ($Install -and $Remove) { throw "Use only one of -Install or -Remove." }
 
@@ -296,7 +304,7 @@ if ($Remove) {
             Write-Uefi -Name "BootOrder" -Data $next -Attributes ([uint32]$order.Attributes)
         }
         if ($boot.Found) {
-            try { Write-Uefi -Name ([string]$state.BootVariable) -Data $null -Attributes ([uint32]7) }
+            try { Write-Uefi -Name ([string]$state.BootVariable) -Data $null -Attributes ([uint32]0) }
             catch {
                 if ($null -ne $next) {
                     $cur = Read-Uefi -Name "BootOrder"
@@ -399,7 +407,7 @@ catch {
         } catch { $rollback.Add("BootOrder: $($_.Exception.Message)") | Out-Null }
         try {
             $curBoot = Read-Uefi -Name ([string]$state.BootVariable)
-            if ($curBoot.Found -and (Hash-Bytes $curBoot.Data) -ceq [string]$state.OptionHash) { Write-Uefi -Name ([string]$state.BootVariable) -Data $null -Attributes ([uint32]7) }
+            if ($curBoot.Found -and (Hash-Bytes $curBoot.Data) -ceq [string]$state.OptionHash) { Write-Uefi -Name ([string]$state.BootVariable) -Data $null -Attributes ([uint32]0) }
         } catch { $rollback.Add("Boot####: $($_.Exception.Message)") | Out-Null }
         if ($null -ne $esp) {
             try {

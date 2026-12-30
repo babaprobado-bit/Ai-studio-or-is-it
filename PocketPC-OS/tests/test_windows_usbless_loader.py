@@ -42,6 +42,7 @@ class WindowsUsbLessLoaderTests(unittest.TestCase):
         self.assertIn("do not suspend/decrypt BitLocker", SCRIPT)
 
     def test_state_scoped_removal_and_rollback(self):
+        self.assertIn("[IO.Path]::GetTempPath()", SCRIPT)
         for value in ("OptionHash", "LoaderHash", "BootOrderOriginal", "RecoveryRequired",
                       "SeSystemEnvironmentPrivilege"):
             self.assertIn(value, SCRIPT)
