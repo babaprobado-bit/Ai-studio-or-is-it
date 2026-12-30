@@ -49,6 +49,9 @@ class WindowsUsbLessLoaderTests(unittest.TestCase):
             self.assertIn(value, SCRIPT)
         self.assertIn("BootOrder contains the selected number but its Boot#### is absent", SCRIPT)
         self.assertIn("preserving the unrelated firmware entry and BootOrder.", SCRIPT)
+        self.assertIn("$numbers = Decode-BootOrder -Data $Data", SCRIPT)
+        self.assertIn("$remaining = New-Object System.Collections.Generic.List[uint16]", SCRIPT)
+        self.assertNotIn("$numbers = @(Decode-BootOrder -Data $Data)", SCRIPT)
         self.assertIn("if ($bootEntryRemoved -and $null -ne $esp)", SCRIPT)
 
     def test_artifact_contains_windows_loader_scripts(self):

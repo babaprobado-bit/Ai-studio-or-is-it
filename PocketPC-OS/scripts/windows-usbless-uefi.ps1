@@ -177,11 +177,14 @@ function Encode-BootOrder {
 }
 function Remove-BootNumberFromOrder {
     param([byte[]]$Data, [uint16]$Number)
-    $numbers = @(Decode-BootOrder -Data $Data)
-    $remaining = @($numbers | Where-Object { [uint16]$_ -ne $Number })
-    if ($remaining.Length -eq $numbers.Length) { return $null }
-    if ($remaining.Length -eq 0) { throw "Removing this entry would leave BootOrder empty; preserving the firmware entry." }
-    $encoded = Encode-BootOrder -Numbers ([uint16[]]$remaining)
+    $numbers = Decode-BootOrder -Data $Data
+    $remaining = New-Object System.Collections.Generic.List[uint16]
+    foreach ($entry in $numbers) {
+        if ([uint16]$entry -ne $Number) { $remaining.Add([uint16]$entry) }
+    }
+    if ($remaining.Count -eq $numbers.Length) { return $null }
+    if ($remaining.Count -eq 0) { throw "Removing this entry would leave BootOrder empty; preserving the firmware entry." }
+    $encoded = Encode-BootOrder -Numbers ([uint16[]]$remaining.ToArray())
     return ,$encoded
 }
 function Write-State {
