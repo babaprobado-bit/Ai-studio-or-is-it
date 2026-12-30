@@ -167,13 +167,23 @@ function Decode-BootOrder {
     if ($null -eq $Data -or $Data.Length -eq 0 -or ($Data.Length % 2) -ne 0) { throw "BootOrder is empty or malformed." }
     $list = New-Object System.Collections.Generic.List[uint16]
     for ($i = 0; $i -lt $Data.Length; $i += 2) { $list.Add([BitConverter]::ToUInt16($Data, $i)) }
-    return ,$list.ToArray()
+    return $list.ToArray()
 }
 function Encode-BootOrder {
     param([uint16[]]$Numbers)
     $data = New-Object byte[] ($Numbers.Length * 2)
     for ($i = 0; $i -lt $Numbers.Length; $i++) { [BitConverter]::GetBytes($Numbers[$i]).CopyTo($data, $i * 2) }
     return ,$data
+}
+function Add-BootNumberToOrder {
+    param([byte[]]$Data, [uint16]$Number)
+    $numbers = @(Decode-BootOrder -Data $Data)
+    if ($numbers -contains $Number) { return $null }
+    $combined = New-Object System.Collections.Generic.List[uint16]
+    foreach ($entry in $numbers) { $combined.Add([uint16]$entry) }
+    $combined.Add($Number)
+    $encoded = Encode-BootOrder -Numbers ([uint16[]]$combined.ToArray())
+    return ,$encoded
 }
 function Remove-BootNumberFromOrder {
     param([byte[]]$Data, [uint16]$Number)
@@ -285,11 +295,20 @@ if ($SelfTest) {
     $d = Decode-BootOrder -Data $o
     if ($d.Length -ne 3 -or $d[1] -ne 0xA000) { throw "BootOrder self-test failed." }
     $concurrent = Encode-BootOrder -Numbers ([uint16[]](1, 0xA000, 2, 3))
-    $preserved = Decode-BootOrder -Data (Remove-BootNumberFromOrder -Data $concurrent -Number ([uint16]0xA000))
+    $withoutPocketPc = Remove-BootNumberFromOrder -Data $concurrent -Number ([uint16]0xA000)
+    $preserved = @(Decode-BootOrder -Data $withoutPocketPc)
     if ($preserved.Length -ne 3 -or $preserved[0] -ne 1 -or $preserved[1] -ne 2 -or $preserved[2] -ne 3) {
         throw "BootOrder rollback preservation self-test failed."
     }
-    Write-Host "UEFI serializer and concurrent BootOrder rollback self-tests passed; no machine settings changed."
+    $restoredBytes = Add-BootNumberToOrder -Data $withoutPocketPc -Number ([uint16]0xA000)
+    $restored = @(Decode-BootOrder -Data $restoredBytes)
+    if ($restored.Length -ne 4 -or $restored[0] -ne 1 -or $restored[1] -ne 2 -or $restored[2] -ne 3 -or $restored[3] -ne 0xA000) {
+        throw "BootOrder restoration preservation self-test failed."
+    }
+    if ($null -ne (Add-BootNumberToOrder -Data $concurrent -Number ([uint16]0xA000))) {
+        throw "BootOrder duplicate-entry self-test failed."
+    }
+    Write-Host "UEFI serializer, concurrent rollback, and restoration self-tests passed; no machine settings changed."
     exit 0
 }
 
@@ -312,22 +331,33 @@ if ($Remove) {
         $order = Read-Uefi -Name "BootOrder"
         if (-not $order.Found) { throw "Could not read BootOrder." }
         $old = $order.Data
-        $nums = @(Decode-BootOrder -Data $old)
         $number = [uint16]([Convert]::ToInt32(([string]$state.BootVariable).Substring(4), 16))
-        $left = @($nums | Where-Object { $_ -ne $number })
-        $next = $null
-        if ($left.Length -ne $nums.Length) {
-            $next = Encode-BootOrder -Numbers ([uint16[]]$left)
+        $next = Remove-BootNumberFromOrder -Data $old -Number $number
+        if ($null -ne $next) {
             Write-Uefi -Name "BootOrder" -Data $next -Attributes ([uint32]$order.Attributes)
         }
         if ($boot.Found) {
             try { Write-Uefi -Name ([string]$state.BootVariable) -Data $null -Attributes ([uint32]0) }
             catch {
-                if ($null -ne $next) {
-                    $cur = Read-Uefi -Name "BootOrder"
-                    if ($cur.Found -and (Equal-Bytes $cur.Data $next)) { Write-Uefi -Name "BootOrder" -Data $old -Attributes ([uint32]$order.Attributes) }
+                $deleteError = $_
+                try {
+                    $currentBoot = Read-Uefi -Name ([string]$state.BootVariable)
+                    if ($currentBoot.Found -and (Hash-Bytes $currentBoot.Data) -ceq [string]$state.OptionHash) {
+                        $currentOrder = Read-Uefi -Name "BootOrder"
+                        if (-not $currentOrder.Found) { throw "Could not read BootOrder while restoring the removed entry." }
+                        $restore = Add-BootNumberToOrder -Data $currentOrder.Data -Number $number
+                        if ($null -ne $restore) {
+                            Write-Uefi -Name "BootOrder" -Data $restore -Attributes ([uint32]$currentOrder.Attributes)
+                        }
+                        $verify = Read-Uefi -Name "BootOrder"
+                        if (-not $verify.Found -or (@(Decode-BootOrder -Data $verify.Data) -notcontains $number)) {
+                            throw "Could not restore this entry's BootOrder reference."
+                        }
+                    }
+                } catch {
+                    throw "Boot entry deletion failed: $($deleteError.Exception.Message). BootOrder recovery failed: $($_.Exception.Message)"
                 }
-                throw
+                throw $deleteError.Exception.Message
             }
         }
         $file = Join-Path $esp.Root ($EfiPath.TrimStart("\"))

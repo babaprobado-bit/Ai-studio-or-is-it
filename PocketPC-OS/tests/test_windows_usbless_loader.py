@@ -45,7 +45,8 @@ class WindowsUsbLessLoaderTests(unittest.TestCase):
         self.assertIn("[IO.Path]::GetTempPath()", SCRIPT)
         for value in ("OptionHash", "LoaderHash", "BootOrderOriginal", "RecoveryRequired",
                       "SeSystemEnvironmentPrivilege", "Remove-BootNumberFromOrder",
-                      "BootOrder rollback preservation self-test failed"):
+                      "Add-BootNumberToOrder", "BootOrder rollback preservation self-test failed",
+                      "BootOrder restoration preservation self-test failed"):
             self.assertIn(value, SCRIPT)
         self.assertIn("BootOrder contains the selected number but its Boot#### is absent", SCRIPT)
         self.assertIn("preserving the unrelated firmware entry and BootOrder.", SCRIPT)
@@ -53,6 +54,10 @@ class WindowsUsbLessLoaderTests(unittest.TestCase):
         self.assertIn("$remaining = New-Object System.Collections.Generic.List[uint16]", SCRIPT)
         self.assertNotIn("$numbers = @(Decode-BootOrder -Data $Data)", SCRIPT)
         self.assertIn("if ($bootEntryRemoved -and $null -ne $esp)", SCRIPT)
+        self.assertIn("$next = Remove-BootNumberFromOrder -Data $old -Number $number", SCRIPT)
+        self.assertIn("$restore = Add-BootNumberToOrder -Data $currentOrder.Data -Number $number", SCRIPT)
+        self.assertNotIn('Write-Uefi -Name "BootOrder" -Data $old', SCRIPT)
+        self.assertNotIn("return ,$list.ToArray()", SCRIPT)
 
     def test_artifact_contains_windows_loader_scripts(self):
         self.assertIn("PocketPC-OS/dist/windows-usbless/grubx64.efi", WORKFLOW)
