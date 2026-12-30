@@ -39,9 +39,9 @@ lb config \
   --memtest none \
   --apt-recommends true \
   --initsystem systemd \
-  --iso-application "PocketPC OS" \
-  --iso-publisher "PocketPC Project" \
-  --iso-volume "POCKETPC_OS" \
+  --iso-application "AI OS" \
+  --iso-publisher "AI OS Project" \
+  --iso-volume "AI_OS" \
   --bootappend-live "boot=live components username=pocketpc hostname=pocketpc locales=en_US.UTF-8 keyboard-layouts=us console=tty0 console=ttyS0,115200n8 systemd.show_status=1 systemd.log_target=console"
 
 # Debian publishes Contents indexes below each archive component (main/),
@@ -225,5 +225,5 @@ fi
 ISO_OUTPUT="$ROOT_DIR/dist/PocketPC-OS-dev-amd64.iso"
 cp -- "$ISO_SOURCE" "$ISO_OUTPUT"
 bash "$ROOT_DIR/scripts/add-uefi-boot.sh" "$ISO_OUTPUT"
-echo "PocketPC OS BIOS + UEFI ISO created: $ISO_OUTPUT"
+echo "AI OS BIOS + UEFI ISO created: $ISO_OUTPUT"
 cat "$ISO_OUTPUT.sha256"

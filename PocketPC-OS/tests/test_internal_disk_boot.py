@@ -54,7 +54,7 @@ class UsbLessGrubEntryTests(unittest.TestCase):
         self.assertIn("findiso=$pocketpc_iso_path", entry)
         self.assertIn("(loop)/live/vmlinuz", entry)
         self.assertIn("(loop)/live/initrd.img", entry)
-        self.assertIn("menuentry 'PocketPC OS (Internal Disk ISO)'", entry)
+        self.assertIn("menuentry 'AI OS (Internal Disk ISO)'", entry)
         self.assertIn(BEGIN_MARKER, entry)
         self.assertIn(END_MARKER, entry)
 
@@ -71,7 +71,7 @@ class UsbLessGrubEntryTests(unittest.TestCase):
         entry = render_grub_entry("/iso/PocketPC.iso")
         result = replace_managed_block(original, entry)
         self.assertIn("# Existing custom entry", result)
-        self.assertIn("PocketPC OS (Internal Disk ISO)", result)
+        self.assertIn("AI OS (Internal Disk ISO)", result)
 
     def test_replaces_managed_block_idempotently(self):
         first = replace_managed_block("#!/bin/sh\n", render_grub_entry("/one.iso"))
@@ -103,7 +103,7 @@ class UsbLessGrubEntryTests(unittest.TestCase):
                 command_runner=runner,
             )
             self.assertTrue(backup.is_file())
-            self.assertIn("PocketPC OS (Internal Disk ISO)", custom.read_text())
+            self.assertIn("AI OS (Internal Disk ISO)", custom.read_text())
             self.assertEqual(calls, [["update-grub"]])
 
     def test_failed_update_restores_original_custom_file(self):

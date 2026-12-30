@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate or install a GRUB2 entry to boot PocketPC OS from an internal-disk ISO.
+"""Generate or install a GRUB2 entry to boot AI OS from an internal-disk ISO.
 
 This utility never partitions, formats, installs GRUB itself, or changes EFI NVRAM.
 It only adds a managed menu entry to an already-existing GRUB2 40_custom file.
@@ -45,7 +45,7 @@ def render_grub_entry(iso_path: str) -> str:
         BEGIN_MARKER,
         "# The ISO must stay on a partition that the OS installation will KEEP.",
         "# This entry boots the Live system; it does not install or format disks.",
-        "menuentry 'PocketPC OS (Internal Disk ISO)' --class pocketpc {",
+        "menuentry 'AI OS (Internal Disk ISO)' --class pocketpc {",
         "    insmod part_gpt",
         "    insmod part_msdos",
         "    insmod fat",
@@ -155,7 +155,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="pocketpc-usbless-grub",
         description=(
-            "Create a GRUB2 menu entry to boot PocketPC OS from an ISO on an "
+            "Create a GRUB2 menu entry to boot AI OS from an ISO on an "
             "internal disk. Requires an existing GRUB2 installation."
         ),
     )
@@ -190,7 +190,7 @@ def main(argv=None) -> int:
             custom_file = Path("/etc/grub.d/40_custom")
             backup = apply_grub_entry(custom_file, entry)
             print(f"GRUB2 entry installed. Backup: {backup}")
-            print("Reboot and choose 'PocketPC OS (Internal Disk ISO)'.")
+            print("Reboot and choose 'AI OS (Internal Disk ISO)'.")
             return 0
         sys.stdout.write(entry)
         return 0

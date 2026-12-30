@@ -73,8 +73,8 @@ import sys
 
 config = Path(sys.argv[1]).read_text(encoding="utf-8")
 required_entries = (
-    "menuentry 'PocketPC OS (Live)'",
-    "menuentry 'PocketPC OS (Persistent Live)'",
+    "menuentry 'AI OS (Live)'",
+    "menuentry 'AI OS (Persistent Live)'",
 )
 for entry in required_entries:
     if entry not in config:
@@ -234,7 +234,7 @@ PATHS
 
 if ! unsquashfs -e "$PAYLOAD_PATHS" -d "$PAYLOAD_ROOT" "$SQUASHFS" >"$TMP_DIR/squashfs-extract.log" 2>&1; then
   cat "$TMP_DIR/squashfs-extract.log" >&2
-  echo "Could not inspect PocketPC files inside the live SquashFS" >&2
+  echo "Could not inspect AI OS files inside the live SquashFS" >&2
   exit 1
 fi
 
@@ -244,20 +244,20 @@ while IFS= read -r payload; do
   if [[ "$payload" == "etc/systemd/system/multi-user.target.wants" ]]; then
     service_link="$extracted/pocketpc-ai-kernel.service"
     [[ -L "$service_link" ]] || {
-      echo "PocketPC AI kernel service is not enabled for multi-user.target: /$payload/pocketpc-ai-kernel.service" >&2
+      echo "AI OS AI Kernel service is not enabled for multi-user.target: /$payload/pocketpc-ai-kernel.service" >&2
       exit 1
     }
     [[ "$(readlink -- "$service_link")" == "../pocketpc-ai-kernel.service" ]] || {
-      echo "PocketPC AI kernel service enablement link points to an unexpected target" >&2
+      echo "AI OS AI Kernel service enablement link points to an unexpected target" >&2
       exit 1
     }
   else
     [[ -s "$extracted" ]] || {
-      echo "Required PocketPC runtime file is missing from the live SquashFS: /$payload" >&2
+      echo "Required AI OS runtime file is missing from the live SquashFS: /$payload" >&2
       exit 1
     }
   fi
-  echo "Found PocketPC runtime payload: /$payload"
+  echo "Found AI OS runtime payload: /$payload"
 done < "$PAYLOAD_PATHS"
 
 for executable in \
@@ -272,14 +272,14 @@ for executable in \
   usr/bin/lxpolkit \
   etc/skel/.config/openbox/autostart; do
   [[ -x "$PAYLOAD_ROOT/$executable" ]] || {
-    echo "PocketPC startup executable is not marked executable in the ISO: /$executable" >&2
+    echo "AI OS startup executable is not marked executable in the ISO: /$executable" >&2
     exit 1
   }
 done
 
 SERVICE_UNIT="$PAYLOAD_ROOT/etc/systemd/system/pocketpc-ai-kernel.service"
 grep -qxF "ExecStart=/usr/bin/python3 /usr/local/lib/pocketpc-ai/pocketpc_ai_kernel.py" "$SERVICE_UNIT" || {
-  echo "PocketPC AI kernel systemd service has an unexpected ExecStart" >&2
+  echo "AI OS AI Kernel systemd service has an unexpected ExecStart" >&2
   exit 1
 }
 for hardening in NoNewPrivileges=true ProtectSystem=strict ProtectHome=true; do
@@ -289,13 +289,13 @@ for hardening in NoNewPrivileges=true ProtectSystem=strict ProtectHome=true; do
   }
 done
 grep -qxF "WantedBy=multi-user.target" "$SERVICE_UNIT" || {
-  echo "PocketPC AI kernel service is not configured for multi-user.target" >&2
+  echo "AI OS AI Kernel service is not configured for multi-user.target" >&2
   exit 1
 }
 
 grep -qxF "exec /usr/bin/python3 /usr/local/share/pocketpc/pocketpc_shell.py" \
   "$PAYLOAD_ROOT/usr/local/bin/pocketpc-shell" || {
-  echo "PocketPC shell launcher does not start the installed desktop application" >&2
+  echo "AI OS shell launcher does not start the installed desktop application" >&2
   exit 1
 }
 grep -qxF "lxpolkit >/dev/null 2>&1 &" \
@@ -310,7 +310,7 @@ grep -qxF "xfce4-power-manager --daemon >/dev/null 2>&1 &" \
 }
 grep -qxF "exec /usr/local/bin/pocketpc-shell" \
   "$PAYLOAD_ROOT/etc/skel/.config/openbox/autostart" || {
-  echo "Openbox autostart does not launch the PocketPC desktop shell" >&2
+  echo "Openbox autostart does not launch the AI OS desktop shell" >&2
   exit 1
 }
 
@@ -326,12 +326,12 @@ grep -qxF "initialPartitioningChoice: none" "$PARTITION_SETTINGS" || {
   echo "Calamares must not preselect a disk-partitioning action" >&2
   exit 1
 }
-grep -Eq "^[[:space:]]+productName: PocketPC OS$" "$CALAMARES_BRANDING" || {
-  echo "Calamares installer branding is not configured for PocketPC OS" >&2
+grep -Eq "^[[:space:]]+productName: AI OS$" "$CALAMARES_BRANDING" || {
+  echo "Calamares installer branding is not configured for AI OS" >&2
   exit 1
 }
 grep -qxF "Exec=calamares-install-debian" "$CALAMARES_DESKTOP" || {
-  echo "PocketPC installer desktop launcher does not call the Debian live wrapper" >&2
+  echo "AI OS installer desktop launcher does not call the Debian live wrapper" >&2
   exit 1
 }
 
@@ -341,7 +341,7 @@ grep -qxF 'LIVE_USER_DEFAULT_GROUPS="audio cdrom dip floppy video plugdev netdev
   exit 1
 }
 
-echo "PocketPC live payload, Calamares authorization prerequisites, install confirmation, no-default partitioning, branding, desktop launcher, AI modules and hardened service validated."
+echo "AI OS live payload, Calamares authorization prerequisites, install confirmation, no-default partitioning, branding, desktop launcher, AI modules and hardened service validated."
 
 if [[ -f "$ISO.sha256" ]]; then
   (cd "$(dirname "$ISO")" && sha256sum --check "$(basename "$ISO").sha256")

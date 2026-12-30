@@ -7,13 +7,13 @@ windowSize: 900px,620px
 windowPlacement: center
 
 strings:
-    productName: PocketPC OS
-    shortProductName: PocketPC
+    productName: AI OS
+    shortProductName: AI OS
     version: 0.1
     shortVersion: 0.1
-    versionedName: PocketPC OS Preview
-    shortVersionedName: PocketPC OS
-    bootloaderEntryName: PocketPC OS
+    versionedName: AI OS Preview
+    shortVersionedName: AI OS
+    bootloaderEntryName: AI OS
     productUrl: https://github.com/babaprobado-bit/Ai-studio-or-is-it
     supportUrl: https://github.com/babaprobado-bit/Ai-studio-or-is-it/issues
     knownIssuesUrl: https://github.com/babaprobado-bit/Ai-studio-or-is-it/issues

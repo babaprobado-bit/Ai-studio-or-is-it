@@ -24,7 +24,7 @@ def add_persistent_entry(source):
     lines = source.splitlines()
     rows = label_rows(lines)
     if any(name == PERSISTENT_LABEL for _, name in rows):
-        raise ValueError("PocketPC persistent entry already exists")
+        raise ValueError("AI OS persistent entry already exists")
 
     normal_index = next(
         (index for index, name in rows if name == NORMAL_LABEL), None
@@ -50,7 +50,7 @@ def add_persistent_entry(source):
         if re.match(r"^menu\s+label\b", stripped, re.IGNORECASE):
             indent = line[:len(line) - len(line.lstrip())]
             persistent_section.append(
-                f"{indent}menu label PocketPC Live (persistent storage)"
+                f"{indent}menu label AI OS Live (persistent storage)"
             )
             menu_label_found = True
             continue
@@ -73,7 +73,7 @@ def add_persistent_entry(source):
         raise ValueError("Normal Live entry must contain exactly one append directive")
     if not menu_label_found:
         persistent_section.insert(
-            1, "    menu label PocketPC Live (persistent storage)"
+            1, "    menu label AI OS Live (persistent storage)"
         )
 
     updated = (
@@ -94,10 +94,10 @@ def main(argv=None):
     try:
         updated = add_persistent_entry(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        print(f"Could not configure PocketPC live menu: {exc}", file=sys.stderr)
+        print(f"Could not configure AI OS live menu: {exc}", file=sys.stderr)
         return 1
     path.write_text(updated, encoding="utf-8")
-    print("Added opt-in PocketPC persistent Live entry.")
+    print("Added opt-in AI OS persistent Live entry.")
     return 0
 
 

@@ -185,7 +185,7 @@ else {
 }
 
 Write-Host ""
-Write-Host "POCKETPC OS — WINDOWS USB-FREE UEFI PREFLIGHT" -ForegroundColor Cyan
+Write-Host "AI OS — WINDOWS USB-FREE UEFI PREFLIGHT" -ForegroundColor Cyan
 Write-Host "Read-only check. No ESP, BCD, NVRAM, BitLocker, or boot-order changes are made."
 $checks | Format-Table -AutoSize -Wrap
 

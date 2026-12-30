@@ -129,7 +129,7 @@ function Build-LoadOption {
     param([uint32]$PartitionNumber, [uint64]$StartLba, [uint64]$SizeLba, [Guid]$PartitionGuid, [string]$Path)
     if ($PartitionNumber -lt 1 -or $PartitionGuid -eq [Guid]::Empty) { throw "Invalid EFI partition identity." }
     if ($Path -cne "\EFI\PocketPCOS\grubx64.efi") { throw "Unexpected EFI path." }
-    $description = [Text.Encoding]::Unicode.GetBytes(("PocketPC OS (Internal Disk)" + [char]0))
+    $description = [Text.Encoding]::Unicode.GetBytes(("AI OS (Internal Disk)" + [char]0))
     $hd = New-Object byte[] 42
     $hd[0] = 4
     $hd[1] = 1
@@ -270,10 +270,10 @@ function Next-BootNumber {
         $entry = Read-Uefi -Name $name
         if (-not $entry.Found -and $entry.Error -eq 203) { return [uint16]$n }
     }
-    throw "No free PocketPC Boot#### slot found."
+    throw "No free AI OS Boot#### slot found."
 }
 function ReadOnly-Preflight {
-    Write-Host "POCKETPC OS — WINDOWS USB-FREE UEFI PREFLIGHT" -ForegroundColor Cyan
+    Write-Host "AI OS — WINDOWS USB-FREE UEFI PREFLIGHT" -ForegroundColor Cyan
     Write-Host "Read-only: no ESP, BCD, NVRAM, BitLocker, disk-layout, or boot-order changes."
     $mode = Get-FirmwareMode
     Write-Host "Firmware mode: $mode"
@@ -289,7 +289,7 @@ function ReadOnly-Preflight {
 
 if ($SelfTest) {
     $b = Build-LoadOption -PartitionNumber 2 -StartLba 2048 -SizeLba 65536 -PartitionGuid ([Guid]"01234567-89ab-cdef-0123-456789abcdef") -Path $EfiPath
-    $desc = [Text.Encoding]::Unicode.GetByteCount(("PocketPC OS (Internal Disk)" + [char]0))
+    $desc = [Text.Encoding]::Unicode.GetByteCount(("AI OS (Internal Disk)" + [char]0))
     if ([BitConverter]::ToUInt32($b, 0) -ne 1 -or [BitConverter]::ToUInt16($b, 4) -ne ($b.Length - 6 - $desc)) { throw "EFI_LOAD_OPTION self-test failed." }
     $o = Encode-BootOrder -Numbers ([uint16[]](1, 0xA000, 0xFFFF))
     $d = Decode-BootOrder -Data $o
@@ -321,10 +321,10 @@ if (-not $Install -and -not $Remove) { ReadOnly-Preflight; exit 0 }
 if (-not (Test-Admin)) { throw "Run -Install or -Remove from elevated PowerShell." }
 
 if ($Remove) {
-    if (-not (Test-Path -LiteralPath $StatePath -PathType Leaf)) { throw "No PocketPC UEFI state exists. Nothing removed." }
+    if (-not (Test-Path -LiteralPath $StatePath -PathType Leaf)) { throw "No AI OS UEFI state exists. Nothing removed." }
     $state = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
-    if ($state.SchemaVersion -ne 1 -or $state.Status -notin @("Installed", "RecoveryRequired") -or $state.BootVariable -notmatch "^Boot[0-9A-F]{4}$" -or $state.EfiPath -cne $EfiPath) { throw "PocketPC UEFI state invalid." }
-    $typed = Read-Host "Remove only recorded PocketPC entry and unchanged loader? Type REMOVE"
+    if ($state.SchemaVersion -ne 1 -or $state.Status -notin @("Installed", "RecoveryRequired") -or $state.BootVariable -notmatch "^Boot[0-9A-F]{4}$" -or $state.EfiPath -cne $EfiPath) { throw "AI OS UEFI state invalid." }
+    $typed = Read-Host "Remove only recorded AI OS entry and unchanged loader? Type REMOVE"
     if ($typed -cne "REMOVE") { Write-Host "Cancelled."; exit 0 }
     $esp = $null
     try {
@@ -375,8 +375,14 @@ if ($Remove) {
             } else { Write-Warning "EFI loader changed since install; leaving it untouched." }
         }
         Remove-Item -LiteralPath $StatePath -Force
-        Write-Host "PocketPC UEFI entry removed. Windows Boot Manager unchanged." -ForegroundColor Green
-    } finally { if ($null -ne $esp) { Dismount-SystemEsp -Letter $esp.Letter } }
+        Write-Host "AI OS UEFI entry removed. Windows Boot Manager unchanged." -ForegroundColor Green
+    } finally {
+    if ($null -ne $tempTarget -and (Test-Path -LiteralPath $tempTarget)) {
+        try { Remove-Item -LiteralPath $tempTarget -Force -ErrorAction Stop }
+        catch { Write-Warning "Could not remove temporary EFI staging file: $($_.Exception.Message)" }
+    }
+    if ($null -ne $esp) { Dismount-SystemEsp -Letter $esp.Letter }
+}
     exit 0
 }
 
@@ -396,23 +402,25 @@ if ($loader.PSIsContainer -or $loader.Extension -ine ".efi" -or $loader.Length -
 $loaderHash = Test-EfiFile -Path $loader.FullName
 $esps = @(Get-Partition -ErrorAction Stop | Where-Object { ([string]$_.GptType).Trim("{}") -ieq $EspTypeGuid })
 if ($esps.Count -eq 0) { throw "No GPT EFI System Partition detected." }
-if (Test-Path -LiteralPath $StatePath) { throw "PocketPC UEFI state exists; run -Remove first." }
+if (Test-Path -LiteralPath $StatePath) { throw "AI OS UEFI state exists; run -Remove first." }
 
-Write-Host "Ready to add one separate PocketPC UEFI entry." -ForegroundColor Cyan
+Write-Host "Ready to add one separate AI OS UEFI entry." -ForegroundColor Cyan
 Write-Host "ISO: $($iso.FullName)"
 Write-Host "Loader: $($loader.FullName)"
 Write-Host "The new entry is appended last; Windows Boot Manager remains first/default."
-$typed = Read-Host "Type INSTALL to add PocketPC UEFI entry"
+$typed = Read-Host "Type INSTALL to add AI OS UEFI entry"
 if ($typed -cne "INSTALL") { Write-Host "Cancelled."; exit 0 }
 
 $esp = $null
 $stateSaved = $false
+$tempTarget = $null
 try {
     Enable-UefiPrivilege
     $esp = Mount-SystemEsp
     $target = Join-Path $esp.Root ($EfiPath.TrimStart("\"))
     $directory = Split-Path -Parent $target
     if (Test-Path -LiteralPath $target) { throw "Target EFI loader already exists; refusing overwrite." }
+    $tempTarget = Join-Path $directory (".ai-os-grubx64-$([Guid]::NewGuid().ToString('N')).tmp")
     if ([IO.DriveInfo]::new($esp.Root).AvailableFreeSpace -lt ($loader.Length + 1048576)) { throw "Not enough free space on ESP." }
     $order = Read-Uefi -Name "BootOrder"
     if (-not $order.Found) { throw "Could not read BootOrder." }
@@ -438,14 +446,15 @@ try {
     Write-State -State $state
     $stateSaved = $true
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
-    Copy-Item -LiteralPath $loader.FullName -Destination $target
-    if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() -cne $loaderHash) { throw "EFI loader copy hash mismatch." }
+    Copy-Item -LiteralPath $loader.FullName -Destination $tempTarget
+    if ((Get-FileHash -LiteralPath $tempTarget -Algorithm SHA256).Hash.ToLowerInvariant() -cne $loaderHash) { throw "EFI loader staging hash mismatch." }
+    [IO.File]::Move($tempTarget, $target)
     Write-Uefi -Name $bootName -Data $option -Attributes ([uint32]7)
     Write-Uefi -Name "BootOrder" -Data $next -Attributes ([uint32]$order.Attributes)
     $state.Status = "Installed"
     Write-State -State $state
-    Write-Host "Installed $bootName. Use the PC one-time firmware boot menu to select PocketPC OS." -ForegroundColor Green
-    Write-Host "Windows Boot Manager remains unchanged and remains ahead of PocketPC."
+    Write-Host "Installed $bootName. Use the PC one-time firmware boot menu to select AI OS." -ForegroundColor Green
+    Write-Host "Windows Boot Manager remains unchanged and remains ahead of the AI OS entry."
 }
 catch {
     $cause = $_
@@ -472,7 +481,7 @@ catch {
                 if ($null -ne $clean) { Write-Uefi -Name "BootOrder" -Data $clean -Attributes ([uint32]$curOrder.Attributes) }
                 $verify = Read-Uefi -Name "BootOrder"
                 if (-not $verify.Found -or (@(Decode-BootOrder -Data $verify.Data) -contains $number)) {
-                    throw "PocketPC entry remains in BootOrder after rollback."
+                    throw "AI OS entry remains in BootOrder after rollback."
                 }
                 $bootOrderClean = $true
             }
@@ -500,7 +509,7 @@ catch {
         if ($rollback.Count -eq 0) { Remove-Item -LiteralPath $StatePath -Force -ErrorAction SilentlyContinue }
         else { $state.Status = "RecoveryRequired"; try { Write-State -State $state } catch {} }
     }
-    $message = "PocketPC UEFI install failed: $($cause.Exception.Message)"
+    $message = "AI OS UEFI install failed: $($cause.Exception.Message)"
     if ($rollback.Count -gt 0) { $message += " Rollback attention: " + ($rollback -join "; ") }
     throw $message
 }

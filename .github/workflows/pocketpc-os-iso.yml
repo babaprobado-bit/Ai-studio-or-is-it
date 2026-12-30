@@ -1,4 +1,4 @@
-name: PocketPC OS ISO
+name: AI OS ISO
 
 on:
   workflow_dispatch:
@@ -51,7 +51,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-system-x86 ovmf
-      - name: Validate PocketPC shell and scripts
+      - name: Validate AI OS shell and scripts
         run: |
           bash -n PocketPC-OS/scripts/build-iso.sh
           bash -n PocketPC-OS/scripts/validate-iso.sh
@@ -80,7 +80,7 @@ jobs:
             pwsh -NoProfile -File PocketPC-OS/scripts/windows-usbless-uefi.ps1 -SelfTest
           fi
           python3 -m unittest discover -s PocketPC-OS/tests -p 'test_*.py' -v
-      - name: Build PocketPC OS ISO
+      - name: Build AI OS ISO
         run: sudo bash ./PocketPC-OS/scripts/build-iso.sh
       - name: Validate ISO structure and checksum
         run: sudo bash ./PocketPC-OS/scripts/validate-iso.sh PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso
@@ -97,7 +97,7 @@ jobs:
         if: always() && hashFiles('PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: PocketPC-OS-live-amd64
+          name: AI-OS-live-amd64
           path: |
             PocketPC-OS/dist/PocketPC-OS-dev-amd64.iso
             PocketPC-OS/dist/windows-usbless/grubx64.efi

@@ -74,7 +74,7 @@ sudo python3 PocketPC-OS/scripts/create-usbless-grub-entry.py \
   --iso-path /boot/iso/PocketPC-OS-dev-amd64.iso --install
 ```
 
-3. Restart and select **PocketPC OS (Internal Disk ISO)** in the GRUB2 menu.
+3. Restart and select **AI OS (Internal Disk ISO)** in the GRUB2 menu.
 
 To generate a config snippet without modifying the computer (also works on Windows with Python):
 
@@ -117,7 +117,7 @@ Removal asks for the exact text `Type REMOVE` and verifies the stored ESP identi
 
 ## Optional live persistence
 
-The BIOS and UEFI boot menus provide two choices. **PocketPC OS (Live)** remains the five-second default and uses the normal temporary live session. **PocketPC OS (Persistent Live)** is an explicit opt-in mode that passes live-boot's `persistence` and `persistence-label=persistence` arguments.
+The BIOS and UEFI boot menus provide two choices. **AI OS (Live)** remains the five-second default and uses the normal temporary live session. **AI OS (Persistent Live)** is an explicit opt-in mode that passes live-boot's `persistence` and `persistence-label=persistence` arguments.
 
 Persistent mode requires a separate, prepared data volume with the filesystem label `persistence` and a `persistence.conf` file at the volume root containing:
 

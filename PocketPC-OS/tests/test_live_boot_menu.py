@@ -48,7 +48,7 @@ class LiveBootMenuTests(unittest.TestCase):
             "persistence persistence-label=persistence",
             result,
         )
-        self.assertIn("menu label PocketPC Live (persistent storage)", result)
+        self.assertIn("menu label AI OS Live (persistent storage)", result)
         normal_section = result.split("label live-@FLAVOUR@", 1)[1].split(
             f"label {MODULE.PERSISTENT_LABEL}", 1
         )[0]

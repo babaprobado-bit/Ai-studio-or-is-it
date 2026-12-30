@@ -31,12 +31,12 @@ insmod search_fs_file
 insmod linux
 search --no-floppy --set=root --file /live/vmlinuz
 
-menuentry 'PocketPC OS (Live)' {
+menuentry 'AI OS (Live)' {
   linux /live/vmlinuz boot=live components username=pocketpc hostname=pocketpc locales=en_US.UTF-8 keyboard-layouts=us console=tty0 console=ttyS0,115200n8 systemd.show_status=1 systemd.log_target=console
   initrd /live/initrd.img
 }
 
-menuentry 'PocketPC OS (Persistent Live)' {
+menuentry 'AI OS (Persistent Live)' {
   linux /live/vmlinuz boot=live components username=pocketpc hostname=pocketpc locales=en_US.UTF-8 keyboard-layouts=us console=tty0 console=ttyS0,115200n8 systemd.show_status=1 systemd.log_target=console persistence persistence-label=persistence
   initrd /live/initrd.img
 }
@@ -87,7 +87,7 @@ grep -Eiq 'El Torito boot img.*(EFI|UEFI)' "$REPORT" || {
 
 mv -- "$OUTPUT_ISO" "$ISO"
 sha256sum "$ISO" > "$ISO.sha256"
-echo "PocketPC BIOS + UEFI boot entries added: $ISO"
+echo "AI OS BIOS + UEFI boot entries added: $ISO"
 cat "$ISO.sha256"
 
 # Build a separate standalone loader for Windows USB-free UEFI boot.
@@ -112,7 +112,7 @@ insmod iso9660
 insmod linux
 
 set pocketpc_iso_path="/PocketPC-OS/PocketPC-OS-dev-amd64.iso"
-menuentry 'PocketPC OS (Internal Disk ISO)' {
+menuentry 'AI OS (Internal Disk ISO)' {
   search --no-floppy --file --set=root "$pocketpc_iso_path"
   loopback loop "$pocketpc_iso_path"
   linux (loop)/live/vmlinuz boot=live findiso=/PocketPC-OS/PocketPC-OS-dev-amd64.iso components username=pocketpc hostname=pocketpc locales=en_US.UTF-8 keyboard-layouts=us console=tty0 console=ttyS0,115200n8 systemd.show_status=1 systemd.log_target=console

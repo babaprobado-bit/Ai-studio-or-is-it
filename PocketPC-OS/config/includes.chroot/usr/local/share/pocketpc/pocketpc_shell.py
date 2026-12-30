@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""PocketPC OS desktop shell with a loopback-connected AI Studio."""
+"""AI OS desktop shell with a loopback-connected AI Studio."""
 from __future__ import annotations
 
 import base64
@@ -34,7 +34,7 @@ AI_API = "http://127.0.0.1:8765"
 class PocketPCShell(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("PocketPC OS")
+        self.title("AI OS")
         self.configure(bg=BG)
         self.geometry("1240x800")
         self.minsize(900, 620)
@@ -72,7 +72,7 @@ class PocketPCShell(tk.Tk):
 
     @staticmethod
     def api_request(path, payload=None, timeout=5):
-        """Talk only to the local PocketPC AI Kernel API."""
+        """Talk only to the local AI Kernel API."""
         if not isinstance(path, str) or not path.startswith("/") or path.startswith("//"):
             raise ValueError("Invalid local API path")
         data = None if payload is None else json.dumps(
@@ -95,7 +95,7 @@ class PocketPCShell(tk.Tk):
                 detail = str(exc.reason)
             raise RuntimeError(f"AI Kernel HTTP {exc.code}: {detail}") from exc
         except URLError as exc:
-            raise RuntimeError("PocketPC AI Kernel is not reachable") from exc
+            raise RuntimeError("AI Kernel is not reachable") from exc
         try:
             result = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -142,7 +142,7 @@ class PocketPCShell(tk.Tk):
         side = tk.Frame(root, bg="#0e1729", width=224, padx=18, pady=22)
         side.pack(side=tk.LEFT, fill=tk.Y)
         side.pack_propagate(False)
-        self.label(side, "POCKETPC", 19, TEXT, True).pack(anchor="w")
+        self.label(side, "AI OS", 19, TEXT, True).pack(anchor="w")
         self.label(side, "AI OPERATING SYSTEM", 8, CYAN, True).pack(
             anchor="w", pady=(3, 28)
         )
@@ -191,7 +191,7 @@ class PocketPCShell(tk.Tk):
         head = tk.Frame(top, bg=BG)
         head.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.label(head, "YOUR AI-NATIVE DESKTOP", 9, CYAN, True).pack(anchor="w")
-        self.label(head, "Welcome to PocketPC", 27, TEXT, True).pack(
+        self.label(head, "Welcome to AI OS", 27, TEXT, True).pack(
             anchor="w", pady=(5, 0)
         )
         self.label(
@@ -207,7 +207,7 @@ class PocketPCShell(tk.Tk):
             highlightbackground=LINE, padx=23, pady=21
         )
         hero.pack(fill=tk.X, pady=(23, 17))
-        self.label(hero, "POCKETPC OS  /  AI WORKSPACE", 9, PURPLE, True).pack(
+        self.label(hero, "AI OS OS  /  AI WORKSPACE", 9, PURPLE, True).pack(
             anchor="w"
         )
         self.label(hero, "Your computer. Your AI workspace.", 21, TEXT, True).pack(
@@ -220,14 +220,14 @@ class PocketPCShell(tk.Tk):
             10, MUTED, wraplength=850
         ).pack(anchor="w")
         self.core_status = self.label(
-            hero, "●  Checking PocketPC AI Kernel…", 9, AMBER, True
+            hero, "●  Checking AI Kernel…", 9, AMBER, True
         )
         self.core_status.pack(anchor="w", pady=(14, 0))
 
         self.label(self.body, "BUILT-IN WORKSPACES", 9, CYAN, True).pack(
             anchor="w", pady=(2, 0)
         )
-        self.label(self.body, "Open a PocketPC module", 17, TEXT, True).pack(
+        self.label(self.body, "Open an AI OS module", 17, TEXT, True).pack(
             anchor="w", pady=(4, 7)
         )
         grid = tk.Frame(self.body, bg=BG)
@@ -245,7 +245,7 @@ class PocketPCShell(tk.Tk):
             self.open_social_studio, CYAN
         )
         self.card(
-            grid, 1, 0, "◈", "PocketPC Control",
+            grid, 1, 0, "◈", "Computer Control",
             "Local device controls and paired Windows devices.",
             self.open_pocketpc_control, GREEN
         )
@@ -292,7 +292,7 @@ class PocketPCShell(tk.Tk):
 
     def show_applications(self):
         self.clear_body()
-        self.label(self.body, "POCKETPC / APPLICATIONS", 9, CYAN, True).pack(
+        self.label(self.body, "AI OS / APPLICATIONS", 9, CYAN, True).pack(
             anchor="w"
         )
         self.label(self.body, "Application Center", 25, TEXT, True).pack(
@@ -330,8 +330,8 @@ class PocketPCShell(tk.Tk):
             ("Audio Controls", "Devices", "Select audio devices and adjust levels", "pavucontrol", []),
             ("Network Settings", "Devices", "Manage Wi-Fi and wired connections",
              "nm-connection-editor", []),
-            ("PocketPC Installer", "System",
-             "Install PocketPC OS to a selected internal disk using the graphical installer",
+            ("AI OS Installer", "System",
+             "Install AI OS to a selected internal disk using the graphical installer",
              "calamares-install-debian", []),
             ("Install Readiness", "System",
              "Read-only disk and memory inventory; no partitions are changed",
@@ -491,7 +491,7 @@ class PocketPCShell(tk.Tk):
         else:
             messagebox.showinfo(
                 f"{title} — integration pending",
-                f"{title} is planned for PocketPC OS, but its runtime is not "
+                f"{title} is planned for AI OS, but its runtime is not "
                 f"included in this development image yet. Target: {milestone}."
             )
 
@@ -557,7 +557,7 @@ class PocketPCShell(tk.Tk):
 
         header = tk.Frame(self.body, bg=BG)
         header.pack(fill=tk.X)
-        self.label(header, "POCKETPC / AGENT HARNESS", 9, CYAN, True).pack(anchor="w")
+        self.label(header, "AI OS / AGENT HARNESS", 9, CYAN, True).pack(anchor="w")
         self.label(header, "AI Team", 25, TEXT, True).pack(anchor="w", pady=(4, 0))
         self.label(
             header,
@@ -1095,7 +1095,7 @@ class PocketPCShell(tk.Tk):
 
         win = tk.Toplevel(self)
         self.shield_window = win
-        win.title("PocketPC · AgentShield")
+        win.title("AI OS · AgentShield")
         win.configure(bg=BG)
         win.geometry("960x680")
         win.minsize(760, 540)
@@ -1123,7 +1123,7 @@ class PocketPCShell(tk.Tk):
 
         header = tk.Frame(win, bg=BG, padx=22, pady=18)
         header.pack(fill=tk.X)
-        self.label(header, "POCKETPC / SECURITY CENTER", 9, CYAN, True).pack(anchor="w")
+        self.label(header, "AI OS / SECURITY CENTER", 9, CYAN, True).pack(anchor="w")
         self.label(header, "AgentShield", 24, TEXT, True).pack(
             anchor="w", pady=(4, 0)
         )
@@ -1340,7 +1340,7 @@ class PocketPCShell(tk.Tk):
 
         win = tk.Toplevel(self)
         self.ai_window = win
-        win.title("PocketPC · AI Studio")
+        win.title("AI OS · AI Studio")
         win.configure(bg=BG)
         style = ttk.Style(win)
         try:
@@ -1368,7 +1368,7 @@ class PocketPCShell(tk.Tk):
 
         header = tk.Frame(win, bg=BG, padx=22, pady=18)
         header.pack(fill=tk.X)
-        self.label(header, "POCKETPC / AI STUDIO", 9, CYAN, True).pack(anchor="w")
+        self.label(header, "AI OS / AI STUDIO", 9, CYAN, True).pack(anchor="w")
         self.label(header, "Local AI Workspace", 23, TEXT, True).pack(
             anchor="w", pady=(4, 0)
         )
@@ -1447,7 +1447,7 @@ class PocketPCShell(tk.Tk):
         self.ai_task_status.pack(anchor="w", padx=24, pady=(0, 12))
 
         self.append_chat(
-            "PocketPC",
+            "AI OS",
             "AI Studio is connected to the local Kernel API. "
             "Choose an installed model to chat, or select a model from the catalog "
             "and confirm its download. A local model is needed for offline chat."
@@ -1681,7 +1681,7 @@ class PocketPCShell(tk.Tk):
             self.ai_status.config(text="Request failed · check model and Kernel status", fg=RED)
         else:
             self.ai_history.append({"role": "assistant", "content": reply})
-            self.append_chat("PocketPC AI", reply)
+            self.append_chat("AI OS", reply)
             self.ai_status.config(text="Response received from the selected model", fg=GREEN)
 
 
@@ -1698,7 +1698,7 @@ class PocketPCShell(tk.Tk):
 
         win = tk.Toplevel(self)
         self.social_window = win
-        win.title("PocketPC · Social Media Studio")
+        win.title("AI OS · Social Media Studio")
         win.configure(bg=BG)
         win.geometry("1120x780")
         win.minsize(880, 640)
@@ -1706,7 +1706,7 @@ class PocketPCShell(tk.Tk):
 
         header = tk.Frame(win, bg=BG, padx=22, pady=18)
         header.pack(fill=tk.X)
-        self.label(header, "POCKETPC / CREATOR STUDIO", 9, CYAN, True).pack(anchor="w")
+        self.label(header, "AI OS / CREATOR STUDIO", 9, CYAN, True).pack(anchor="w")
         self.label(header, "Social Media Studio", 24, TEXT, True).pack(anchor="w", pady=(4, 0))
         self.social_status = self.label(
             header, "Yerel model listesi yükleniyor…", 9, AMBER, True
@@ -1973,7 +1973,7 @@ class PocketPCShell(tk.Tk):
         self.control_proposal = None
         win = tk.Toplevel(self)
         self.control_window = win
-        win.title("PocketPC · Computer Control")
+        win.title("AI OS · Computer Control")
         win.configure(bg=BG)
         win.geometry("1080x860")
         win.minsize(900, 700)
@@ -1981,10 +1981,10 @@ class PocketPCShell(tk.Tk):
 
         header = tk.Frame(win, bg=BG, padx=22, pady=18)
         header.pack(fill=tk.X)
-        self.label(header, "POCKETPC / DEVICES", 9, CYAN, True).pack(anchor="w")
-        self.label(header, "PocketPC Control", 24, TEXT, True).pack(anchor="w", pady=(4, 0))
+        self.label(header, "AI OS / DEVICES", 9, CYAN, True).pack(anchor="w")
+        self.label(header, "Computer Control", 24, TEXT, True).pack(anchor="w", pady=(4, 0))
         self.control_status = self.label(
-            header, "Windows PocketPC lobisi bekleniyor.", 9, AMBER, True
+            header, "Windows eşlikçi uygulaması bekleniyor.", 9, AMBER, True
         )
         self.control_status.pack(anchor="w", pady=(6, 0))
 
@@ -2114,7 +2114,7 @@ class PocketPCShell(tk.Tk):
         if not model:
             raise RuntimeError("Öneri için kurulu bir llama.cpp yerel modeli gerekli. AI Studio'dan bir GGUF model kur.")
         prompt = (
-            "You are the PocketPC one-action planner. Output exactly one JSON object and nothing else, "
+            "You are the AI OS one-action planner. Output exactly one JSON object and nothing else, "
             "with keys summary, tool, args. Allowed tools: mouse_move, mouse_drag, mouse_click, type_text, key_press, or none. "
             "The screenshot is NOT provided to you. You only know the user's task and the untrusted open-window title list below. "
             "Never invent screen coordinates. Mouse coordinates are integers from 0 to 16384 and may be used only when the user explicitly supplied every required coordinate in the task. "

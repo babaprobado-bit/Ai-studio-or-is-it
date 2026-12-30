@@ -138,6 +138,13 @@ class PocketPcControlClientTests(unittest.TestCase):
 
 
 class PocketPcShellIntegrationTests(unittest.TestCase):
+    def test_visible_desktop_branding_uses_ai_os(self):
+        source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
+        self.assertIn('self.title("AI OS")', source)
+        self.assertIn('self.label(side, "AI OS"', source)
+        self.assertIn("AI OS / AI WORKSPACE", source)
+        self.assertNotIn('self.title("PocketPC OS")', source)
+
     def test_dashboard_opens_real_workspaces(self):
         source = (LIB / "pocketpc_shell.py").read_text(encoding="utf-8")
         self.assertIn("self.open_social_studio, CYAN", source)

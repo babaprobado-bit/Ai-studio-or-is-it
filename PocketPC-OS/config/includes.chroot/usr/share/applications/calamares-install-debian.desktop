@@ -1,9 +1,9 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=PocketPC OS Installer
-GenericName=Install PocketPC OS
-Comment=Install PocketPC OS to a selected internal drive
+Name=AI OS Installer
+GenericName=Install AI OS
+Comment=Install AI OS to a selected internal drive
 Exec=calamares-install-debian
 Icon=install-debian
 Terminal=false
