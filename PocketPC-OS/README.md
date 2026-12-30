@@ -11,7 +11,7 @@
 - Social Media Studio is deferred from the active AI OS milestone; it is not a current release dependency.
 - The optional computer-control companion is a Windows client using TLS certificate pinning and separate propose/approve/apply operations.
 
-The existing AI Studio and computer-control codebases remain separate integration sources. The AI OS has its own desktop shell and loopback AI Kernel API; the full standalone AI Studio web application is not copied wholesale into the live image.
+AI OS includes a lightweight AI Workspace connected to its local AI Kernel. The imported full AI Studio web application remains a separate source tree and is not yet bundled wholesale into the live image.
 
 ## Included everyday applications
 - **Firefox ESR:** web browsing.
@@ -26,6 +26,7 @@ The existing AI Studio and computer-control codebases remain separate integratio
 - **Evince:** PDF and document viewing.
 - **MPV:** local audio/video playback.
 - **Xfce Screenshooter:** desktop, window and selected-area screenshots.
+- **Xfce Task Manager:** graphical view of running processes and system resource use.
 - **ARandR:** visual monitor layout and rotation controls.
 - **Xfce Power Manager:** laptop battery, lid, idle and display power handling in the Openbox session.
 - **LXAppearance + ObConf:** GTK appearance and Openbox settings.

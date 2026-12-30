@@ -1,25 +1,33 @@
-# AI Studio + PocketPC AI
+# AI OS
 
-This repository is a workspace for two separate products. They are deliberately kept in independent folders and have separate builds, dependencies, releases, and security boundaries.
+**AI OS** is an experimental, bootable x86_64 desktop operating system built on Debian 13 (Trixie). Its goal is to make an AI workspace, AI Team and system-level AI services part of the operating system itself, rather than shipping another Android APK or a standalone chat page.
 
-## 1. AI Studio
+## What is included
 
-**Folder:** AI-Studio/
+- **AI OS desktop:** a dark graphical desktop based on Xorg, LightDM and Openbox.
+- **AI Workspace:** the operating system's built-in AI work area, connected to the local AI Kernel.
+- **AI Kernel:** local API, model router, GGUF model manager and CPU-based llama.cpp runtime.
+- **AI Team:** sequential text-only agent orchestration.
+- **AgentShield:** policy and approval broker for agent actions.
+- **Local memory and task stores**, plus a read-only MCP bridge.
+- **Everyday desktop applications:** browser, file manager, text/code editors, archive manager, office suite, PDF/image viewers, media player, calculator, network and Bluetooth tools, system diagnostics and graphical Task Manager.
+- **USB-free live boot paths:** existing GRUB2 on Linux, and a guarded Windows UEFI preview path.
+- **Experimental Calamares installer:** manual disk selection; destructive installation has not been validated yet.
 
-The first project is AI Studio, imported from the original babaprobado-bit/A-studio repository at source commit e9727aa51142bbfffdd20cce8d67ef58350b7902, with the newer Notion r2 src/main.js cleanup applied. See AI-Studio/NOTION-R2-IMPORT.md for provenance and validation notes.
+Model weights are not bundled in the ISO. The local runtime is CPU-only in this build. Optional model downloads use an allowlist and checksum verification. Remote providers are optional and configured separately.
 
-The original source repository and its pull request remain independent and are not modified by this import.
+## Security boundaries
 
-## 2. PocketPC AI
+AI Kernel services bind to loopback only. AI agents are not given arbitrary shell, PowerShell or process-execution tools. The MCP bridge is read-only. The computer-control companion is still experimental and uses a separate proposal and approval flow; live screen-vision control is not implemented. Do not treat the current build as a certified or production-safe computer-control system.
 
-**Folder:** PocketPC-AI/
+## Current status
 
-PocketPC AI is a separate Android + Web + Windows remote-PC-control product. Its Windows Agent, remote display/input layer, pairing, permissions, and AI orchestration are planned independently. See its README and ARCHITECTURE documents.
+This is a development preview, not a release-ready operating system. The ISO build and structural validation run in GitHub Actions. BIOS/UEFI QEMU boot tests are optional and are not enabled in the default CI run. Physical-hardware boot and disk installation have not been certified.
 
-## Separation rules
+The Social Media Studio module is deferred and is not part of the active release milestone.
 
-- Do not merge either application's code, dependencies, storage, signing keys, or release workflows by default.
-- Any future AI Studio ↔ PocketPC AI integration must use a documented API/connector and explicit permissions.
-- Remote actions initiated by an AI agent require clear user approval before execution.
-- Never commit real API keys, passwords, access tokens, signing keys, .env files, personal data, or local device credentials.
-- Changes to the original AI Studio repository must be made there under its own branch/PR rules, not through this workspace.
+## Build and boot documentation
+
+See [PocketPC-OS/README.md](PocketPC-OS/README.md) for dependencies, build commands, ISO validation and USB-free boot instructions. The `PocketPC-OS/` directory is a retained internal source path; the product being developed is **AI OS**.
+
+GitHub Actions builds the `AI-OS-dev-amd64.iso` artifact from the `feature/pocketpc-hybrid-foundation` branch when OS configuration, scripts, tests or the workflow change.
