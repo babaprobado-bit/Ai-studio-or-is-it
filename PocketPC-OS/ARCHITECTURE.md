@@ -167,9 +167,9 @@ Migration rules:
 - [x] Add read-only hardware/storage preflight with conservative manual-review hints; it does not partition or install.
 - [x] Integrate Calamares and Debian Live installer support, with AI OS branding, explicit pre-install confirmation, and no preselected partitioning action.
 - [x] Add read-only Windows UEFI/ESP/Secure Boot/BitLocker preflight; no BCD, ESP, or firmware changes.
-- Implement a reversible Windows-native UEFI firmware boot entry; do not replace Windows Boot Manager.
+- [x] Add a reversible Windows-native UEFI entry that starts the ISO from an internal NTFS volume. It appends a separate firmware entry, keeps Windows Boot Manager unchanged/default, requires typed install/remove confirmation, and refuses unsupported Secure Boot or BitLocker states.
 - Validate disk layout, user creation, installed-system persistence, recovery, and update/rollback in disposable virtual machines.
-- Add a Windows Boot Manager integration path so Windows-only computers can start the internal-disk ISO without an existing GRUB2 installation.
+- [x] Add a Windows-native UEFI boot path for Windows-only UEFI systems that do not already have GRUB2. This boots the Live ISO only; it is not the disk installer.
 - Validate BIOS and UEFI installation in disposable virtual disks.
 - Test real hardware before publishing a supported-device list.
 
