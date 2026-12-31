@@ -22,6 +22,12 @@ class QemuFirmwareTests(unittest.TestCase):
         self.assertIn('QEMU_FIRMWARE_VARS="$OVMF_VARS_RUN"', WORKFLOW)
         self.assertIn('cp "$OVMF_VARS" "$OVMF_VARS_RUN"', WORKFLOW)
 
+    def test_uefi_cdrom_has_explicit_firmware_boot_index(self):
+        self.assertIn('ide-cd,drive=aios_cd,bus=ide.1,unit=0,bootindex=1', QEMU_SCRIPT)
+        self.assertIn('-drive "file=$ISO,if=none,id=aios_cd,media=cdrom,readonly=on"', QEMU_SCRIPT)
+        self.assertIn('-boot order=d', QEMU_SCRIPT)
+        self.assertIn('grep -q "UEFI Interactive Shell" "$SERIAL_LOG"', QEMU_SCRIPT)
+
 
 if __name__ == "__main__":
     unittest.main()

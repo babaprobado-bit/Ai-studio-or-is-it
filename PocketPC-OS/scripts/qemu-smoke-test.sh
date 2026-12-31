@@ -151,13 +151,14 @@ PY
 
 echo "Booting PocketPC OS in headless QEMU (TCG); validating the visible desktop screenshot..."
 FIRMWARE_ARGS=()
-if [[ -n "${QEMU_FIRMWARE_CODE:-}" || -n "${QEMU_FIRMWARE_VARS:-}" ]]; then
-  [[ -s "${QEMU_FIRMWARE_CODE:-}" ]] || {
-    echo "QEMU UEFI code image is missing: ${QEMU_FIRMWARE_CODE:-unset}" >&2
+QEMU_ARGS=()
+if [[ -n "\${QEMU_FIRMWARE_CODE:-}" || -n "\${QEMU_FIRMWARE_VARS:-}" ]]; then
+  [[ -s "\${QEMU_FIRMWARE_CODE:-}" ]] || {
+    echo "QEMU UEFI code image is missing: \${QEMU_FIRMWARE_CODE:-unset}" >&2
     exit 1
   }
-  [[ -s "${QEMU_FIRMWARE_VARS:-}" ]] || {
-    echo "QEMU UEFI variables image is missing: ${QEMU_FIRMWARE_VARS:-unset}" >&2
+  [[ -s "\${QEMU_FIRMWARE_VARS:-}" ]] || {
+    echo "QEMU UEFI variables image is missing: \${QEMU_FIRMWARE_VARS:-unset}" >&2
     exit 1
   }
   # OVMF uses separate pflash devices: immutable firmware code plus writable NVRAM.
@@ -165,23 +166,43 @@ if [[ -n "${QEMU_FIRMWARE_CODE:-}" || -n "${QEMU_FIRMWARE_VARS:-}" ]]; then
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=$QEMU_FIRMWARE_CODE"
     -drive "if=pflash,format=raw,unit=1,file=$QEMU_FIRMWARE_VARS"
   )
+  # Explicit bootindex registers the optical drive with UEFI fw_cfg.
+  QEMU_ARGS=(
+    "\${FIRMWARE_ARGS[@]}"
+    -machine pc,accel=tcg
+    -m 3072
+    -smp 2
+    -display none
+    -vga std
+    -qmp "unix:$QMP_SOCKET,server=on,wait=off"
+    -debugcon "file:$DEBUG_LOG"
+    -global isa-debugcon.iobase=0x402
+    -serial "file:$SERIAL_LOG"
+    -no-reboot
+    -no-shutdown
+    -nic none
+    -drive "file=$ISO,if=none,id=aios_cd,media=cdrom,readonly=on"
+    -device "ide-cd,drive=aios_cd,bus=ide.1,unit=0,bootindex=1"
+  )
+else
+  QEMU_ARGS=(
+    -machine pc,accel=tcg
+    -m 3072
+    -smp 2
+    -display none
+    -vga std
+    -qmp "unix:$QMP_SOCKET,server=on,wait=off"
+    -debugcon "file:$DEBUG_LOG"
+    -global isa-debugcon.iobase=0x402
+    -serial "file:$SERIAL_LOG"
+    -no-reboot
+    -no-shutdown
+    -nic none
+    -cdrom "$ISO"
+    -boot order=d
+  )
 fi
-
-"$QEMU_BIN" "${FIRMWARE_ARGS[@]}" \
-  -machine pc,accel=tcg \
-  -m 3072 \
-  -smp 2 \
-  -display none \
-  -vga std \
-  -qmp "unix:$QMP_SOCKET,server=on,wait=off" \
-  -debugcon "file:$DEBUG_LOG" \
-  -global isa-debugcon.iobase=0x402 \
-  -serial "file:$SERIAL_LOG" \
-  -no-reboot \
-  -no-shutdown \
-  -nic none \
-  -cdrom "$ISO" \
-  -boot order=d >"$QEMU_LOG" 2>&1 &
+"$QEMU_BIN" "\${QEMU_ARGS[@]}" >"$QEMU_LOG" 2>&1 &
 QEMU_PID=$!
 
 DEADLINE=$((SECONDS + TIMEOUT_SECONDS))
@@ -193,6 +214,14 @@ while (( SECONDS < DEADLINE )); do
     tail -n 100 "$SERIAL_LOG" >&2 || true
     tail -n 100 "$DEBUG_LOG" >&2 || true
     tail -n 80 "$QEMU_LOG" >&2 || true
+    exit 1
+  fi
+  if [[ -n "\${QEMU_FIRMWARE_CODE:-}" ]] && grep -q "UEFI Interactive Shell" "$SERIAL_LOG"; then
+    echo "FAIL: UEFI firmware fell back to its interactive shell instead of booting the ISO." >&2
+    capture_qmp "$SCREEN_FINAL" || true
+    tail -n 100 "$SERIAL_LOG" >&2 || true
+    tail -n 80 "$QEMU_LOG" >&2 || true
+    tail -n 100 "$MONITOR_LOG" >&2 || true
     exit 1
   fi
   if (( SECONDS >= 20 && LAST_CAPTURE == 0 )); then
