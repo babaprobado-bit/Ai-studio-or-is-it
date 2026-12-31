@@ -152,13 +152,13 @@ PY
 echo "Booting PocketPC OS in headless QEMU (TCG); validating the visible desktop screenshot..."
 FIRMWARE_ARGS=()
 QEMU_ARGS=()
-if [[ -n "\${QEMU_FIRMWARE_CODE:-}" || -n "\${QEMU_FIRMWARE_VARS:-}" ]]; then
-  [[ -s "\${QEMU_FIRMWARE_CODE:-}" ]] || {
-    echo "QEMU UEFI code image is missing: \${QEMU_FIRMWARE_CODE:-unset}" >&2
+if [[ -n "${QEMU_FIRMWARE_CODE:-}" || -n "${QEMU_FIRMWARE_VARS:-}" ]]; then
+  [[ -s "${QEMU_FIRMWARE_CODE:-}" ]] || {
+    echo "QEMU UEFI code image is missing: ${QEMU_FIRMWARE_CODE:-unset}" >&2
     exit 1
   }
-  [[ -s "\${QEMU_FIRMWARE_VARS:-}" ]] || {
-    echo "QEMU UEFI variables image is missing: \${QEMU_FIRMWARE_VARS:-unset}" >&2
+  [[ -s "${QEMU_FIRMWARE_VARS:-}" ]] || {
+    echo "QEMU UEFI variables image is missing: ${QEMU_FIRMWARE_VARS:-unset}" >&2
     exit 1
   }
   # OVMF uses separate pflash devices: immutable firmware code plus writable NVRAM.
@@ -168,7 +168,7 @@ if [[ -n "\${QEMU_FIRMWARE_CODE:-}" || -n "\${QEMU_FIRMWARE_VARS:-}" ]]; then
   )
   # Explicit bootindex registers the optical drive with UEFI fw_cfg.
   QEMU_ARGS=(
-    "\${FIRMWARE_ARGS[@]}"
+    "${FIRMWARE_ARGS[@]}"
     -machine pc,accel=tcg
     -m 3072
     -smp 2
@@ -202,7 +202,7 @@ else
     -boot order=d
   )
 fi
-"$QEMU_BIN" "\${QEMU_ARGS[@]}" >"$QEMU_LOG" 2>&1 &
+"$QEMU_BIN" "${QEMU_ARGS[@]}" >"$QEMU_LOG" 2>&1 &
 QEMU_PID=$!
 
 DEADLINE=$((SECONDS + TIMEOUT_SECONDS))
@@ -216,7 +216,7 @@ while (( SECONDS < DEADLINE )); do
     tail -n 80 "$QEMU_LOG" >&2 || true
     exit 1
   fi
-  if [[ -n "\${QEMU_FIRMWARE_CODE:-}" ]] && grep -q "UEFI Interactive Shell" "$SERIAL_LOG"; then
+  if [[ -n "${QEMU_FIRMWARE_CODE:-}" ]] && grep -q "UEFI Interactive Shell" "$SERIAL_LOG"; then
     echo "FAIL: UEFI firmware fell back to its interactive shell instead of booting the ISO." >&2
     capture_qmp "$SCREEN_FINAL" || true
     tail -n 100 "$SERIAL_LOG" >&2 || true
